@@ -30,26 +30,31 @@ const IntroPhase = ({
   return (
     <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center max-w-2xl mx-auto w-full">
       {phase === 'intro' && (
-        <div className="text-center space-y-6">
+        <div className="text-center space-y-8 bg-slate-900/50 p-8 rounded-3xl shadow-2xl backdrop-blur-sm border border-slate-700/50 relative overflow-hidden">
+          {/* Background decorative elements */}
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-500 via-yellow-500 to-red-500 opacity-50" />
+          <div className="absolute -top-24 -right-24 w-48 h-48 bg-red-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse" />
+          <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-yellow-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse" style={{ animationDelay: '2s' }} />
+          
           {/* Language Toggle */}
-          <div className="flex justify-end w-full max-w-md mx-auto mb-4">
-            <div className="flex items-center gap-2 bg-slate-800 rounded-lg p-1">
+          <div className="flex justify-end w-full max-w-md mx-auto relative z-10">
+            <div className="flex items-center gap-1 bg-slate-950/80 rounded-full p-1 border border-slate-700/50 shadow-inner">
               <button
                 onClick={() => setLanguage('en')}
-                className={`px-3 py-1 rounded text-sm font-bold transition-colors ${
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
                   language === 'en' 
-                    ? 'bg-blue-600 text-white' 
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-md' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
                 }`}
               >
                 {t('english', language)}
               </button>
               <button
                 onClick={() => setLanguage('ja')}
-                className={`px-3 py-1 rounded text-sm font-bold transition-colors ${
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
                   language === 'ja' 
-                    ? 'bg-blue-600 text-white' 
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-gradient-to-r from-red-600 to-red-500 text-white shadow-md' 
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
                 }`}
               >
                 {t('japanese', language)}
@@ -57,8 +62,12 @@ const IntroPhase = ({
             </div>
           </div>
           
-          <h1 className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500">{t('title', language)}</h1>
-          <p className="text-slate-400 text-lg">{t('subtitle', language)}</p>
+          <div className="relative z-10">
+            <h1 className="text-6xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-br from-red-500 via-orange-500 to-yellow-500 drop-shadow-sm mb-4 tracking-tighter">
+              {t('title', language)}
+            </h1>
+            <p className="text-slate-300 text-xl font-medium tracking-wide">{t('subtitle', language)}</p>
+          </div>
           
           {hasProfile() && (() => {
             const profile = loadProfile();
@@ -118,8 +127,20 @@ const IntroPhase = ({
           })()}
           
           <div className="flex flex-col gap-3 max-w-md mx-auto">
-            <button onClick={() => setPhase('quiz')} className="bg-red-600 px-8 py-3 rounded-lg font-bold hover:bg-red-700 transition-colors">{t('newGame', language)}</button>
-            <button onClick={() => setPhase('select_mbti')} className="bg-purple-600 px-8 py-3 rounded-lg font-bold hover:bg-purple-700 transition-colors">{t('iKnowMyType', language)}</button>
+            <button onClick={() => setPhase('conquest_start_select')} className="bg-gradient-to-r from-amber-600 to-orange-700 px-8 py-4 rounded-lg font-black text-xl hover:scale-105 transition-transform shadow-lg border-2 border-amber-400">
+               WAR FOR JAPAN (Conquest Mode)
+            </button>
+            <div className="flex gap-2">
+                <button onClick={() => setPhase('quiz')} className="flex-1 bg-red-900/50 px-4 py-3 rounded-lg font-bold hover:bg-red-800 transition-colors text-sm border border-red-700">{t('newGame', language)} (Quiz)</button>
+                <button onClick={() => setPhase('select_mbti')} className="flex-1 bg-purple-900/50 px-4 py-3 rounded-lg font-bold hover:bg-purple-800 transition-colors text-sm border border-purple-700">{t('iKnowMyType', language)}</button>
+            </div>
+           
+           {/* DEBUG BUTTONS */}
+           <div className="flex gap-2 justify-center mt-8 opacity-50 hover:opacity-100 transition-opacity">
+              <button onClick={() => setPhase('conquest_map')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Map</button>
+              <button onClick={() => setPhase('economy')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Castle</button>
+              <button onClick={() => setPhase('tea_house')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Tea</button>
+           </div>
           </div>
         </div>
       )}

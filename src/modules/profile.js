@@ -1,3 +1,4 @@
+
 // Profile module - handles saving/loading user profiles with hashcode
 // Uses lazy initialization for localStorage access
 
@@ -38,7 +39,7 @@ export const generateHashcode = (profile) => {
     factorScores: profile.factorScores,
     placedUnits: profile.placedUnits?.map(u => u.mbti).sort() || []
   });
-  
+
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
@@ -84,7 +85,7 @@ export const loadProfile = () => {
 
     const saved = storage.getItem('shogun_profile');
     if (!saved) return null;
-    
+
     let profile;
     try {
       profile = JSON.parse(saved);
@@ -98,13 +99,13 @@ export const loadProfile = () => {
       }
       return null;
     }
-    
+
     // Validate profile structure - check for required fields
     if (!profile || typeof profile !== 'object') {
       console.warn('Invalid profile structure: not an object');
       return null;
     }
-    
+
     // Check for required fields
     if (!profile.mbti || !profile.factorScores || !profile.hashcode) {
       console.warn('Invalid profile structure: missing required fields', {
@@ -114,33 +115,72 @@ export const loadProfile = () => {
       });
       return null;
     }
-    
+
     // Validate MBTI format (should be 4 characters)
     if (typeof profile.mbti !== 'string' || profile.mbti.length !== 4) {
       console.warn('Invalid MBTI format in saved profile:', profile.mbti);
       return null;
     }
-    
+
     // Validate factorScores is an object with numeric values
     if (typeof profile.factorScores !== 'object' || profile.factorScores === null) {
       console.warn('Invalid factorScores in saved profile');
       return null;
     }
-    
+
     // Check if placedUnits exist and validate structure
     if (profile.placedUnits && !Array.isArray(profile.placedUnits)) {
       console.warn('Invalid placedUnits in saved profile: not an array');
       // Don't fail completely, just remove invalid placedUnits
       profile.placedUnits = [];
     }
-    
+
     // Check if recruitGrid exists and validate structure
     if (profile.recruitGrid && !Array.isArray(profile.recruitGrid)) {
       console.warn('Invalid recruitGrid in saved profile: not an array');
       // Don't fail completely, just remove invalid recruitGrid
       profile.recruitGrid = null;
     }
-    
+
+    // --- Grand Strategy Migration ---
+    // Ensure new fields exist with default values
+    if (!profile.resources) {
+      profile.resources = {
+        gold: 0,
+        koku: 100, // Starting rice
+        teaLeaves: 0,
+        socialCapital: 0
+      };
+    }
+
+    if (!profile.heroStats) {
+      profile.heroStats = {};
+    }
+
+    if (!profile.conquest) {
+      profile.conquest = {
+        nodes: [], // List of conquered/processed node IDs
+        captainLevel: 1,
+        stability: 100,
+        gameTime: 0
+      };
+    }
+
+    if (!profile.castle) {
+      profile.castle = {
+        grid: [], // 10x10 grid for housing
+        unlockedSlots: 10, // Starting slots
+        buildings: [] // Placed buildings
+      };
+    }
+
+    if (!profile.relations) {
+      profile.relations = {
+        scores: {}, // "HeroID1_HeroID2": score
+        decayTimer: 0
+      };
+    }
+
     return profile;
   } catch (error) {
     console.error('Failed to load profile (unexpected error):', error);
@@ -183,6 +223,29 @@ export const getProfileHashcode = () => {
   return profile?.hashcode || null;
 };
 
+// --- RELATIONSHIP HELPERS ---
+
+// Get relationship score between two heroes (0-100)
+// Order of IDs doesn't matter
+export const getRelationScore = (relations, id1, id2) => {
+  if (!relations || !relations.scores) return 0;
+
+  const key1 = `${id1}_${id2}`;
+  const key2 = `${id2}_${id1}`;
+
+  return relations.scores[key1] || relations.scores[key2] || 0;
+};
+
+// Get Wa Level based on score
+// 0-20: Bad (Red)
+// 21-60: Neutral (White)
+// 61-100: Good (Green)
+export const getWaLevel = (score) => {
+  if (score <= 20) return 'BAD';
+  if (score <= 60) return 'NEUTRAL';
+  return 'GOOD';
+};
+
 // Encode team data into a compact hashcode string
 // Format: 4 chars (Player MBTI) + 5 chars (Hero IDs with positions)
 // Each hero char encodes: Hero ID + X position + Y position using base62
@@ -192,19 +255,19 @@ export const encodeTeamHashcode = (teamData) => {
     if (!teamData.placedUnits || teamData.placedUnits.length < 5) {
       return null;
     }
-    
+
     // CHARACTERS is already imported at the top
-    
+
     // Simple encoding: Use hero ID char directly (base62: 0-9, a-z, A-Z)
     // Battle positions are implicit: 0,1,2,3,4 based on char order
     // This supports up to 62 heroes (can expand with more base62 chars)
-    
+
     // 1. Player's MBTI (4 chars) - keep as is for readability
     const playerMBTI = teamData.mbti;
-    
+
     // 2. Sort units by battle position (coreX) for consistency
     const sortedUnits = [...teamData.placedUnits].sort((a, b) => a.coreX - b.coreX);
-    
+
     // 3. Encode each hero using their heroId char directly
     const heroCodes = sortedUnits.map(u => {
       const char = CHARACTERS[u.mbti];
@@ -213,7 +276,7 @@ export const encodeTeamHashcode = (teamData) => {
       }
       return char.heroId; // Use heroId char directly (already base62)
     }).join('');
-    
+
     // Final hashcode: 4 chars (MBTI) + 5 chars (hero IDs) = 9 chars
     // Battle positions are implicit: positions 0-4 correspond to chars 0-4
     return playerMBTI + heroCodes;
@@ -230,23 +293,23 @@ export const decodeTeamHashcode = (hashcode) => {
     if (!hashcode || hashcode.length !== 9) {
       return null;
     }
-    
+
     // CHARACTERS and HERO_ID_TO_MBTI are already imported at the top
-    
+
     // Normalize: MBTI part should be uppercase, hero IDs can be any case
     const normalizedHashcode = hashcode.toUpperCase().substring(0, 4) + hashcode.substring(4, 9);
-    
+
     // Extract player MBTI (first 4 chars) - uppercase
     const mbti = normalizedHashcode.substring(0, 4);
-    
+
     // Extract hero ID chars (last 5 chars) - preserve original case for lookup
     const heroCodes = hashcode.substring(4, 9);
     const placedUnits = [];
-    
+
     // Decode: Each char is a hero ID, position is implicit (0-4 based on index)
     for (let i = 0; i < 5; i++) {
       const heroIdChar = heroCodes[i];
-      
+
       // Convert hero ID char to MBTI (try original case first, then try both cases)
       // Hero IDs are: '0'-'9', 'a'-'f' (lowercase), 'Z', 'Y' (uppercase)
       let mbtiForHero = HERO_ID_TO_MBTI[heroIdChar];
@@ -261,7 +324,7 @@ export const decodeTeamHashcode = (hashcode) => {
       if (!mbtiForHero) {
         throw new Error(`No MBTI found for hero ID: ${heroIdChar}`);
       }
-      
+
       // Battle position is implicit: coreX = i (0-4), coreY = 0 (units in a line)
       placedUnits.push({
         mbti: mbtiForHero,
@@ -269,11 +332,11 @@ export const decodeTeamHashcode = (hashcode) => {
         coreY: 0
       });
     }
-    
+
     if (placedUnits.length !== 5) {
       return null;
     }
-    
+
     // Factor scores are calculated from hero MBTI types, not stored
     return {
       mbti,
@@ -304,4 +367,3 @@ export const loadTeamByHashcode = (hashcode) => {
     return null;
   }
 };
-

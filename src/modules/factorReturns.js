@@ -1,3 +1,4 @@
+
 // Factor Returns module - handles factor return generation and stat modifications
 
 import { AXIS_META } from './quiz.js';
@@ -8,7 +9,7 @@ export const generateFactorReturns = () => {
   // Range: 0.03 ± 0.15, so values between -0.12 and +0.18
   const average = 0.03;
   const spread = 0.15;
-  
+
   return {
     Quality: (average + (Math.random() * 2 - 1) * spread).toFixed(3),
     Momentum: (average + (Math.random() * 2 - 1) * spread).toFixed(3),
@@ -25,17 +26,17 @@ export const generateFactorReturns = () => {
 // Each factor return affects different stats based on the hero's role
 export const applyFactorReturns = (unit, factorReturns, factorScores) => {
   const mods = { hp: 0, atk: 0, def: 0, spd: 0, mp: 0 };
-  
+
   // Calculate weighted impact based on factor scores
   const factors = ['Quality', 'Momentum', 'Value', 'Growth', 'LowVol', 'Size', 'Yield', 'Liquidity'];
-  
+
   factors.forEach(factor => {
     const score = factorScores[factor] || 0; // 0-10 scale
     const returns = parseFloat(factorReturns[factor] || 0); // Average 0.03, range approximately -0.12 to +0.18
     const impact = (score / 10) * returns * 200; // Scale to meaningful stat changes (doubled impact)
-    
+
     // Different factors affect different stats based on role
-    switch(factor) {
+    switch (factor) {
       case 'Quality':
         mods.def += impact * 0.8;
         mods.hp += impact * 0.5;
@@ -70,7 +71,7 @@ export const applyFactorReturns = (unit, factorReturns, factorScores) => {
         break;
     }
   });
-  
+
   // Round and apply
   return {
     hp: Math.round(mods.hp),
@@ -80,4 +81,3 @@ export const applyFactorReturns = (unit, factorReturns, factorScores) => {
     mp: Math.round(mods.mp)
   };
 };
-

@@ -1,11 +1,12 @@
+
 // Quiz module - handles quiz questions, answers, and MBTI/factor calculations
 
 export const LIKERT = [
-  {value: 1, label: "Strongly Disagree"},
-  {value: 2, label: "Disagree"},
-  {value: 3, label: "Neutral"},
-  {value: 4, label: "Agree"},
-  {value: 5, label: "Strongly Agree"}
+  { value: 1, label: "Strongly Disagree" },
+  { value: 2, label: "Disagree" },
+  { value: 3, label: "Neutral" },
+  { value: 4, label: "Agree" },
+  { value: 5, label: "Strongly Agree" }
 ];
 
 export const MBTI_DEF = [
@@ -139,6 +140,3 @@ export const generateQuizQuestions = (shuffleArray, count = 30) => {
   const allQs = shuffleArray([...mbtiQs, ...factorQs]).slice(0, count);
   return allQs;
 };
-
-
-

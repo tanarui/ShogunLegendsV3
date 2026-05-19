@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Info, ChevronRight, AlertCircle, Lock, Star, Save } from 'lucide-react';
 import { SHAPES } from '../../data/gameData.js';
@@ -29,10 +30,24 @@ const RecruitmentPhase = ({
   setSelectedRecruit,
   handleSaveProfile
 }) => {
+  const [showSavedFeedback, setShowSavedFeedback] = React.useState(false);
+
   if (phase !== 'recruit') return null;
 
+  const onSaveClick = () => {
+    handleSaveProfile();
+    setShowSavedFeedback(true);
+    setTimeout(() => setShowSavedFeedback(false), 2000);
+  };
+
   return (
-    <div className="flex flex-col h-full">
+    <div 
+      className="flex flex-col h-full bg-cover bg-center relative"
+      style={{ backgroundImage: `url('${import.meta.env.BASE_URL}war_council_bg.png')` }}
+    >
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm pointer-events-none z-0"></div>
+      
+      <div className="relative z-10 flex flex-col h-full">
       {/* Explanation Panel */}
       <div className="bg-slate-800 border-b border-slate-700 shrink-0">
         <button
@@ -43,8 +58,8 @@ const RecruitmentPhase = ({
             <Info size={16} className="text-blue-400" />
             <span className="font-bold text-sm">{t('formationGuide', language)}</span>
           </div>
-          <ChevronRight 
-            size={16} 
+          <ChevronRight
+            size={16}
             className={`text-gray-400 transition-transform ${showRecruitExplanation ? 'rotate-90' : ''}`}
           />
         </button>
@@ -77,6 +92,16 @@ const RecruitmentPhase = ({
                 <div>• {t('fillAllSlots', language)}</div>
               </div>
             </div>
+            
+            <div className="bg-slate-800/50 p-2 rounded border border-blue-500/30">
+              <div className="font-bold text-blue-400 mb-1">🤖 AI Subagent Placement Guide:</div>
+              <div className="text-gray-300 space-y-1 text-xs font-mono">
+                <div>1. Select a hero from the pool at the bottom.</div>
+                <div>2. The shape is anchored at the top-left of its bounding box. Make sure you have at least a 3x3 empty space below and to the right of your target click cell (e.g. click x:2, y:2).</div>
+                <div>3. Use the 'Rotate' button to fit pieces.</div>
+                <div>4. If you get stuck or receive a "Cannot place unit" error, click an occupied cell on the grid to instantly remove the deployed unit and try again!</div>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -87,17 +112,22 @@ const RecruitmentPhase = ({
             <h2 className="font-bold text-yellow-500 text-sm sm:text-base">{t('warCouncil', language)}</h2>
             <div className="text-xs text-gray-400 flex gap-3 sm:gap-4">
               <span>UNITS: <b className="text-white">{placedUnits.length}/5</b></span>
-              <span>HP: <b className="text-white">{placedUnits.reduce((a,b)=>a+b.hp,0)}</b></span>
+              <span>HP: <b className="text-white">{placedUnits.reduce((a, b) => a + b.hp, 0)}</b></span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-            {!hasLeader && <div className="text-xs text-red-500 font-bold flex items-center animate-pulse"><AlertCircle size={14} className="mr-1"/> {t('placeLeaderFirst', language)}</div>}
+            {!hasLeader && <div className="text-xs text-red-500 font-bold flex items-center animate-pulse"><AlertCircle size={14} className="mr-1" /> {t('placeLeaderFirst', language)}</div>}
             <button
-              onClick={handleSaveProfile}
-              className="px-3 sm:px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded font-bold text-xs sm:text-sm flex items-center gap-1 sm:gap-2"
+              onClick={onSaveClick}
+              className="relative px-3 sm:px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded font-bold text-xs sm:text-sm flex items-center gap-1 sm:gap-2"
               title="Save your current team"
             >
               <Save size={14} /> <span className="hidden sm:inline">Save</span>
+              {showSavedFeedback && (
+                <span className="absolute -top-8 left-1/2 -translate-x-1/2 bg-green-500 text-white text-[10px] px-2 py-1 rounded shadow-lg animate-bounce whitespace-nowrap z-50">
+                  Saved!
+                </span>
+              )}
             </button>
             <button
               disabled={placedUnits.length < 5 || !hasLeader}
@@ -140,11 +170,17 @@ const RecruitmentPhase = ({
                     onRotate={() => setRotation((r) => (r + 1) % 4)}
                     shapes={SHAPES}
                   />
-                  <div className="text-[10px] text-yellow-500 animate-pulse mb-1">{t('tapToRotate', language)}</div>
+                  <button 
+                    onClick={() => setRotation((r) => (r + 1) % 4)}
+                    className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-yellow-500 text-[10px] px-2 py-1 rounded border border-yellow-500/50"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                    {t('tapToRotate', language)}
+                  </button>
 
                   <div className="w-full bg-slate-800 p-2 rounded border border-slate-600 text-[10px] shadow-lg">
                     <div className="font-bold text-white mb-1 flex items-center gap-1">
-                      <Info size={10}/> {t('tacticalAnalysis', language)}
+                      <Info size={10} /> {t('tacticalAnalysis', language)}
                     </div>
                     <div className="mb-2 text-gray-300 italic leading-tight">
                       "{selectedRecruit.mbti ? getSkillDesc(selectedRecruit.mbti, language) : selectedRecruit.desc}"
@@ -190,7 +226,7 @@ const RecruitmentPhase = ({
                   let isGhostCore = false;
                   let isGhostValid = false;
 
-                  if(selectedRecruit && hoverCell) {
+                  if (selectedRecruit && hoverCell) {
                     const points = getRotatedPoints(selectedRecruit, rotation, SHAPES);
                     isGhost = points.some(([dx, dy]) => (hoverCell.x + dx) === x && (hoverCell.y + dy) === y);
                     isGhostCore = hoverCell.x === x && hoverCell.y === y;
@@ -203,7 +239,7 @@ const RecruitmentPhase = ({
                     <div
                       key={`${x}-${y}`}
                       onClick={() => handleGridClick(x, y)}
-                      onMouseEnter={() => setHoverCell({x, y})}
+                      onMouseEnter={() => setHoverCell({ x, y })}
                       className={`
                         w-9 h-9 md:w-10 md:h-10 rounded-sm flex items-center justify-center text-[8px] relative transition-all
                         ${isOccupied ? getRoleColor(unit.role) : 'bg-slate-800 border border-slate-700'}
@@ -231,7 +267,7 @@ const RecruitmentPhase = ({
                 <div className="grid grid-cols-2 gap-2">
                   {placedUnits.map(u => (
                     <div key={u.mbti} onClick={() => removeUnit(u)} className="flex items-center gap-2 bg-blue-900/30 border border-blue-500/50 p-1.5 rounded cursor-pointer hover:bg-red-900/50 group">
-                      <div className="bg-black p-0.5 rounded"><ShapePreview shapeName={u.shape} role={u.role} shapes={SHAPES}/></div>
+                      <div className="bg-black p-0.5 rounded"><ShapePreview shapeName={u.shape} role={u.role} shapes={SHAPES} /></div>
                       <div className="flex-1 min-w-0">
                         <div className="text-[10px] font-bold text-white truncate">{u.name}</div>
                         <div className="text-[8px] text-gray-400">{u.role}</div>
@@ -251,7 +287,7 @@ const RecruitmentPhase = ({
                   <div
                     key={c.mbti}
                     onClick={() => {
-                      if(!isLocked) {
+                      if (!isLocked) {
                         setSelectedRecruit(c);
                         setRotation(0);
                       }
@@ -262,7 +298,7 @@ const RecruitmentPhase = ({
                       ${isLocked ? 'opacity-50 cursor-not-allowed grayscale' : 'hover:border-gray-500 cursor-pointer'}
                     `}
                   >
-                    {isLocked && <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/20"><Lock size={16}/></div>}
+                    {isLocked && <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/20"><Lock size={16} /></div>}
                     <div className="flex justify-between items-start mb-1">
                       <div className={`text-[9px] font-bold px-1 rounded ${getRoleColor(c.role, false)} border border-current`}>{c.role}</div>
                       <div className={`text-[8px] px-1 rounded bg-black/40 ${wa.color}`}>{wa.text}</div>
@@ -281,12 +317,13 @@ const RecruitmentPhase = ({
                       <div className="text-red-400 text-center">{c.atk}</div>
                       <div className="text-blue-400 text-center">{c.def}</div>
                     </div>
-                    {c.isLeader && <div className="absolute top-0 right-0 p-1"><Star size={10} className="text-yellow-400 fill-yellow-400 animate-pulse"/></div>}
+                    {c.isLeader && <div className="absolute top-0 right-0 p-1"><Star size={10} className="text-yellow-400 fill-yellow-400 animate-pulse" /></div>}
                   </div>
                 );
               })}
             </div>
           </div>
+        </div>
         </div>
       </div>
     </div>

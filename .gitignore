@@ -28,3 +28,8 @@ dist-ssr
 .env.local
 .env.production.local
 .env.development.local
+
+# Agent files
+.agent/
+recent_changes.diff
+recent_changes_utf8.diff

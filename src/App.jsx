@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Sword, Shield, Zap, Skull, Trophy, Users, RefreshCw,
@@ -7,16 +8,18 @@ import {
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 
 // Import modules
-import { 
-  LIKERT, MBTI_DEF, FACTOR_DEF, AXIS_META, 
-  calculateFactorScores, generateQuizQuestions 
+import {
+  LIKERT, MBTI_DEF, FACTOR_DEF, AXIS_META,
+  calculateFactorScores, generateQuizQuestions
 } from './modules/quiz.js';
 import { generateFactorReturns, applyFactorReturns } from './modules/factorReturns.js';
 import { saveProfile, loadProfile, clearProfile, hasProfile, getProfileHashcode, encodeTeamHashcode, loadTeamByHashcode } from './modules/profile.js';
+import { processTurn } from './modules/economy.js';
 import { shuffleArray, getRoleColor, getWaBonus, getFactorScoresFromMBTI } from './utils/gameUtils.js';
 import { createUnit, getEffectiveStats } from './utils/unitUtils.js';
 import { canPlace, getRotatedPoints } from './utils/gridUtils.js';
 import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE } from './data/gameData.js';
+import { MAP_NODES } from './data/mapData.js';
 import { t, getTranslations, getQuizQuestion, getHeroName, getHeroTitle, getSkillName, getSkillDesc } from './modules/translations.js';
 
 // Import phase components
@@ -28,6 +31,9 @@ import OmyoRevealPhase from './components/phases/OmyoRevealPhase.jsx';
 import BattlePhase from './components/phases/BattlePhase.jsx';
 import VictoryDefeatPhase from './components/phases/VictoryDefeatPhase.jsx';
 import PvPEntryPhase from './components/phases/PvPEntryPhase.jsx';
+import ConquestMapPhase from './components/phases/ConquestMapPhase.jsx';
+import EconomyPhase from './components/phases/EconomyPhase.jsx';
+import TeaHousePhase from './components/phases/TeaHousePhase.jsx';
 
 // Import hooks
 import { useProfile } from './hooks/useProfile.js';
@@ -36,7 +42,7 @@ import { useBattleLogic } from './hooks/useBattleLogic.js';
 export default function ShogunLegendsV3() {
   // Always start with intro/title screen - don't auto-load saved profile on refresh
   const initialPhase = 'intro';
-  
+
   // Language state - load from localStorage or default to English
   const [language, setLanguage] = useState(() => {
     try {
@@ -46,7 +52,7 @@ export default function ShogunLegendsV3() {
       return 'en';
     }
   });
-  
+
   // Save language preference
   useEffect(() => {
     try {
@@ -55,17 +61,30 @@ export default function ShogunLegendsV3() {
       console.warn('Failed to save language preference:', e);
     }
   }, [language]);
-  
+
   const [phase, setPhase] = useState(initialPhase);
   const [userMBTI, setUserMBTI] = useState(null);
   const [profileHashcode, setProfileHashcode] = useState(null);
-  
+
   // Quiz State
   const [quizAnswers, setQuizAnswers] = useState({});
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [factorScores, setFactorScores] = useState({});
   const [factorReturns, setFactorReturns] = useState(null);
+
+  // --- Grand Strategy State ---
+  const [resources, setResources] = useState({ gold: 30, koku: 100, teaLeaves: 0, socialCapital: 0 });
+  const [heroStats, setHeroStats] = useState({}); // { mbti: { level, exp, stamina } }
+  const [conquest, setConquest] = useState({
+    nodes: [],
+    captainLevel: 1,
+    stability: 100,
+    gameTime: 0,
+    roads: [] // { from: nodeId, to: nodeId, level: 0-2 }
+  });
+  const [castle, setCastle] = useState({ grid: [], unlockedSlots: 10, buildings: [] });
+  const [relations, setRelations] = useState({ scores: {}, decayTimer: 0 });
 
   // Recruitment State
   const [recruitGrid, setRecruitGrid] = useState(
@@ -110,6 +129,34 @@ export default function ShogunLegendsV3() {
   useEffect(() => { turnQueueRef.current = turnQueue; }, [turnQueue]);
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [battleLog]);
 
+  // Handle Conquest Victory
+  useEffect(() => {
+    if (phase === 'victory' && conquest.targetNodeId) {
+      const targetId = conquest.targetNodeId;
+      // Check if already owned to avoid duplicates if effect runs twice
+      if (!conquest.nodes.find(n => n.id === targetId && n.status === 'owned')) {
+        setConquest(prev => {
+          const newNodes = [...prev.nodes];
+          const existingIndex = newNodes.findIndex(n => n.id === targetId);
+          if (existingIndex >= 0) {
+            newNodes[existingIndex] = { ...newNodes[existingIndex], status: 'owned' };
+          } else {
+            newNodes.push({ id: targetId, status: 'owned' });
+          }
+          return { ...prev, nodes: newNodes, targetNodeId: null };
+        });
+        // Grant Rewards
+        setResources(prev => ({
+          ...prev,
+          gold: prev.gold + 50,
+          koku: prev.koku + 20,
+          teaLeaves: prev.teaLeaves + 1
+        }));
+        alert("Victory! Province Conquered!\n+50 Gold\n+20 Koku\n+1 Tea Leaf");
+      }
+    }
+  }, [phase]);
+
   // Initialize Quiz
   useEffect(() => {
     if (phase === 'quiz' && quizQuestions.length === 0) {
@@ -137,12 +184,21 @@ export default function ShogunLegendsV3() {
     setIsPvPMode,
     setPvpHashcode,
     setPvpPlayerHashcode,
+    // New setters
+    setResources,
+    setHeroStats,
+    setConquest,
+    setCastle,
+    setRelations,
     language
   });
 
   // Wrapper to pass current values
   const handleSaveProfile = () => {
-    handleSaveProfileBase(userMBTI, factorScores, factorReturns, quizAnswers, placedUnits, recruitGrid);
+    handleSaveProfileBase(
+      userMBTI, factorScores, factorReturns, quizAnswers, placedUnits, recruitGrid,
+      resources, heroStats, conquest, castle, relations
+    );
   };
 
   // Battle logic hook
@@ -178,7 +234,7 @@ export default function ShogunLegendsV3() {
   const handleQuizAnswer = (value) => {
     const currentQ = quizQuestions[quizIndex];
     setQuizAnswers({ ...quizAnswers, [currentQ.id]: value });
-    
+
     if (quizIndex < quizQuestions.length - 1) {
       setTimeout(() => setQuizIndex(quizIndex + 1), 150);
     } else {
@@ -186,14 +242,14 @@ export default function ShogunLegendsV3() {
       const results = calculateFactorScores(quizAnswers, quizQuestions);
       setFactorScores(results.factorScores);
       setUserMBTI(results.mbti);
-      
+
       // Don't generate factor returns yet - wait until deployment
-      
+
       setPhase('quiz_result');
     }
   };
 
-  const handleMBTISelect = (type) => { 
+  const handleMBTISelect = (type) => {
     setUserMBTI(type);
     // Set neutral factor scores when bypassing quiz (5.0 for all factors)
     const neutralFactorScores = {
@@ -207,29 +263,38 @@ export default function ShogunLegendsV3() {
       Liquidity: 5.0
     };
     setFactorScores(neutralFactorScores);
-    setPhase('quiz_result'); 
+    setPhase('quiz_result');
   };
 
   const startRecruit = () => {
     const leaderKey = userMBTI;
-    const pool = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== leaderKey && k !== 'TRUMP' && k !== 'DROID')).map(k => ({...CHARACTERS[k], mbti: k}));
+    const pool = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== leaderKey && k !== 'TRUMP' && k !== 'DROID')).map(k => ({ ...CHARACTERS[k], mbti: k }));
     const leaderChar = { ...CHARACTERS[leaderKey], mbti: leaderKey, isLeader: true };
     const fullPool = [leaderChar, ...pool];
 
     setAvailablePool(fullPool);
-    
+
     // Only reset grid/units if not loading from profile
     if (placedUnits.length === 0) {
       setRecruitGrid(Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null)));
       setPlacedUnits([]);
     }
-    
+
     setSelectedRecruit(leaderChar);
     setPhase('recruit');
   };
 
   // --- RECRUIT LOGIC ---
   const handleGridClick = (gx, gy) => {
+    const occupantMBTI = recruitGrid[gy][gx];
+    if (occupantMBTI) {
+      const unitToRemove = placedUnits.find(u => u.mbti === occupantMBTI);
+      if (unitToRemove) {
+        removeUnit(unitToRemove);
+      }
+      return;
+    }
+
     if (!selectedRecruit) return;
     const points = getRotatedPoints(selectedRecruit, rotation, SHAPES);
     if (canPlace(recruitGrid, points, gx, gy, GRID_SIZE)) {
@@ -251,10 +316,10 @@ export default function ShogunLegendsV3() {
     setPlacedUnits(placedUnits.filter(u => u.mbti !== unit.mbti));
     const charData = { ...CHARACTERS[unit.mbti], mbti: unit.mbti, isLeader: unit.mbti === userMBTI };
     if (charData.isLeader) {
-        setAvailablePool([charData, ...availablePool]);
-        setSelectedRecruit(charData);
+      setAvailablePool([charData, ...availablePool]);
+      setSelectedRecruit(charData);
     } else {
-        setAvailablePool([...availablePool, charData]);
+      setAvailablePool([...availablePool, charData]);
     }
   };
 
@@ -265,7 +330,7 @@ export default function ShogunLegendsV3() {
     // Generate factor returns when deploying (environmental revelation)
     const returns = generateFactorReturns();
     setFactorReturns(returns);
-    
+
     // Create units for Omyo reveal phase (to calculate exposures from hero MBTI types)
     const sortedMyTeam = [...placedUnits].sort((a, b) => a.coreX - b.coreX);
     const myBattleUnits = sortedMyTeam.map(u => {
@@ -283,8 +348,8 @@ export default function ShogunLegendsV3() {
     const enemies = enemyKeys.map((k, i) => {
       // Apply factor returns using individual hero's MBTI-based factor scores
       const heroFactorScores = getFactorScoresFromMBTI(k);
-      const factorMods = returns ? applyFactorReturns({mbti: k}, returns, heroFactorScores) : {};
-      const unit = createUnit(k, false, `enemy_${i}`, {}, i===2, factorMods);
+      const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+      const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods);
       if (unit.role === 'Guardian') unit.isGuarding = true;
       return unit;
     });
@@ -292,11 +357,21 @@ export default function ShogunLegendsV3() {
     // Set units for Omyo reveal display
     setUnits([...myBattleUnits, ...enemies]);
     setLastEnemyKeys(enemyKeys);
-    
-    setPhase('omyo_reveal');
-    setShowOmyoReveal(true);
+
+    // CAMPAIGN FLOW CHECK
+    // Only go to economy if this is the very first recruitment (setup castle)
+    const isFirstRecruitment = conquest && conquest.nodes && conquest.nodes.length === 1 && (!conquest.gameTime || conquest.gameTime === 0) && !conquest.targetNodeId;
+
+    if (isFirstRecruitment) {
+      // First recruitment in conquest mode, setup castle
+      setPhase('economy');
+    } else {
+      // We're attacking a node, or doing standard skirmish. Proceed to battle!
+      setPhase('omyo_reveal');
+      setShowOmyoReveal(true);
+    }
   };
-  
+
   // Generate team hashcode for sharing (encodes team data directly)
   const getTeamHashcode = () => {
     if (placedUnits.length >= 5) {
@@ -317,7 +392,7 @@ export default function ShogunLegendsV3() {
     const currentUnitsFromRef = unitsRef.current;
     // Prefer ref if it has more units (more up-to-date), otherwise use state
     const unitsToUse = currentUnitsFromRef.length >= currentUnitsFromState.length ? currentUnitsFromRef : currentUnitsFromState;
-    
+
     console.log('proceedToBattle called:', {
       phase,
       stateUnitsCount: currentUnitsFromState.length,
@@ -330,23 +405,23 @@ export default function ShogunLegendsV3() {
       enemyUnitsInRef: currentUnitsFromRef.filter(u => !u.isPlayer).length,
       usingRef: currentUnitsFromRef.length >= currentUnitsFromState.length
     });
-    
+
     // For PvP rematch, always check ref first since handlePvPRematch updates it immediately
     // Check if we have valid PvP units in ref (both player and enemy teams)
     const refPlayerUnits = currentUnitsFromRef.filter(u => u.isPlayer);
     const refEnemyUnits = currentUnitsFromRef.filter(u => !u.isPlayer);
     const statePlayerUnits = currentUnitsFromState.filter(u => u.isPlayer);
     const stateEnemyUnits = currentUnitsFromState.filter(u => !u.isPlayer);
-    
+
     // For PvP mode, prefer ref (most up-to-date), but fall back to state if ref is empty
     const pvpUnits = isPvPMode ? (
-      (currentUnitsFromRef.length > 0 && refPlayerUnits.length > 0 && refEnemyUnits.length > 0) 
-        ? currentUnitsFromRef 
+      (currentUnitsFromRef.length > 0 && refPlayerUnits.length > 0 && refEnemyUnits.length > 0)
+        ? currentUnitsFromRef
         : (currentUnitsFromState.length > 0 && statePlayerUnits.length > 0 && stateEnemyUnits.length > 0)
           ? currentUnitsFromState
           : null
     ) : null;
-    
+
     if (isPvPMode && pvpUnits && pvpUnits.length >= 10) {
       console.log('proceedToBattle: Using PvP rematch units', {
         source: pvpUnits === currentUnitsFromRef ? 'ref' : 'state',
@@ -376,14 +451,14 @@ export default function ShogunLegendsV3() {
       setPhase('battle');
       return;
     }
-    
+
     // Check if we have units from state or ref (for non-PvP or when PvP ref check failed)
     // For PvP, also check if we have 10 units (5 player + 5 enemy) even if phase isn't exactly 'omyo_reveal'
     const hasValidUnits = unitsToUse.length > 0 && (
-      phase === 'omyo_reveal' || 
+      phase === 'omyo_reveal' ||
       (isPvPMode && unitsToUse.length >= 10 && unitsToUse.filter(u => u.isPlayer).length >= 5 && unitsToUse.filter(u => !u.isPlayer).length >= 5)
     );
-    
+
     if (hasValidUnits) {
       // Units already created in handleDeploy, just proceed to battle
       const playerUnits = unitsToUse.filter(u => u.isPlayer);
@@ -395,26 +470,26 @@ export default function ShogunLegendsV3() {
         usingState: currentUnitsFromState.length > 0,
         usingRef: currentUnitsFromRef.length > 0
       });
-      
+
       // Verify we have both teams
       if (playerUnits.length === 0) {
-        console.error('proceedToBattle: No player units found!', { 
-          stateUnits: currentUnitsFromState.length, 
-          refUnits: currentUnitsFromRef.length 
+        console.error('proceedToBattle: No player units found!', {
+          stateUnits: currentUnitsFromState.length,
+          refUnits: currentUnitsFromRef.length
         });
         alert('No player units found. Please try rematch again.');
         return;
       }
       if (enemyUnits.length === 0) {
-        console.error('proceedToBattle: No enemy units found!', { 
-          stateUnits: currentUnitsFromState.length, 
+        console.error('proceedToBattle: No enemy units found!', {
+          stateUnits: currentUnitsFromState.length,
           refUnits: currentUnitsFromRef.length,
           allUnits: unitsToUse.map(u => ({ id: u.id, name: u.name, isPlayer: u.isPlayer }))
         });
         alert('No enemy units found. Please try rematch again.');
         return;
       }
-      
+
       // Ensure we're using the most up-to-date units from ref
       const allUnits = unitsRef.current.length > 0 ? unitsRef.current : unitsToUse;
       console.log('proceedToBattle - Final units check:', {
@@ -423,7 +498,7 @@ export default function ShogunLegendsV3() {
         playerUnits: allUnits.filter(u => u.isPlayer).length,
         enemyUnits: allUnits.filter(u => !u.isPlayer).length
       });
-      
+
       // Double-check we have both teams before proceeding
       const finalPlayerUnits = allUnits.filter(u => u.isPlayer);
       const finalEnemyUnits = allUnits.filter(u => !u.isPlayer);
@@ -436,11 +511,11 @@ export default function ShogunLegendsV3() {
         alert('Teams are incomplete. Please try rematch again.');
         return;
       }
-      
+
       // Update state with the final units to ensure consistency
       setUnits(allUnits);
       unitsRef.current = allUnits;
-      
+
       const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
       setTurnQueue(initialQueue);
       setCurrentActorId(initialQueue[0]);
@@ -458,10 +533,10 @@ export default function ShogunLegendsV3() {
       setPhase('battle');
       return;
     }
-    
+
     // Otherwise, create units (for rematch or other cases)
     console.log('proceedToBattle: Falling through to unit creation (no existing units found)');
-    
+
     // CRITICAL: If we're in PvP mode and units weren't found, this is an error
     // PvP rematch should have already set units via handlePvPRematch
     if (isPvPMode) {
@@ -475,25 +550,25 @@ export default function ShogunLegendsV3() {
       alert('PvP rematch failed to load units. Please try rematch again or go back to PvP Entry.');
       return;
     }
-    
+
     let myBattleUnits = [];
     let enemies = [];
-    
+
     // PvP Mode: Load both teams from hashcodes
     // Check if both hashcodes are provided (not empty strings)
     const normalizedEnemyHashcode = (pvpHashcode || '').trim();
     const normalizedPlayerHashcode = (pvpPlayerHashcode || '').trim();
     const hasPlayerHashcode = normalizedPlayerHashcode.length === 9;
     const hasEnemyHashcode = normalizedEnemyHashcode.length === 9;
-    
-    console.log('proceedToBattle PvP check:', { 
-      isPvPMode, 
-      pvpHashcode: normalizedEnemyHashcode, 
-      pvpPlayerHashcode: normalizedPlayerHashcode, 
-      hasPlayerHashcode, 
-      hasEnemyHashcode 
+
+    console.log('proceedToBattle PvP check:', {
+      isPvPMode,
+      pvpHashcode: normalizedEnemyHashcode,
+      pvpPlayerHashcode: normalizedPlayerHashcode,
+      hasPlayerHashcode,
+      hasEnemyHashcode
     });
-    
+
     if (isPvPMode && hasEnemyHashcode && hasPlayerHashcode) {
       // Load player team from hashcode
       const playerTeamData = loadTeamByHashcode(normalizedPlayerHashcode);
@@ -505,7 +580,7 @@ export default function ShogunLegendsV3() {
         setPvpPlayerHashcode('');
         return;
       }
-      
+
       // Load enemy team from hashcode
       const enemyTeamData = loadTeamByHashcode(normalizedEnemyHashcode);
       console.log('Loading PvP enemy team with hashcode:', normalizedEnemyHashcode, 'Result:', enemyTeamData);
@@ -516,7 +591,7 @@ export default function ShogunLegendsV3() {
         setPvpPlayerHashcode('');
         return;
       }
-      
+
       // Create player units from hashcode
       const sortedPlayerTeam = [...playerTeamData.placedUnits].sort((a, b) => a.coreX - b.coreX);
       myBattleUnits = sortedPlayerTeam.map(u => {
@@ -527,7 +602,7 @@ export default function ShogunLegendsV3() {
         if (unit.role === 'Guardian') unit.isGuarding = true;
         return unit;
       });
-      
+
       // Create enemy units from hashcode
       const sortedEnemyTeam = [...enemyTeamData.placedUnits].sort((a, b) => a.coreX - b.coreX);
       enemies = sortedEnemyTeam.map((u, i) => {
@@ -538,17 +613,17 @@ export default function ShogunLegendsV3() {
         if (unit.role === 'Guardian') unit.isGuarding = true;
         return unit;
       });
-      
+
       setLastEnemyKeys(enemyTeamData.placedUnits.map(u => u.mbti));
     } else if (isPvPMode && hasEnemyHashcode) {
       // Legacy PvP mode: Load only enemy team from hashcode, use profile for player team
       console.log('PvP Legacy Mode - Using profile for player, hashcode for enemy');
-      
+
       if (!placedUnits || placedUnits.length < 5) {
         alert('Profile does not have a deployed team. Please load your profile or provide a player team hashcode.');
         return;
       }
-      
+
       const sortedMyTeam = [...placedUnits].sort((a, b) => a.coreX - b.coreX);
       myBattleUnits = sortedMyTeam.map(u => {
         const wa = getWaBonus(userMBTI, u.mbti);
@@ -558,7 +633,7 @@ export default function ShogunLegendsV3() {
         if (unit.role === 'Guardian') unit.isGuarding = true;
         return unit;
       });
-      
+
       console.log('PvP Legacy Mode - Loading enemy team with hashcode:', normalizedEnemyHashcode);
       const enemyTeamData = loadTeamByHashcode(normalizedEnemyHashcode);
       console.log('PvP Legacy Mode - Enemy team data:', enemyTeamData);
@@ -604,6 +679,21 @@ export default function ShogunLegendsV3() {
       const enemyKeys = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== 'TRUMP' && k !== 'DROID')).slice(0, 5);
       setLastEnemyKeys(enemyKeys);
 
+      // Conquest Difficulty Logic
+      let difficultyMultiplier = 1.0;
+      let enemyLevel = 1;
+
+      if (conquest && conquest.targetNodeId) {
+        const node = MAP_NODES.find(n => n.id === conquest.targetNodeId);
+        if (node) {
+          const difficulty = node.baseDifficulty || 1;
+          // Exponential scaling: 1.2^Diff
+          difficultyMultiplier = Math.pow(1.2, difficulty - 1);
+          enemyLevel = difficulty * 2; // Level 2, 4, 6...
+          console.log(`Conquest Battle: ${node.name} (Tier ${difficulty}) - Multiplier ${difficultyMultiplier.toFixed(2)}`);
+        }
+      }
+
       // Apply Omyo impact to enemies (using neutral factor scores)
       const neutralFactorScores = {
         Quality: 5.0, Momentum: 5.0, Value: 5.0, Growth: 5.0,
@@ -611,12 +701,16 @@ export default function ShogunLegendsV3() {
       };
 
       enemies = enemyKeys.map((k, i) => {
-          // Apply factor returns using individual hero's MBTI-based factor scores
-          const heroFactorScores = getFactorScoresFromMBTI(k);
-          const factorMods = factorReturns ? applyFactorReturns({mbti: k}, factorReturns, heroFactorScores) : {};
-          const unit = createUnit(k, false, `enemy_${i}`, {}, i===2, factorMods);
-          if (unit.role === 'Guardian') unit.isGuarding = true;
-          return unit;
+        // Apply factor returns using individual hero's MBTI-based factor scores
+        const heroFactorScores = getFactorScoresFromMBTI(k);
+        const factorMods = factorReturns ? applyFactorReturns({ mbti: k }, factorReturns, heroFactorScores) : {};
+
+        // Apply Difficulty Multiplier to Factor Mods (which are additive stats usually, but let's boost base too)
+        // Actually, createUnit now accepts 'level'. Let's use that!
+
+        const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, enemyLevel);
+        if (unit.role === 'Guardian') unit.isGuarding = true;
+        return unit;
       });
     }
 
@@ -644,6 +738,9 @@ export default function ShogunLegendsV3() {
   };
 
   const handleRematch = () => {
+    // Clear units first to prevent rendering stale data in next battle
+    setUnits([]);
+    unitsRef.current = [];
     // Generate new factor returns for rematch (environment changes)
     const returns = generateFactorReturns();
     setFactorReturns(returns);
@@ -651,35 +748,179 @@ export default function ShogunLegendsV3() {
     setShowOmyoReveal(true);
   };
 
+  const startInvasionBattle = (node, costs) => {
+    setResources(prev => ({
+        ...prev,
+        koku: prev.koku - costs.koku,
+        gold: prev.gold - costs.gold
+    }));
+    setConquest(prev => ({
+        ...prev,
+        targetNodeId: node.id
+    }));
+
+    const returns = generateFactorReturns();
+    setFactorReturns(returns);
+
+    const sortedMyTeam = [...placedUnits].sort((a, b) => a.coreX - b.coreX);
+    const myBattleUnits = sortedMyTeam.map(u => {
+      const wa = getWaBonus(userMBTI, u.mbti);
+      const heroFactorScores = getFactorScoresFromMBTI(u.mbti);
+      const factorMods = returns ? applyFactorReturns(u, returns, heroFactorScores) : {};
+      const unit = createUnit(u.mbti, true, null, wa.stats, u.isLeader, factorMods);
+      if (unit.role === 'Guardian') unit.isGuarding = true;
+      return unit;
+    });
+
+    const enemyKeys = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== 'TRUMP' && k !== 'DROID')).slice(0, 5);
+    const enemies = enemyKeys.map((k, i) => {
+      const heroFactorScores = getFactorScoresFromMBTI(k);
+      const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+      const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods);
+      
+      const diffMultiplier = 1 + (node.baseDifficulty * 0.15);
+      unit.maxHp = Math.floor(unit.maxHp * diffMultiplier);
+      unit.currentHp = unit.maxHp;
+      unit.atk = Math.floor(unit.atk * diffMultiplier);
+      unit.def = Math.floor(unit.def * diffMultiplier);
+
+      if (unit.role === 'Guardian') unit.isGuarding = true;
+      return unit;
+    });
+
+    const allUnits = [...myBattleUnits, ...enemies];
+    setUnits(allUnits);
+    unitsRef.current = allUnits;
+
+    setPhase('omyo_reveal');
+    setShowOmyoReveal(true);
+  };
+
+  const handleEndTurn = () => {
+    // 1. Generate Player Income
+    const ownedCount = conquest.nodes.filter(n => n.status === 'owned').length;
+    const taxRate = conquest.taxRate || 1.0;
+    const baseKoku = ownedCount * 10;
+    const kokuIncome = Math.floor(baseKoku * taxRate);
+
+    // 2. AI Factions Logic
+    let currentNodes = [...conquest.nodes];
+    const aiFactions = ['ai_takeda', 'ai_uesugi', 'ai_hojo'];
+    
+    const getDist = (n1, n2) => {
+        const dx = n1.x - n2.x;
+        const dy = n1.y - n2.y;
+        return Math.sqrt(dx*dx + dy*dy);
+    };
+
+    let aiNotifications = [];
+
+    aiFactions.forEach(ai => {
+        const aiOwned = currentNodes.filter(n => n.status === ai);
+        if (aiOwned.length === 0) return; // Dead AI
+        
+        let validTargets = [];
+        MAP_NODES.forEach(mapNode => {
+            const currentStatus = currentNodes.find(n => n.id === mapNode.id)?.status || 'hostile';
+            if (currentStatus === 'hostile') {
+                const isAdj = aiOwned.some(aio => {
+                    const aioMap = MAP_NODES.find(n => n.id === aio.id);
+                    return aioMap && getDist(aioMap, mapNode) < 25;
+                });
+                if (isAdj) validTargets.push(mapNode.id);
+            }
+        });
+
+        if (validTargets.length > 0) {
+            // Expand
+            const targetId = validTargets[Math.floor(Math.random() * validTargets.length)];
+            currentNodes = currentNodes.filter(n => n.id !== targetId);
+            currentNodes.push({ id: targetId, status: ai });
+            // Only notify sometimes to avoid spam
+            if (Math.random() > 0.5) {
+                aiNotifications.push(`The ${ai.split('_')[1].toUpperCase()} clan expanded their territory!`);
+            }
+        } else {
+            // Border skirmish or Counter-Attack
+            let playerTargets = [];
+            MAP_NODES.forEach(mapNode => {
+                if ((currentNodes.find(n => n.id === mapNode.id)?.status || 'hostile') === 'owned') {
+                    const isAdj = aiOwned.some(aio => {
+                        const aioMap = MAP_NODES.find(n => n.id === aio.id);
+                        return aioMap && getDist(aioMap, mapNode) < 25;
+                    });
+                    if (isAdj) playerTargets.push(mapNode.id);
+                }
+            });
+            if (playerTargets.length > 0 && Math.random() > 0.6) { // 40% chance
+                if (conquest.stability < 20) {
+                    // AI Steals the province!
+                    const stolenId = playerTargets[Math.floor(Math.random() * playerTargets.length)];
+                    currentNodes = currentNodes.filter(n => n.id !== stolenId);
+                    currentNodes.push({ id: stolenId, status: ai });
+                    aiNotifications.push(`🚨 CRITICAL: The ${ai.split('_')[1].toUpperCase()} exploited your low stability and seized ${MAP_NODES.find(n => n.id === stolenId)?.name}!`);
+                } else {
+                    aiNotifications.push(`${ai.split('_')[1].toUpperCase()} forces skirmished at your borders! Stability decreased.`);
+                }
+            }
+        }
+    });
+
+    if (ownedCount >= 10 && !conquest.coalitionActive) {
+        aiNotifications.push(`⚠️ GRAND COALITION FORMED: The remaining rival clans have united against your expansion! Enemy defenses are now bolstered.`);
+    }
+
+    let stabilityPenalty = 0;
+    if (aiNotifications.some(n => n.includes('skirmished'))) stabilityPenalty = 5;
+
+    setResources(prev => ({ ...prev, koku: prev.koku + kokuIncome }));
+    
+    // Check for Grand Victory
+    if (ownedCount >= MAP_NODES.length) {
+        setPhase('shogun_victory');
+        return { kokuIncome, ownedCount, taxRate, aiNotifications };
+    }
+
+    setConquest(prev => ({
+        ...prev,
+        nodes: currentNodes,
+        gameTime: (prev.gameTime || 0) + 1,
+        stability: Math.max(0, prev.stability - stabilityPenalty),
+        coalitionActive: ownedCount >= 10 || prev.coalitionActive
+    }));
+
+    return { kokuIncome, ownedCount, taxRate, aiNotifications };
+  };
+
   const handlePvPRematch = () => {
     // For PvP rematch, recreate units from hashcodes with new factor returns
     // CRITICAL: Capture current state values to avoid stale closures
     const currentPvpHashcode = pvpHashcode;
     const currentPvpPlayerHashcode = pvpPlayerHashcode;
-    
-    console.log('PvP Rematch - Current state:', { 
-      pvpHashcode: currentPvpHashcode, 
-      pvpPlayerHashcode: currentPvpPlayerHashcode, 
+
+    console.log('PvP Rematch - Current state:', {
+      pvpHashcode: currentPvpHashcode,
+      pvpPlayerHashcode: currentPvpPlayerHashcode,
       isPvPMode,
       pvpHashcodeType: typeof currentPvpHashcode,
       pvpPlayerHashcodeType: typeof currentPvpPlayerHashcode,
       pvpHashcodeLength: (currentPvpHashcode || '').length,
       pvpPlayerHashcodeLength: (currentPvpPlayerHashcode || '').length
     });
-    
+
     // Ensure PvP mode is still set
     if (!isPvPMode) {
       console.warn('PvP Rematch called but isPvPMode is false');
       setIsPvPMode(true);
     }
-    
+
     const returns = generateFactorReturns();
     setFactorReturns(returns);
-    
+
     // Declare variables for team data
     let playerTeamData = null;
     let enemyTeamData = null;
-    
+
     // Load teams from hashcodes - use captured state values
     const normalizedPlayerHashcode = (currentPvpPlayerHashcode || '').trim();
     if (normalizedPlayerHashcode && normalizedPlayerHashcode.length === 9) {
@@ -700,18 +941,18 @@ export default function ShogunLegendsV3() {
       }
       playerTeamData = profileData;
     }
-    
+
     // Load enemy team from hashcode - this is critical
     // Use the captured state value to ensure we have the latest hashcode
     const normalizedEnemyHashcode = (currentPvpHashcode || '').trim();
-    console.log('PvP Rematch - Enemy hashcode check:', { 
-      pvpHashcodeState: currentPvpHashcode, 
-      normalizedEnemyHashcode, 
+    console.log('PvP Rematch - Enemy hashcode check:', {
+      pvpHashcodeState: currentPvpHashcode,
+      normalizedEnemyHashcode,
       length: normalizedEnemyHashcode.length,
       isEmpty: !normalizedEnemyHashcode,
       isValidLength: normalizedEnemyHashcode.length === 9
     });
-    
+
     if (!normalizedEnemyHashcode || normalizedEnemyHashcode.length !== 9) {
       alert(`Enemy hashcode is missing or invalid: "${normalizedEnemyHashcode}". Please go back to PvP Entry.`);
       console.error('PvP Rematch - Enemy hashcode is invalid:', {
@@ -721,10 +962,10 @@ export default function ShogunLegendsV3() {
       });
       return;
     }
-    
+
     enemyTeamData = loadTeamByHashcode(normalizedEnemyHashcode);
     console.log('PvP Rematch - Loading enemy team from hashcode:', normalizedEnemyHashcode, 'Result:', enemyTeamData);
-    
+
     if (!enemyTeamData || !enemyTeamData.placedUnits || enemyTeamData.placedUnits.length < 5) {
       alert(`Could not load enemy team with hashcode: ${normalizedEnemyHashcode} for rematch.`);
       console.error('PvP Rematch - Failed to load enemy team:', {
@@ -734,14 +975,14 @@ export default function ShogunLegendsV3() {
       });
       return;
     }
-    
+
     console.log('PvP Rematch - Successfully loaded enemy team:', {
       hashcode: normalizedEnemyHashcode,
       mbti: enemyTeamData.mbti,
       unitCount: enemyTeamData.placedUnits.length,
       unitNames: enemyTeamData.placedUnits.map(u => u.mbti)
     });
-    
+
     // Create player units from hashcode/profile
     const sortedPlayerTeam = [...playerTeamData.placedUnits].sort((a, b) => a.coreX - b.coreX);
     const myBattleUnits = sortedPlayerTeam.map(u => {
@@ -752,7 +993,7 @@ export default function ShogunLegendsV3() {
       if (unit.role === 'Guardian') unit.isGuarding = true;
       return unit;
     });
-    
+
     // Create enemy units from hashcode
     const sortedEnemyTeam = [...enemyTeamData.placedUnits].sort((a, b) => a.coreX - b.coreX);
     const enemies = sortedEnemyTeam.map((u, i) => {
@@ -763,367 +1004,177 @@ export default function ShogunLegendsV3() {
       if (unit.role === 'Guardian') unit.isGuarding = true;
       return unit;
     });
-    
-    console.log('PvP Rematch - Created units:', { 
-      playerUnits: myBattleUnits.length, 
-      enemyUnits: enemies.length,
-      allUnits: myBattleUnits.length + enemies.length,
-      playerUnitNames: myBattleUnits.map(u => u.name),
-      enemyUnitNames: enemies.map(u => u.name)
-    });
-    
-    // Verify both teams were created
-    if (myBattleUnits.length === 0) {
-      console.error('PvP Rematch - No player units created!');
-      alert('Failed to create player units for rematch. Please try again.');
-      return;
-    }
-    if (enemies.length === 0) {
-      console.error('PvP Rematch - No enemy units created!');
-      alert('Failed to create enemy units for rematch. Please try again.');
-      return;
-    }
-    
+
     const allUnits = [...myBattleUnits, ...enemies];
-    console.log('PvP Rematch - Setting units:', allUnits.length, 'units total');
-    console.log('PvP Rematch - Unit breakdown:', {
-      player: myBattleUnits.map(u => u.name),
-      enemy: enemies.map(u => u.name)
-    });
-    
-    // CRITICAL: Set ref FIRST synchronously, then state
-    // This ensures proceedToBattle can find units immediately when called
-    unitsRef.current = allUnits;
     setUnits(allUnits);
+    unitsRef.current = allUnits; // Sync Ref immediately
+
+    const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
+    setTurnQueue(initialQueue);
+    setCurrentActorId(initialQueue[0]);
+    setBattleStats({ turns: 0, startTime: Date.now() });
+    setBattleLog([]);
+    setShowOmyoImpact(true);
+    setShowStartOverlay(false);
+    setIsChallengeMode(false);
+    setIsHellMode(false);
+    setIsPlayerDemoralized(false);
+    setIsAutoBattle(true);
+    setProcessing(false);
+    setSelectedAction(null);
+    setPhase('battle');
+  };
+
+  const handleCampaignTurn = () => {
+    // Check if we're in conquest mode and have a target node
+    if (phase === 'victory' && conquest?.targetNodeId) {
+      // Claim the conquered node
+      const newNodes = conquest.nodes.filter(n => n.id !== conquest.targetNodeId);
+      newNodes.push({ id: conquest.targetNodeId, status: 'owned' });
+
+      // Update conquest state and clear target
+      setConquest({ ...conquest, nodes: newNodes, targetNodeId: null });
+
+      // Grant conquest rewards
+      const goldReward = 100; // Fixed reward for manual battle victory
+      setResources({ ...resources, gold: resources.gold + goldReward });
+    }
+
+    // Transition to economy phase
+    setPhase('economy');
+  };
+
+  // Guarantee that turning on Auto Battle clears any dangling manual selections
+  useEffect(() => {
+    if (isAutoBattle && selectedAction) {
+      setSelectedAction(null);
+    }
+  }, [isAutoBattle, selectedAction]);
+
+  // Effect for triggering next turn
+  useEffect(() => {
+    let timerId = null;
     
-    // Set phase immediately (no delays) to ensure proceedToBattle can find the right phase
-    setPhase('omyo_reveal');
-    setShowOmyoReveal(true);
-    
-    // Verify units were set correctly (async check for logging only)
-    setTimeout(() => {
-      const currentUnits = unitsRef.current;
-      const currentPlayerUnits = currentUnits.filter(u => u.isPlayer);
-      const currentEnemyUnits = currentUnits.filter(u => !u.isPlayer);
-      console.log('PvP Rematch - Units verification after set:', {
-        total: currentUnits.length,
-        player: currentPlayerUnits.length,
-        enemy: currentEnemyUnits.length,
-        refUnits: unitsRef.current.length
-      });
-      
-      if (currentEnemyUnits.length === 0) {
-        console.error('PvP Rematch - Enemy units missing after state update!');
-        alert('Enemy units failed to load. Please try rematch again.');
-        return;
+    if (phase === 'battle' && !processing && !selectedAction && !showOmyoImpact && !showStartOverlay) {
+      if (!currentActorId) {
+        nextTurn();
+      } else if (isAutoBattle) {
+        // Auto Battle Logic
+        const actor = unitsRef.current.find(u => u.id === currentActorId);
+        if (actor) {
+          timerId = setTimeout(() => {
+            try {
+              runAIFromHook(actor, executeSkill);
+            } catch (err) {
+              console.error("Auto battle AI failed:", err);
+              nextTurn();
+            }
+          }, 600);
+        } else {
+          nextTurn();
+        }
+      } else {
+        // Manual or AI turn
+        const actor = unitsRef.current.find(u => u.id === currentActorId);
+        // If actor is not player, trigger AI
+        if (actor && !actor.isPlayer) {
+          timerId = setTimeout(() => {
+            try {
+              runAIFromHook(actor, executeSkill);
+            } catch (err) {
+              console.error("Enemy AI failed:", err);
+              nextTurn();
+            }
+          }, 600);
+        }
       }
-    }, 100);
-  };
-
-  const proceedToRematch = () => {
-    const sortedMyTeam = [...placedUnits].sort((a, b) => a.coreX - b.coreX);
-    const myBattleUnits = sortedMyTeam.map(u => {
-      const wa = getWaBonus(userMBTI, u.mbti);
-      // Apply factor returns using individual hero's MBTI-based factor scores
-      const heroFactorScores = getFactorScoresFromMBTI(u.mbti);
-      const factorMods = factorReturns ? applyFactorReturns(u, factorReturns, heroFactorScores) : {};
-      const unit = createUnit(u.mbti, true, null, wa.stats, u.isLeader, factorMods);
-      if (unit.role === 'Guardian') unit.isGuarding = true;
-      return unit;
-    });
-
-    let enemies = [];
-
-    // Hell Mode: Recreate Trump and Droids
-    if (isHellMode) {
-        // Create Trump (center position, index 2)
-        const trumpUnit = createUnit('TRUMP', false, 'trump', {}, true, {});
-        trumpUnit.name = "Donald Trump";
-        trumpUnit.isTrump = true;
-
-        // Create 4 Droids (positions 0, 1, 3, 4)
-        const droidUnits = [0, 1, 3, 4].map((pos, i) => {
-            const droid = createUnit('DROID', false, `droid_${i}`, {}, false, {});
-            droid.name = `Droid ${i + 1}`;
-            droid.isDroid = true;
-            droid.guardsTrump = true;
-            return droid;
-        });
-
-        // Arrange: Droid, Droid, Trump, Droid, Droid
-        enemies = [
-            droidUnits[0],
-            droidUnits[1],
-            trumpUnit,
-            droidUnits[2],
-            droidUnits[3]
-        ];
-    } else {
-        // Normal/Challenge Mode: Use lastEnemyKeys
-        // Apply Omyo impact to enemies (using neutral factor scores)
-        const neutralFactorScores = {
-          Quality: 5.0, Momentum: 5.0, Value: 5.0, Growth: 5.0,
-          LowVol: 5.0, Size: 5.0, Yield: 5.0, Liquidity: 5.0
-        };
-
-        // Filter out TRUMP and DROID from rematch (shouldn't be there, but safety check)
-        const validEnemyKeys = lastEnemyKeys.filter(k => k !== 'TRUMP' && k !== 'DROID');
-        enemies = validEnemyKeys.map((k, i) => {
-            const isLeader = i === 2;
-            // Apply factor returns using individual hero's MBTI-based factor scores
-            const heroFactorScores = getFactorScoresFromMBTI(k);
-            let factorMods = factorReturns ? applyFactorReturns({mbti: k}, factorReturns, heroFactorScores) : {};
-            
-            // Apply Omyo Hedge in challenge mode: zero out negative impacts
-            if (isChallengeMode && factorMods) {
-                factorMods = {
-                    atk: Math.max(0, factorMods.atk || 0),
-                    def: Math.max(0, factorMods.def || 0),
-                    spd: Math.max(0, factorMods.spd || 0),
-                    hp: Math.max(0, factorMods.hp || 0),
-                    mp: Math.max(0, factorMods.mp || 0)
-                };
-            }
-            
-            const unit = createUnit(k, false, `enemy_${i}`, {}, isLeader, factorMods);
-            if(isChallengeMode) {
-                 unit.name = `Elite ${unit.name}`;
-                 // Re-apply buffs for rematch if challenge mode
-                 if(i===2) {
-                     unit.isDemonLord = true;
-                     unit.maxHp *= 2; unit.currentHp *= 2; unit.atk *= 2; unit.def *= 2;
-                     unit.name = `👹 ${unit.name}`;
-                 }
-            }
-            if (unit.role === 'Guardian') unit.isGuarding = true;
-            return unit;
-        });
     }
+    
+    return () => {
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [phase, processing, currentActorId, selectedAction, isAutoBattle, nextTurn, runAIFromHook, executeSkill, showOmyoImpact, showStartOverlay, turnToken]);
 
-    const allUnits = [...myBattleUnits, ...enemies];
-    setUnits(allUnits);
-    const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
-    setTurnQueue(initialQueue);
-    setCurrentActorId(initialQueue[0]);
-    setBattleStats({ turns: 0, startTime: Date.now() });
-    setBattleLog(isHellMode ? [t('rematchHellMode', language)] : (isChallengeMode ? [t('rematchChallengeMode', language)] : [t('rematchStarted', language)]));
-    setShowOmyoImpact(true);
-    setShowStartOverlay(false);
-    setIsPlayerDemoralized(false);
-    // Force auto battle in PvP mode (spectator mode)
-    setIsAutoBattle(isPvPMode);
-    setProcessing(false);
-    setSelectedAction(null);
-    setPhase('battle');
+  const handleAction = (type, targetId) => {
+    handleActionFromHook(type, targetId, unitsRef.current, currentActorId);
   };
 
+  // Define startChallengeMode and startHellMode helpers
   const startChallengeMode = () => {
-    const healedPlayerTeam = units.filter(u => u.isPlayer).map(u => ({
-        ...u,
-        currentHp: u.maxHp,
-        currentMp: u.maxMp,
-        isGuarding: u.role === 'Guardian',
-        isSentinel: false,
-        status: null,
-        buffs: [],
-        anim: null,
-        totalDmgDealt: 0,
-        isChanting: false,
-        currentSentinelCharges: u.maxSentinelCharges // Reset Charges
-    }));
-
-    const sRankKeys = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].rank === 'S' && k !== 'TRUMP' && k !== 'DROID');
-    const challengeKeys = [];
-
-    // Apply Omyo impact to challenge enemies (using neutral factor scores)
-    const neutralFactorScores = {
-      Quality: 5.0, Momentum: 5.0, Value: 5.0, Growth: 5.0,
-      LowVol: 5.0, Size: 5.0, Yield: 5.0, Liquidity: 5.0
-    };
-
-    const challengeEnemies = Array(5).fill(null).map((_, i) => {
-        const key = sRankKeys[Math.floor(Math.random() * sRankKeys.length)];
-        challengeKeys.push(key);
-        // Apply factor returns using individual hero's MBTI-based factor scores
-        const heroFactorScores = getFactorScoresFromMBTI(key);
-        let factorMods = factorReturns ? applyFactorReturns({mbti: key}, factorReturns, heroFactorScores) : {};
-        
-        // Apply Omyo Hedge: zero out negative impacts in challenge mode
-        if (factorMods) {
-            factorMods = {
-                atk: Math.max(0, factorMods.atk || 0),
-                def: Math.max(0, factorMods.def || 0),
-                spd: Math.max(0, factorMods.spd || 0),
-                hp: Math.max(0, factorMods.hp || 0),
-                mp: Math.max(0, factorMods.mp || 0)
-            };
-        }
-        
-        const unit = createUnit(key, false, `boss_${i}`, {}, i===2, factorMods);
-        unit.name = `Elite ${unit.name}`;
-        if (unit.role === 'Guardian') unit.isGuarding = true;
-
-        // CHALLENGE BOSS BUFF
-        if (i === 2) {
-            unit.isDemonLord = true;
-            unit.maxHp *= 2;
-            unit.currentHp *= 2;
-            unit.atk *= 2;
-            unit.def *= 2;
-            unit.name = `👹 ${unit.name}`;
-        }
-        return unit;
-    });
-
-    setLastEnemyKeys(challengeKeys);
-
-    const allUnits = [...healedPlayerTeam, ...challengeEnemies];
-    setUnits(allUnits);
-    const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
-    setTurnQueue(initialQueue);
-    setCurrentActorId(initialQueue[0]);
-
-    setBattleStats({ turns: 0, startTime: Date.now() });
-    setBattleLog([t('challengeModeStart', language), t('defeatDemonLord', language)]);
-    setShowOmyoImpact(true);
-    setShowStartOverlay(false);
     setIsChallengeMode(true);
-    setIsPlayerDemoralized(false);
-    setIsAutoBattle(false);
-    setProcessing(false);
-    setSelectedAction(null);
-    setPhase('battle');
+    setIsHellMode(false);
+    // Restart battle with stronger enemies? Or just continue?
+    // Current implementation: Restart battle with same enemies but boosted stats?
+    // For now, let's just trigger a rematch with boosts
+    handleRematch();
   };
 
   const startHellMode = () => {
-    const healedPlayerTeam = units.filter(u => u.isPlayer).map(u => ({
-        ...u,
-        currentHp: u.maxHp,
-        currentMp: u.maxMp,
-        isGuarding: u.role === 'Guardian',
-        isSentinel: false,
-        status: null,
-        buffs: [],
-        anim: null,
-        totalDmgDealt: 0,
-        isChanting: false,
-        currentSentinelCharges: u.maxSentinelCharges
-    }));
-
-    // Create Trump (center position, index 2)
-    const trumpUnit = createUnit('TRUMP', false, 'trump', {}, true, {});
-    trumpUnit.name = "Donald Trump";
-    trumpUnit.isTrump = true; // Flag for Guard mechanic
-
-    // Create 4 Droids (positions 0, 1, 3, 4)
-    const droidUnits = [0, 1, 3, 4].map((pos, i) => {
-        const droid = createUnit('DROID', false, `droid_${i}`, {}, false, {});
-        droid.name = `Droid ${i + 1}`;
-        droid.isDroid = true; // Flag for Guard mechanic
-        droid.guardsTrump = true; // Active guard flag
-        return droid;
-    });
-
-    // Arrange: Droid, Droid, Trump, Droid, Droid
-    const hellEnemies = [
-        droidUnits[0],
-        droidUnits[1],
-        trumpUnit,
-        droidUnits[2],
-        droidUnits[3]
-    ];
-
-    setLastEnemyKeys(['DROID', 'DROID', 'TRUMP', 'DROID', 'DROID']);
-
-    const allUnits = [...healedPlayerTeam, ...hellEnemies];
-    setUnits(allUnits);
-    const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
-    setTurnQueue(initialQueue);
-    setCurrentActorId(initialQueue[0]);
-
-    setBattleStats({ turns: 0, startTime: Date.now() });
-    setBattleLog([t('hellModeActivated', language), t('defeatTrump', language)]);
-    setShowOmyoImpact(false);
-    setShowStartOverlay(false);
     setIsHellMode(true);
-    setIsChallengeMode(false);
-    setIsPlayerDemoralized(false);
-    setIsAutoBattle(false);
-    setProcessing(false);
-    setSelectedAction(null);
-    setPhase('battle');
+    setIsChallengeMode(true);
+    handleRematch();
   };
 
-  // --- ENGINE ---
-
-  // Main Action Loop
-  useEffect(() => {
-    if (phase !== 'battle' || processing || showStartOverlay || showOmyoImpact) return;
-    const actor = unitsRef.current.find(u => u.id === currentActorId);
-    if (!actor) return;
-
-    if (actor.status === 'stun') {
-        setProcessing(true);
-        setBattleLog(p => [...p, `${actor.mbti ? getHeroName(actor.mbti, language) : actor.name} ${t('isStunned', language)}`]);
-        setTimeout(() => {
-            setUnits(prev => prev.map(u => u.id === actor.id ? { ...u, status: null } : u));
-            nextTurn();
-        }, 1000);
-        return;
-    }
-
-    const isDemoralizedAI = actor.isPlayer && isPlayerDemoralized;
-    const isAutoBattleAI = actor.isPlayer && isAutoBattle;
-    // In PvP mode, both teams are AI-controlled (spectator mode)
-    const isPvPAI = isPvPMode;
-
-    if (!actor.isPlayer || isDemoralizedAI || isAutoBattleAI || isPvPAI) {
-      setProcessing(true);
-      setTimeout(() => {
-        runAIFromHook(actor, executeSkill);
-      }, 800);
-    }
-  }, [turnToken, phase, showStartOverlay, runAIFromHook, executeSkill, isPlayerDemoralized, isAutoBattle, isPvPMode]);
-
-  const handleAction = (type, targetId) => {
-    if (processing) return;
-    if (isPlayerDemoralized) return;
-    if (isAutoBattle) return;
-    if (isPvPMode) return; // PvP is spectator mode - no manual actions
-    handleActionFromHook(type, targetId, units, currentActorId);
-  };
-
-  // --- ACTIONS ---
-  // (All battle actions are now handled by useBattleLogic hook)
-
-  const activeUnit = units.find(u => u.id === currentActorId);
-  const activeEff = activeUnit ? getEffectiveStats(activeUnit) : null;
-
-  // Screen shake animation CSS
-  const shakeStyle = `
-    @keyframes screenShake {
-      0%, 100% { transform: translate(0, 0); }
-      10% { transform: translate(-2px, -1px) rotate(-0.5deg); }
-      20% { transform: translate(2px, 1px) rotate(0.5deg); }
-      30% { transform: translate(-1px, 2px) rotate(-0.5deg); }
-      40% { transform: translate(1px, -2px) rotate(0.5deg); }
-      50% { transform: translate(-2px, 1px) rotate(-0.5deg); }
-      60% { transform: translate(2px, -1px) rotate(0.5deg); }
-      70% { transform: translate(-1px, -2px) rotate(-0.5deg); }
-      80% { transform: translate(1px, 2px) rotate(0.5deg); }
-      90% { transform: translate(-2px, -1px) rotate(-0.5deg); }
-    }
-    .screen-shake {
-      animation: screenShake 0.2s ease-in-out;
-    }
-  `;
+  const activeUnit = units.find(u => u.id === currentActorId) || null;
+  const activeEff = activeUnit ? getEffectiveStats(activeUnit) : { atk: 0, def: 0, spd: 0, multiplier: 1 };
 
   return (
-    <>
-      <style>{shakeStyle}</style>
-      <div className={`h-screen w-full bg-slate-950 text-white font-sans flex flex-col overflow-hidden ${phase === 'battle' && screenShake ? 'screen-shake' : ''}`}>
+    <div className="w-full h-screen bg-black text-white overflow-hidden flex flex-col font-sans select-none">
+      <IntroPhase
+        phase={phase}
+        language={language}
+        setLanguage={setLanguage}
+        setPhase={setPhase}
+        userMBTI={userMBTI}
+        placedUnits={placedUnits}
+        factorScores={factorScores}
+        pvpHashcode={pvpHashcode}
+        setPvpHashcode={setPvpHashcode}
+        pvpPlayerHashcode={pvpPlayerHashcode}
+        setPvpPlayerHashcode={setPvpPlayerHashcode}
+        setIsPvPMode={setIsPvPMode}
+        setFactorReturns={setFactorReturns}
+        setUnits={setUnits}
+        setShowOmyoReveal={setShowOmyoReveal}
+        handleLoadProfile={handleLoadProfile}
+        handleClearProfile={handleClearProfile}
+        handleMBTISelect={handleMBTISelect}
+        startRecruit={startRecruit}
+      />
 
-      {/* --- RECRUIT PHASE --- */}
+      <PvPEntryPhase
+        phase={phase}
+        language={language}
+        pvpHashcode={pvpHashcode}
+        setPvpHashcode={setPvpHashcode}
+        pvpPlayerHashcode={pvpPlayerHashcode}
+        setPvpPlayerHashcode={setPvpPlayerHashcode}
+        setIsPvPMode={setIsPvPMode}
+        setFactorReturns={setFactorReturns}
+        setUnits={setUnits}
+        setShowOmyoReveal={setShowOmyoReveal}
+        handleLoadProfile={handleLoadProfile}
+        setPhase={setPhase}
+      />
+
+      <QuizPhase
+        phase={phase}
+        language={language}
+        quizQuestions={quizQuestions}
+        quizIndex={quizIndex}
+        quizAnswers={quizAnswers}
+        setQuizIndex={setQuizIndex}
+        handleQuizAnswer={handleQuizAnswer}
+      />
+
+      <QuizResultPhase
+        phase={phase}
+        language={language}
+        userMBTI={userMBTI}
+        factorScores={factorScores}
+        startRecruit={startRecruit}
+      />
+
       <RecruitmentPhase
         phase={phase}
         language={language}
@@ -1147,109 +1198,151 @@ export default function ShogunLegendsV3() {
         handleSaveProfile={handleSaveProfile}
       />
 
-      {/* --- QUIZ PHASE --- */}
-      <QuizPhase
-        phase={phase}
-        quizQuestions={quizQuestions}
-        quizIndex={quizIndex}
-        quizAnswers={quizAnswers}
-        language={language}
-        setQuizIndex={setQuizIndex}
-        handleQuizAnswer={handleQuizAnswer}
-      />
+      {/* CAMPAIGN PHASES */}
+      {phase === 'conquest_start_select' && (
+        <ConquestMapPhase
+          conquest={conquest}
+          resources={resources}
+          setResources={setResources}
+          setConquest={setConquest}
+          setPhase={setPhase}
+          language={language}
+          isSelectingStart={true}
+          userMBTI={userMBTI}
+          placedUnits={placedUnits}
+        />
+      )}
 
-      {/* --- QUIZ RESULT PHASE --- */}
-      <QuizResultPhase
-        phase={phase}
-        userMBTI={userMBTI}
-        factorScores={factorScores}
-        profileHashcode={profileHashcode}
-        language={language}
-        startRecruit={startRecruit}
-        handleSaveProfile={handleSaveProfile}
-      />
+      {phase === 'conquest_map' && (
+        <ConquestMapPhase
+          conquest={conquest}
+          resources={resources}
+          setResources={setResources}
+          setConquest={setConquest}
+          setPhase={setPhase}
+          language={language}
+          userMBTI={userMBTI}
+          placedUnits={placedUnits}
+          isSelectingStart={conquest.nodes.length === 0}
+          startInvasionBattle={startInvasionBattle}
+          onEndTurn={handleEndTurn}
+          handleSaveProfile={handleSaveProfile}
+        />
+      )}
 
-      {/* --- INTRO / SELECT / RESULT (Standard) --- */}
-      <IntroPhase
-        phase={phase}
-        language={language}
-        setLanguage={setLanguage}
-        setPhase={setPhase}
-        userMBTI={userMBTI}
-        placedUnits={placedUnits}
-        factorScores={factorScores}
-        pvpHashcode={pvpHashcode}
-        setPvpHashcode={setPvpHashcode}
-        pvpPlayerHashcode={pvpPlayerHashcode}
-        setPvpPlayerHashcode={setPvpPlayerHashcode}
-        setIsPvPMode={setIsPvPMode}
-        setFactorReturns={setFactorReturns}
-        setUnits={setUnits}
-        setShowOmyoReveal={setShowOmyoReveal}
-        handleLoadProfile={handleLoadProfile}
-        handleClearProfile={handleClearProfile}
-        handleMBTISelect={handleMBTISelect}
-        startRecruit={startRecruit}
-      />
+      {phase === 'economy' && (
+        <EconomyPhase
+          language={language}
+          castle={castle}
+          setCastle={setCastle}
+          relations={relations}
+          placedUnits={placedUnits}
+          availablePool={availablePool}
+          setPhase={setPhase}
+          resources={resources}
+          setResources={setResources}
+          conquest={conquest}
+          setConquest={setConquest}
+          onEndTurn={handleEndTurn}
+        />
+      )}
 
-      {/* --- PvP ENTRY PHASE --- */}
-      <PvPEntryPhase
-        phase={phase}
-        language={language}
-        pvpHashcode={pvpHashcode}
-        setPvpHashcode={setPvpHashcode}
-        pvpPlayerHashcode={pvpPlayerHashcode}
-        setPvpPlayerHashcode={setPvpPlayerHashcode}
-        setIsPvPMode={setIsPvPMode}
-        setFactorReturns={setFactorReturns}
-        setUnits={setUnits}
-        setShowOmyoReveal={setShowOmyoReveal}
-        handleLoadProfile={handleLoadProfile}
-        setPhase={setPhase}
-      />
+      {phase === 'shogun_victory' && (
+        <div 
+          className="min-h-screen flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-1000 bg-cover bg-center relative"
+          style={{ backgroundImage: `url('${import.meta.env.BASE_URL}shogun_victory_bg.png')` }}
+        >
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
+            <div className="relative z-10 flex flex-col items-center">
+                <Crown size={80} className="text-yellow-500 mb-6 drop-shadow-[0_0_30px_rgba(234,179,8,1)] animate-pulse" />
+                <h1 className="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-white to-yellow-500 mb-4 drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)]">
+                    SHOGUN OF JAPAN
+                </h1>
+                <p className="text-xl text-slate-100 font-medium max-w-2xl leading-relaxed mb-12 drop-shadow-lg bg-black/40 p-4 rounded-xl border border-white/10">
+                    Through brilliant strategy, unbreakable Wa, and relentless conquest, you have united all {MAP_NODES.length} provinces of central Japan under your banner. The rival clans have fallen, and your legend will echo through history for a thousand years.
+                </p>
+                
+                <div className="grid grid-cols-3 gap-6 mb-12 w-full max-w-3xl">
+                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">Campaign Time</div>
+                        <div className="text-3xl font-bold text-white drop-shadow-md">{conquest.gameTime} Turns</div>
+                    </div>
+                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">Wealth Amassed</div>
+                        <div className="text-3xl font-bold text-yellow-400 drop-shadow-md">{resources.gold} Gold</div>
+                    </div>
+                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">Army Leader</div>
+                        <div className="text-3xl font-bold text-blue-400 drop-shadow-md">{userMBTI}</div>
+                    </div>
+                </div>
 
-      {/* --- OMYO REVEAL PHASE --- */}
+                <button 
+                    onClick={() => window.location.reload()}
+                    className="px-8 py-4 bg-gradient-to-r from-red-700 to-red-900 hover:from-red-600 hover:to-red-800 text-white font-bold rounded-full shadow-[0_0_30px_rgba(220,38,38,0.5)] transition-all hover:scale-105 flex items-center gap-3 text-lg border-2 border-red-400/50"
+                >
+                    <Repeat size={24} />
+                    Begin New Legend
+                </button>
+            </div>
+        </div>
+      )}
+
+      {phase === 'tea_house' && (
+        <TeaHousePhase
+          setPhase={setPhase}
+          availablePool={availablePool}
+          placedUnits={placedUnits}
+          relations={relations}
+          setRelations={setRelations}
+          resources={resources}
+          setResources={setResources}
+        />
+      )}
+
       <OmyoRevealPhase
         phase={phase}
+        showOmyoReveal={showOmyoReveal}
+        language={language}
         factorReturns={factorReturns}
         factorScores={factorScores}
         battleStats={battleStats}
-        language={language}
+        units={units}
         setShowOmyoReveal={setShowOmyoReveal}
         proceedToBattle={proceedToBattle}
-        proceedToRematch={proceedToRematch}
+        initBattle={initBattle}
       />
 
-      {/* --- BATTLE PHASE --- */}
       <BattlePhase
         phase={phase}
+        language={language}
         units={units}
-        factorReturns={factorReturns}
-        factorScores={factorScores}
-        showOmyoImpact={showOmyoImpact}
-        setShowOmyoImpact={setShowOmyoImpact}
-        showStartOverlay={showStartOverlay}
-        setShowStartOverlay={setShowStartOverlay}
-        showHelp={showHelp}
-        setShowHelp={setShowHelp}
-        isChallengeMode={isChallengeMode}
-        isHellMode={isHellMode}
-        selectedAction={selectedAction}
-        handleAction={handleAction}
-        battleLog={battleLog}
         turnQueue={turnQueue}
+        currentActorId={currentActorId}
+        battleLog={battleLog}
+        logRef={logRef}
+        selectedAction={selectedAction}
+        processing={processing}
         activeUnit={activeUnit}
         activeEff={activeEff}
+        battleStats={battleStats}
+        showStartOverlay={showStartOverlay}
+        showOmyoImpact={showOmyoImpact}
+        showHelp={showHelp}
+        isChallengeMode={isChallengeMode}
+        isHellMode={isHellMode}
+        isPvPMode={isPvPMode}
         isPlayerDemoralized={isPlayerDemoralized}
         isAutoBattle={isAutoBattle}
+        turnToken={turnToken}
+        screenShake={screenShake}
+        setShowOmyoImpact={setShowOmyoImpact}
+        setShowStartOverlay={setShowStartOverlay}
+        setShowHelp={setShowHelp}
         setIsAutoBattle={setIsAutoBattle}
-        currentActorId={currentActorId}
-        battleStats={battleStats}
-        isPvPMode={isPvPMode}
-        language={language}
+        handleAction={handleAction}
       />
 
-      {/* --- RESULTS SCREEN --- */}
       <VictoryDefeatPhase
         phase={phase}
         battleStats={battleStats}
@@ -1264,8 +1357,8 @@ export default function ShogunLegendsV3() {
         initBattle={initBattle}
         startChallengeMode={startChallengeMode}
         startHellMode={startHellMode}
+        handleCampaignTurn={handleCampaignTurn}
       />
-      </div>
-    </>
+    </div>
   );
 }

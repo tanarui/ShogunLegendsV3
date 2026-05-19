@@ -1,42 +1,64 @@
+
 // Unit creation and management utilities
 
 import { CHARACTERS } from '../data/gameData.js';
 
-export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}) => {
+export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}, level = 1, adjacencyBonuses = {}) => {
   const template = CHARACTERS[mbtiKey];
+
+  if (!template) {
+    console.error(`createUnit: Character not found for MBTI ${mbtiKey}`);
+    return null;
+  }
 
   // Sentinel Charges logic
   const isGuardian = template.role === 'Guardian';
   const isTokugawa = template.name.includes("Tokugawa");
   const maxSentinelCharges = isGuardian ? (isTokugawa ? 3 : 2) : 0;
 
-  // Calculate base stats (before factor mods, but after Wa bonuses)
-  const baseHp = template.hp + (waStats.hp || 0);
-  const baseAtk = template.atk + (waStats.atk || 0);
-  const baseDef = template.def + (waStats.def || 0);
-  const baseSpd = template.spd;
-  const baseMp = template.mp;
+  // --- Infinite Leveling Scaling ---
+  // Stat = Base * (1.05 ^ (Level - 1))
+  const levelMultiplier = Math.pow(1.05, level - 1);
 
-  // Apply factor modifications
+  // Calculate base stats (including Wa bonuses and Adjacency bonuses)
+  // Adjacency Bonuses: { atk: 0, def: 0, ... } calculated from Castle Grid
+  const adjAtk = adjacencyBonuses.atk || 0;
+  const adjDef = adjacencyBonuses.def || 0;
+  const adjHp = adjacencyBonuses.hp || 0;
+
+  // Apply Multiplier to (Base + Wa + Adj)
+  const baseHp = Math.floor((template.hp + (waStats.hp || 0) + adjHp) * levelMultiplier);
+  const baseAtk = Math.floor((template.atk + (waStats.atk || 0) + adjAtk) * levelMultiplier);
+  const baseDef = Math.floor((template.def + (waStats.def || 0) + adjDef) * levelMultiplier);
+  const baseSpd = template.spd; // Speed typically doesn't scale with level to prevent breaking turn order too much
+  const baseMp = template.mp; // MP might scale? Let's keep it flat for now, or maybe very slow scaling.
+
+  // Apply factor modifications (Percent based? or Flat?)
+  // Factor mods are usually flat from `applyFactorReturns`.
+  // Let's apply them AFTER scaling, as they are environmental.
   const finalHp = Math.max(1, baseHp + (factorMods.hp || 0));
   const finalAtk = Math.max(1, baseAtk + (factorMods.atk || 0));
   const finalDef = Math.max(0, baseDef + (factorMods.def || 0));
   const finalSpd = Math.max(1, baseSpd + (factorMods.spd || 0));
   const finalMp = Math.max(0, baseMp + (factorMods.mp || 0));
 
+  // Sen no Rikyu Special Logic
+  const isRikyu = mbtiKey === 'INFP' && template.name.includes("Rikyu");
+
   return {
     ...template,
     id: idOverride || `${isPlayer ? 'p' : 'e'}_${Math.random().toString(36).substr(2, 9)}`,
     mbti: mbtiKey,
+    level, // Store level
     maxHp: finalHp,
     currentHp: finalHp,
     maxMp: finalMp,
     currentMp: finalMp,
-    baseHp: baseHp, // Store base HP before factor mods
-    baseMp: baseMp, // Store base MP before factor mods
-    baseAtk: baseAtk, // Store base ATK before factor mods
-    baseDef: baseDef, // Store base DEF before factor mods
-    baseSpd: baseSpd, // Store base SPD before factor mods
+    baseHp: baseHp,
+    baseMp: baseMp,
+    baseAtk: baseAtk,
+    baseDef: baseDef,
+    baseSpd: baseSpd,
     atk: finalAtk,
     def: finalDef,
     spd: finalSpd,
@@ -45,15 +67,22 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
     isDemonLord: false,
     isGuarding: false,
     isSentinel: false,
-    maxSentinelCharges, // MAX
-    currentSentinelCharges: maxSentinelCharges, // CURRENT
+    maxSentinelCharges,
+    currentSentinelCharges: maxSentinelCharges,
     hasHyped: false,
     status: null,
     buffs: [],
     totalDmgDealt: 0,
     anim: null,
     isChanting: false,
-    factorMods // Store for display
+    factorMods,
+    cooldowns: {},
+    shield: 0,
+    regen: 0,
+    isDead: false,
+    // Special Flags
+    isRikyu,
+    teaLeavesGenerated: 0
   };
 };
 
@@ -88,4 +117,3 @@ export const getEffectiveStats = (unit) => {
     multiplier
   };
 };
-

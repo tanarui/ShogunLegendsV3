@@ -118,12 +118,7 @@ const OmyoRevealPhase = ({
           <button
             onClick={() => {
               setShowOmyoReveal(false);
-              // Check if this is a rematch (battleStats exists and has turns > 0)
-              if (battleStats && battleStats.turns > 0) {
-                proceedToRematch();
-              } else {
-                proceedToBattle();
-              }
+              proceedToBattle();
             }}
             className="bg-gradient-to-r from-purple-600 to-emerald-600 hover:from-purple-700 hover:to-emerald-700 text-white px-8 sm:px-12 py-3 sm:py-4 rounded-full font-bold text-base sm:text-lg shadow-lg transform hover:scale-105 transition-all w-full sm:w-auto"
           >
