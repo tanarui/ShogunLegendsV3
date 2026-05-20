@@ -526,8 +526,8 @@ export default function ShogunLegendsV3() {
       setIsChallengeMode(false);
       setIsHellMode(false);
       setIsPlayerDemoralized(false);
-      // Force auto battle in PvP mode (spectator mode)
-      setIsAutoBattle(isPvPMode);
+      // Force auto battle in PvP mode, otherwise persist previous setting
+      setIsAutoBattle(prev => isPvPMode || prev);
       setProcessing(false);
       setSelectedAction(null);
       setPhase('battle');
@@ -726,7 +726,8 @@ export default function ShogunLegendsV3() {
     setIsChallengeMode(false);
     setIsHellMode(false);
     setIsPlayerDemoralized(false);
-    setIsAutoBattle(false);
+    // Force auto battle in PvP mode, otherwise persist previous setting
+    setIsAutoBattle(prev => isPvPMode || prev);
     // Note: Don't reset isPvPMode here - it should persist through the battle
     setProcessing(false);
     setSelectedAction(null);

@@ -37,8 +37,6 @@ const BattlePhase = ({
   isPvPMode,
   language
 }) => {
-  if (phase !== 'battle') return null;
-
   // Sequential aura animation - show each unit's aura one by one (one-time at battle start)
   const [auraSequence, setAuraSequence] = useState({});
   const battleStartTime = battleStats?.startTime || 0;
@@ -93,6 +91,8 @@ const BattlePhase = ({
     const timer = setTimeout(startSequence, 200);
     return () => clearTimeout(timer);
   }, [battleStartTime, units, showOmyoImpact, showStartOverlay]);
+
+  if (phase !== 'battle') return null;
 
   return (
     <div className="flex-col h-full relative flex">
