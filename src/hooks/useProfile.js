@@ -26,20 +26,20 @@ export const useProfile = ({
   setConquest,
   setCastle,
   setRelations,
+  setAvailablePool,
   language
 }) => {
   const handleSaveProfile = (
     userMBTI, factorScores, factorReturns, quizAnswers, placedUnits, recruitGrid,
-    resources, heroStats, conquest, castle, relations
+    resources, heroStats, conquest, castle, relations, silent = false
   ) => {
     const profile = {
       mbti: userMBTI,
       factorScores,
-      factorReturns, // Save factor returns? Usually generated fresh, but okay
+      factorReturns,
       quizAnswers,
       placedUnits,
       recruitGrid,
-      // New Fields
       resources,
       heroStats,
       conquest,
@@ -49,8 +49,11 @@ export const useProfile = ({
     const hashcode = saveProfile(profile);
     if (hashcode) {
       setProfileHashcode(hashcode);
-      alert(`${t('profileSaved', language)} ${hashcode}`);
+      if (!silent) {
+        alert(`${t('profileSaved', language)} ${hashcode}`);
+      }
     }
+    return hashcode;
   };
 
   const handleLoadProfile = () => {
@@ -139,6 +142,15 @@ export const useProfile = ({
         if (setPlacedUnits) setPlacedUnits(fixedPlacedUnits);
         if (setRecruitGrid) setRecruitGrid(fixedRecruitGrid);
         if (setProfileHashcode) setProfileHashcode(profile.hashcode);
+
+        // Rebuild availablePool excluding placed units so War Council & Tea House work seamlessly
+        if (setAvailablePool) {
+          const placedSet = new Set(fixedPlacedUnits.map(u => u.mbti));
+          const remaining = Object.keys(CHARACTERS)
+            .filter(k => k !== 'TRUMP' && k !== 'DROID' && !placedSet.has(k))
+            .map(k => ({ ...CHARACTERS[k], mbti: k, isLeader: k === profile.mbti }));
+          setAvailablePool(remaining);
+        }
 
         // Decide where to go
         if (profile.conquest && profile.conquest.nodes && profile.conquest.nodes.length > 0) {

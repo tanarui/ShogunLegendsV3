@@ -23,7 +23,8 @@ const IntroPhase = ({
   handleLoadProfile,
   handleClearProfile,
   handleMBTISelect,
-  startRecruit
+  startRecruit,
+  startNewConquest
 }) => {
   if (!['intro', 'select_mbti', 'test', 'result'].includes(phase)) return null;
 
@@ -127,26 +128,27 @@ const IntroPhase = ({
           })()}
           
           <div className="flex flex-col gap-3 max-w-md mx-auto">
-            <button onClick={() => setPhase('conquest_start_select')} className="bg-gradient-to-r from-amber-600 to-orange-700 px-8 py-4 rounded-lg font-black text-xl hover:scale-105 transition-transform shadow-lg border-2 border-amber-400">
+            <button onClick={startNewConquest || (() => setPhase('conquest_start_select'))} className="bg-gradient-to-r from-amber-600 to-orange-700 px-8 py-4 rounded-lg font-black text-xl hover:scale-105 transition-transform shadow-lg border-2 border-amber-400">
                WAR FOR JAPAN (Conquest Mode)
             </button>
             <div className="flex gap-2">
                 <button onClick={() => setPhase('quiz')} className="flex-1 bg-red-900/50 px-4 py-3 rounded-lg font-bold hover:bg-red-800 transition-colors text-sm border border-red-700">{t('newGame', language)} (Quiz)</button>
                 <button onClick={() => setPhase('select_mbti')} className="flex-1 bg-purple-900/50 px-4 py-3 rounded-lg font-bold hover:bg-purple-800 transition-colors text-sm border border-purple-700">{t('iKnowMyType', language)}</button>
             </div>
-           
-           {/* DEBUG BUTTONS */}
-           <div className="flex gap-2 justify-center mt-8 opacity-50 hover:opacity-100 transition-opacity">
-              <button onClick={() => setPhase('conquest_map')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Map</button>
-              <button onClick={() => setPhase('economy')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Castle</button>
-              <button onClick={() => setPhase('tea_house')} className="text-xs bg-slate-800 px-2 py-1 rounded border border-slate-600">Dev: Tea</button>
-           </div>
           </div>
         </div>
       )}
       {phase === 'select_mbti' && (
         <div className="w-full space-y-4">
-          <h2 className="text-2xl font-bold text-center mb-4">{t('personalityType', language)}</h2>
+          <div className="flex items-center justify-between">
+            <button onClick={() => setPhase('intro')} className="text-xs text-slate-400 hover:text-white px-3 py-1.5 rounded bg-slate-800 border border-slate-700">
+              ← Back
+            </button>
+            <h2 className="text-2xl font-bold text-center">{t('personalityType', language)}</h2>
+            <button onClick={() => setPhase('quiz')} className="text-xs text-amber-300 hover:text-white px-3 py-1.5 rounded bg-amber-900/40 border border-amber-500/40">
+              Take Quiz Instead
+            </button>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {MBTI_TYPES.map(t => {
               const char = CHARACTERS[t];

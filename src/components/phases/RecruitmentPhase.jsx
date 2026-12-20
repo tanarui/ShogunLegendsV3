@@ -28,7 +28,8 @@ const RecruitmentPhase = ({
   removeUnit,
   handleDeploy,
   setSelectedRecruit,
-  handleSaveProfile
+  handleSaveProfile,
+  autoFillTeam
 }) => {
   const [showSavedFeedback, setShowSavedFeedback] = React.useState(false);
 
@@ -92,16 +93,6 @@ const RecruitmentPhase = ({
                 <div>• {t('fillAllSlots', language)}</div>
               </div>
             </div>
-            
-            <div className="bg-slate-800/50 p-2 rounded border border-blue-500/30">
-              <div className="font-bold text-blue-400 mb-1">🤖 AI Subagent Placement Guide:</div>
-              <div className="text-gray-300 space-y-1 text-xs font-mono">
-                <div>1. Select a hero from the pool at the bottom.</div>
-                <div>2. The shape is anchored at the top-left of its bounding box. Make sure you have at least a 3x3 empty space below and to the right of your target click cell (e.g. click x:2, y:2).</div>
-                <div>3. Use the 'Rotate' button to fit pieces.</div>
-                <div>4. If you get stuck or receive a "Cannot place unit" error, click an occupied cell on the grid to instantly remove the deployed unit and try again!</div>
-              </div>
-            </div>
           </div>
         )}
       </div>
@@ -117,6 +108,15 @@ const RecruitmentPhase = ({
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             {!hasLeader && <div className="text-xs text-red-500 font-bold flex items-center animate-pulse"><AlertCircle size={14} className="mr-1" /> {t('placeLeaderFirst', language)}</div>}
+            {autoFillTeam && placedUnits.length < 5 && (
+              <button
+                onClick={autoFillTeam}
+                className="px-3 sm:px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded font-bold text-xs sm:text-sm text-white shadow-md transition-colors"
+                title="Auto-fill your team formation"
+              >
+                Auto-Fill Team
+              </button>
+            )}
             <button
               onClick={onSaveClick}
               className="relative px-3 sm:px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded font-bold text-xs sm:text-sm flex items-center gap-1 sm:gap-2"

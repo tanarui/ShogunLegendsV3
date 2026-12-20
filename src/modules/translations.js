@@ -182,6 +182,8 @@ export const translations = {
     factorReturn: "Factor Return",
     statImpactSummary: "Stat Impact Summary",
     omyoHedgeActive: "Enemy: Omyo Hedge Active",
+    heroFactorImpactMatrix: "Hero Factor Impact Matrix",
+    beginBattle: "Return to Battle",
     
     // Battle
     battleStart: "BATTLE START",
@@ -362,6 +364,8 @@ export const translations = {
     factorReturn: "因子影響",
     statImpactSummary: "能力影響要約",
     omyoHedgeActive: "敵: 陰陽防御有効",
+    heroFactorImpactMatrix: "武将別因子影響マトリクス",
+    beginBattle: "合戦に戻る",
     
     // Battle
     battleStart: "合戦開始",

@@ -225,15 +225,38 @@ export const getProfileHashcode = () => {
 
 // --- RELATIONSHIP HELPERS ---
 
-// Get relationship score between two heroes (0-100)
-// Order of IDs doesn't matter
-export const getRelationScore = (relations, id1, id2) => {
-  if (!relations || !relations.scores) return 0;
+// Canonical pair key so A_B and B_A always map to the same entry
+export const getRelationKey = (id1, id2) => {
+  return [id1, id2].sort().join('_');
+};
 
+// Base MBTI compatibility score (0-100) before Tea House bonuses
+export const getBaseRelationScore = (id1, id2) => {
+  if (!id1 || !id2 || id1.length !== 4 || id2.length !== 4) return 35;
+  if (id1 === id2) return 75;
+  let matches = 0;
+  for (let i = 0; i < 4; i++) {
+    if (id1[i] === id2[i]) matches++;
+  }
+  if (matches === 3) return 58; // Close to GOOD (1 tea ceremony pushes to GOOD)
+  if (matches === 2) return 40; // NEUTRAL
+  if (matches === 1) return 22; // Borderline NEUTRAL
+  return 15;                    // BAD (opposites - tea house can mend!)
+};
+
+// Get relationship score between two heroes (0-100)
+// Combines base MBTI compatibility with any stored Tea House score bonus/override
+export const getRelationScore = (relations, id1, id2) => {
+  const base = getBaseRelationScore(id1, id2);
+  if (!relations || !relations.scores) return base;
+
+  const canonical = getRelationKey(id1, id2);
   const key1 = `${id1}_${id2}`;
   const key2 = `${id2}_${id1}`;
 
-  return relations.scores[key1] || relations.scores[key2] || 0;
+  const stored = relations.scores[canonical] ?? relations.scores[key1] ?? relations.scores[key2];
+  if (stored === undefined || stored === null) return base;
+  return Math.max(0, Math.min(100, stored));
 };
 
 // Get Wa Level based on score

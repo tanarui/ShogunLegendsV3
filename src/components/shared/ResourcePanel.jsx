@@ -40,6 +40,12 @@ const ResourcePanel = ({
     // Increase Tax Rate (more Koku income but reduces stability)
     const handleIncreaseTax = () => {
         const stabilityPenalty = 10;
+        const currentTaxRate = conquest.taxRate || 1.0;
+
+        if (currentTaxRate >= 2.0) {
+            showNotification("Tax rate is already at maximum (200%)!", 'error');
+            return;
+        }
 
         if (conquest.stability <= 20) {
             showNotification("Stability too low! Cannot increase taxes further.", 'error');
@@ -49,10 +55,10 @@ const ResourcePanel = ({
         setConquest({
             ...conquest,
             stability: Math.max(0, conquest.stability - stabilityPenalty),
-            taxRate: (conquest.taxRate || 1.0) + 0.1
+            taxRate: Math.min(2.0, Math.round((currentTaxRate + 0.1) * 10) / 10)
         });
 
-        showNotification(`Tax rate increased!\n-${stabilityPenalty}% Stability\nKoku income will increase next turn`, 'success');
+        showNotification(`Tax rate increased to ${Math.round(Math.min(2.0, currentTaxRate + 0.1) * 100)}% (-${stabilityPenalty}% Stability)`, 'success');
     };
 
     // Lower Tax Rate (less Koku income but increases stability)
@@ -61,22 +67,22 @@ const ResourcePanel = ({
         const currentTaxRate = conquest.taxRate || 1.0;
 
         if (currentTaxRate <= 0.5) {
-            showNotification("Tax rate already at minimum!", 'error');
+            showNotification("Tax rate already at minimum (50%)!", 'error');
             return;
         }
 
         setConquest({
             ...conquest,
             stability: Math.min(100, conquest.stability + stabilityGain),
-            taxRate: Math.max(0.5, currentTaxRate - 0.1)
+            taxRate: Math.max(0.5, Math.round((currentTaxRate - 0.1) * 10) / 10)
         });
 
-        showNotification(`Tax rate decreased!\n+${stabilityGain}% Stability\nKoku income will decrease next turn`, 'success');
+        showNotification(`Tax rate decreased to ${Math.round(Math.max(0.5, currentTaxRate - 0.1) * 100)}% (+${stabilityGain}% Stability)`, 'success');
     };
 
-    // Buy Tea Leaves with Gold (50 Gold → 1 Tea)
+    // Buy Tea Leaves with Gold (30 Gold → 1 Tea)
     const handleBuyTea = () => {
-        const goldCost = 50;
+        const goldCost = 30;
         const teaGained = 1;
 
         if (resources.gold < goldCost) {
@@ -95,15 +101,13 @@ const ResourcePanel = ({
 
     const handleEndTurnClick = () => {
         if (!onEndTurn) return;
-        const { kokuIncome, ownedCount, taxRate, aiNotifications } = onEndTurn();
+        const { kokuIncome, goldIncome = 0, ownedCount, taxRate, aiNotifications } = onEndTurn();
         
-        let msg = `Turn ${(conquest.gameTime || 0) + 1} Complete!\n+${kokuIncome} Koku from ${ownedCount} provinces (Tax Rate: ${(taxRate * 100).toFixed(0)}%)`;
+        let msg = `Turn ${(conquest.gameTime || 0) + 1} Complete! +${kokuIncome} Koku, +${goldIncome} Gold (${ownedCount} provinces, Tax ${(taxRate * 100).toFixed(0)}%)`;
         if (aiNotifications && aiNotifications.length > 0) {
-            msg += '\n\nEvents:\n' + aiNotifications.join('\n');
+            msg += '\n' + aiNotifications.join('\n');
         }
         showNotification(msg, 'success');
-
-        setTimeout(() => setPhase('economy'), 500);
     };
 
     return (
@@ -164,12 +168,12 @@ const ResourcePanel = ({
                     {/* Buy Tea */}
                     <button
                         onClick={handleBuyTea}
-                        disabled={resources.gold < 50}
-                        className={`px-3 py-2 rounded border transition-all text-xs font-medium ${resources.gold >= 50
+                        disabled={resources.gold < 30}
+                        className={`px-3 py-2 rounded border transition-all text-xs font-medium ${resources.gold >= 30
                             ? 'bg-purple-900/30 border-purple-500 hover:bg-purple-800/50 text-purple-200'
                             : 'bg-gray-800/30 border-gray-600 cursor-not-allowed opacity-50 text-gray-500'
                             }`}>
-                        50 🪙 → 1 🍵
+                        30 🪙 → 1 🍵
                     </button>
                 </div>
 

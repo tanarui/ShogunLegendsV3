@@ -113,8 +113,8 @@ const OmyoRevealPhase = ({
           </div>
         </div>
 
-        {/* Continue Button - Sticky at bottom for mobile */}
-        <div className="sticky bottom-0 bg-slate-900/95 backdrop-blur-sm border-t border-purple-500/30 -mx-4 sm:-mx-8 px-4 sm:px-8 py-4 mt-6 text-center">
+        {/* Continue Button */}
+        <div className="border-t border-purple-500/30 pt-5 mt-4 text-center">
           <button
             onClick={() => {
               setShowOmyoReveal(false);

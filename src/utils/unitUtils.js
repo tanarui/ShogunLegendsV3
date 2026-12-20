@@ -3,7 +3,7 @@
 
 import { CHARACTERS } from '../data/gameData.js';
 
-export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}, level = 1, adjacencyBonuses = {}) => {
+export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}, level = 1, adjacencyBonuses = {}, captainLevel = 1) => {
   const template = CHARACTERS[mbtiKey];
 
   if (!template) {
@@ -16,31 +16,31 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
   const isTokugawa = template.name.includes("Tokugawa");
   const maxSentinelCharges = isGuardian ? (isTokugawa ? 3 : 2) : 0;
 
-  // --- Infinite Leveling Scaling ---
-  // Stat = Base * (1.05 ^ (Level - 1))
-  const levelMultiplier = Math.pow(1.05, level - 1);
+  // --- Leveling & Captain Command Scaling ---
+  // Hero level grants +6% per level above 1; Captain level grants +5% per level above 1 (player only)
+  const levelMultiplier = Math.pow(1.06, Math.max(0, level - 1));
+  const captainMultiplier = isPlayer ? (1 + Math.max(0, captainLevel - 1) * 0.05) : 1.0;
+  const totalMultiplier = levelMultiplier * captainMultiplier;
 
-  // Calculate base stats (including Wa bonuses and Adjacency bonuses)
-  // Adjacency Bonuses: { atk: 0, def: 0, ... } calculated from Castle Grid
+  // Calculate base stats (including Wa bonuses and Castle Adjacency bonuses)
   const adjAtk = adjacencyBonuses.atk || 0;
   const adjDef = adjacencyBonuses.def || 0;
   const adjHp = adjacencyBonuses.hp || 0;
+  const adjMp = adjacencyBonuses.mp || 0;
 
   // Apply Multiplier to (Base + Wa + Adj)
-  const baseHp = Math.floor((template.hp + (waStats.hp || 0) + adjHp) * levelMultiplier);
-  const baseAtk = Math.floor((template.atk + (waStats.atk || 0) + adjAtk) * levelMultiplier);
-  const baseDef = Math.floor((template.def + (waStats.def || 0) + adjDef) * levelMultiplier);
-  const baseSpd = template.spd; // Speed typically doesn't scale with level to prevent breaking turn order too much
-  const baseMp = template.mp; // MP might scale? Let's keep it flat for now, or maybe very slow scaling.
+  const baseHp = Math.max(10, Math.floor((template.hp + (waStats.hp || 0) + adjHp) * totalMultiplier));
+  const baseAtk = Math.max(1, Math.floor((template.atk + (waStats.atk || 0) + adjAtk) * totalMultiplier));
+  const baseDef = Math.max(0, Math.floor((template.def + (waStats.def || 0) + adjDef) * totalMultiplier));
+  const baseSpd = template.spd;
+  const baseMp = Math.max(10, template.mp + adjMp);
 
-  // Apply factor modifications (Percent based? or Flat?)
-  // Factor mods are usually flat from `applyFactorReturns`.
-  // Let's apply them AFTER scaling, as they are environmental.
-  const finalHp = Math.max(1, baseHp + (factorMods.hp || 0));
+  // Apply factor modifications AFTER scaling (environmental Omyo)
+  const finalHp = Math.max(10, baseHp + (factorMods.hp || 0));
   const finalAtk = Math.max(1, baseAtk + (factorMods.atk || 0));
   const finalDef = Math.max(0, baseDef + (factorMods.def || 0));
   const finalSpd = Math.max(1, baseSpd + (factorMods.spd || 0));
-  const finalMp = Math.max(0, baseMp + (factorMods.mp || 0));
+  const finalMp = Math.max(10, baseMp + (factorMods.mp || 0));
 
   // Sen no Rikyu Special Logic
   const isRikyu = mbtiKey === 'INFP' && template.name.includes("Rikyu");

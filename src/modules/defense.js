@@ -1,19 +1,16 @@
 
-// Defense Module - Handles invasion resolution
+// Defense Module - Handles border raid & invasion resolution using Captain Level
 
-export const resolveInvasion = (conquest, enemyLevel) => {
-    const difficultyFactor = 1.0;
+export const resolveInvasion = (conquest, enemyLevel = 2) => {
+    const captainLevel = conquest?.captainLevel || 1;
+    const stabilityBonus = (conquest?.stability ?? 100) >= 60 ? 0.10 : ((conquest?.stability ?? 100) < 30 ? -0.15 : 0);
 
-    // Captain Level vs Enemy Level
-    // Win Chance = CaptainLevel / (EnemyLevel * Difficulty)
-    // 50 vs 50 => 100%? No, should be 50%.
-    // Let's do: Base Chance 50% + (Diff * 2)%
+    // Base 50% + 8% per level advantage + stability bonus
+    const levelDiff = captainLevel - enemyLevel;
+    let winChance = 0.5 + (levelDiff * 0.08) + stabilityBonus;
 
-    const levelDiff = conquest.captainLevel - enemyLevel;
-    let winChance = 0.5 + (levelDiff * 0.02); // 2% per level diff
-
-    // Clamp
-    winChance = Math.max(0.1, Math.min(0.95, winChance));
+    // Clamp between 15% and 95%
+    winChance = Math.max(0.15, Math.min(0.95, winChance));
 
     const roll = Math.random();
     const isWin = roll < winChance;
@@ -22,19 +19,14 @@ export const resolveInvasion = (conquest, enemyLevel) => {
         isWin,
         winChance,
         roll,
-        rewards: isWin ? { gold: 50, captainExp: 10 } : null,
-        penalty: !isWin ? { status: 'hostile' } : null
+        rewards: isWin ? { gold: 25 + captainLevel * 5, captainExp: 10 } : null,
+        penalty: !isWin ? { stabilityLoss: 5 } : null
     };
 };
 
 export const getInvasionChance = (node, conquest) => {
-    // Base chance
-    let chance = 0.05;
-
-    // Modifiers?
-    // Low stability increases chance?
-    if (conquest.stability < 50) chance += 0.05;
-    if (conquest.stability < 20) chance += 0.10;
-
-    return chance;
+    let chance = 0.25;
+    if ((conquest?.stability ?? 100) < 50) chance += 0.15;
+    if ((conquest?.stability ?? 100) < 20) chance += 0.20;
+    return Math.min(0.8, chance);
 };

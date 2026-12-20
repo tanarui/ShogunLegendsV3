@@ -76,11 +76,11 @@ export const AXIS_META = {
 };
 
 // Quiz helpers
-export const responseToScore = (answer, weight) => {
+export const responseToScore = (answer, weight = 1) => {
   const diff = answer - 3;
   if (diff === 0) return 0;
-  if (diff > 0) return diff === 1 ? 1 : 2;
-  return diff === -1 ? -1 : -2;
+  const raw = diff > 0 ? (diff === 1 ? 1 : 2) : (diff === -1 ? -1 : -2);
+  return raw * (weight || 1);
 };
 
 export const toMBTI = (margins) => {

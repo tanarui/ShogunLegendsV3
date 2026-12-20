@@ -6,6 +6,7 @@ import {
 import { getRoleColor } from '../utils/gameUtils';
 import { getHeroName } from '../modules/translations';
 import { getEffectiveStats } from '../utils/unitUtils';
+import { getSkillTargetMode, calculateDamage } from '../utils/battleUtils';
 
 const getRoleIcon = (role) => {
   switch(role) {
@@ -20,14 +21,27 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
   if(!unit) return <div className="w-1/5"></div>;
   const isActor = unit.id === currentActorId;
 
-  // Sentinel Locking
-  const isEnemy = !unit.isPlayer;
-  const activeSentinel = units.find(u => !u.isPlayer && u.isSentinel && u.currentHp > 0);
-  const isLocked = selectedAction === 'attack' && !processing && activeSentinel && isEnemy && unit.id !== activeSentinel.id;
-  const isTargetable = selectedAction && !processing && !isLocked;
+  const isDead = unit.currentHp <= 0 || unit.isDead;
+  const hpRatio = Math.max(0, unit.currentHp / Math.max(1, unit.maxHp));
 
-  const isDead = unit.currentHp <= 0;
-  const hpRatio = unit.currentHp / unit.maxHp;
+  // Sentinel Locking & Valid Target Determination
+  const isEnemy = !unit.isPlayer;
+  const activeSentinel = units.find(u => !u.isPlayer && u.isSentinel && u.currentHp > 0 && !u.isDead);
+  const skillMode = selectedAction === 'skill' && activeUnit ? getSkillTargetMode(activeUnit.skillName) : null;
+
+  const isValidForAction = (() => {
+    if (!selectedAction || processing || isDead) return false;
+    if (selectedAction === 'attack') return isEnemy;
+    if (selectedAction === 'skill') {
+      if (skillMode === 'ally') return !isEnemy;
+      if (skillMode === 'enemy') return isEnemy;
+      return false;
+    }
+    return false;
+  })();
+
+  const isLocked = selectedAction === 'attack' && !processing && activeSentinel && isEnemy && unit.id !== activeSentinel.id;
+  const isTargetable = isValidForAction && !isLocked;
 
   const allies = units.filter(u => u.isPlayer === unit.isPlayer);
   const idx = allies.findIndex(u => u.id === unit.id);
@@ -36,34 +50,11 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
      (idx < allies.length-1 && allies[idx+1].isGuarding && allies[idx+1].role === 'Guardian' && allies[idx+1].currentHp > 0)
   );
 
-  // Calculate if attack would kill this enemy unit
+  // Calculate if attack would kill this enemy unit (matches battleUtils formula)
   let wouldKill = false;
-  if (selectedAction === 'attack' && activeUnit && activeUnit.isPlayer && isEnemy && !isDead && !processing) {
-    const actorStats = getEffectiveStats(activeUnit);
-    const targetStats = getEffectiveStats(unit);
-    
-    // Calculate base damage (using average multiplier 1.0 instead of random 0.9-1.1)
-    let rawDmg = (actorStats.atk * 1.0) - (targetStats.def * 0.4);
-    
-    // Apply role-based multipliers
-    if (unit.role === 'Duelist' && (activeUnit.role === 'Guardian' || activeUnit.role === 'Tactician')) {
-      rawDmg = Math.floor(rawDmg * 1.5);
-    }
-    if (activeUnit.role === 'Duelist' && unit.role === 'Warlord') {
-      rawDmg = Math.floor(rawDmg * 0.7);
-    }
-    
-    // Apply guard/sentinel reductions
-    if (unit.isSentinel) {
-      // Sentinel takes no reduction (already handled in getEffectiveStats)
-    } else if (unit.isGuarding) {
-      rawDmg *= 0.5;
-    } else if (protectedByGuard) {
-      rawDmg *= 0.6;
-    }
-    
-    const finalDmg = Math.max(1, Math.floor(rawDmg));
-    wouldKill = (unit.currentHp - finalDmg) <= 0;
+  if (selectedAction === 'attack' && activeUnit && activeUnit.isPlayer && isEnemy && !isDead && !processing && !isLocked) {
+    const preview = calculateDamage(activeUnit, unit, units, { deterministic: true });
+    wouldKill = (unit.currentHp - preview.damage) <= 0;
   }
 
   // Calculate Factor Resonance (Factor Impact Score)
@@ -144,7 +135,10 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
 
       <div className="flex w-full justify-between items-start text-[10px]">
          {getRoleIcon(unit.role)}
-         {unit.hasHyped && <Flame size={12} className="text-orange-500 animate-pulse"/>}
+         <div className="flex items-center gap-1">
+           {unit.level > 1 && <span className="text-[8px] font-mono bg-amber-900/80 text-amber-300 px-1 rounded border border-amber-500/40">Lv.{unit.level}</span>}
+           {unit.hasHyped && <Flame size={12} className="text-orange-500 animate-pulse"/>}
+         </div>
       </div>
 
       <div className="text-center w-full overflow-hidden relative">
