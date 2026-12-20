@@ -1,8 +1,9 @@
 
 import { saveProfile, loadProfile, clearProfile } from '../modules/profile.js';
-import { GRID_SIZE } from '../data/gameData.js';
+import { GRID_SIZE, PLAYABLE_HERO_KEYS } from '../data/gameData.js';
 import { canPlace, getRotatedPoints } from '../utils/gridUtils.js';
 import { CHARACTERS, HERO_ID_TO_MBTI, SHAPES } from '../data/gameData.js';
+import { createInitialOmyoState } from '../modules/factorReturns.js';
 import { t } from '../modules/translations.js';
 
 /**
@@ -27,11 +28,12 @@ export const useProfile = ({
   setCastle,
   setRelations,
   setAvailablePool,
+  setOmyoState,
   language
 }) => {
   const handleSaveProfile = (
     userMBTI, factorScores, factorReturns, quizAnswers, placedUnits, recruitGrid,
-    resources, heroStats, conquest, castle, relations, silent = false
+    resources, heroStats, conquest, castle, relations, omyoState = null, silent = false
   ) => {
     const profile = {
       mbti: userMBTI,
@@ -44,7 +46,8 @@ export const useProfile = ({
       heroStats,
       conquest,
       castle,
-      relations
+      relations,
+      omyoState
     };
     const hashcode = saveProfile(profile);
     if (hashcode) {
@@ -77,6 +80,7 @@ export const useProfile = ({
         if (setConquest) setConquest(profile.conquest || { nodes: [], captainLevel: 1, stability: 100, gameTime: 0 });
         if (setCastle) setCastle(profile.castle || { grid: [], unlockedSlots: 10, buildings: [] });
         if (setRelations) setRelations(profile.relations || { scores: {}, decayTimer: 0 });
+        if (setOmyoState) setOmyoState(profile.omyoState || createInitialOmyoState());
 
         // Validate and fix placed units - recalculate points if shapes have changed
         let fixedPlacedUnits = [];
@@ -146,8 +150,8 @@ export const useProfile = ({
         // Rebuild availablePool excluding placed units so War Council & Tea House work seamlessly
         if (setAvailablePool) {
           const placedSet = new Set(fixedPlacedUnits.map(u => u.mbti));
-          const remaining = Object.keys(CHARACTERS)
-            .filter(k => k !== 'TRUMP' && k !== 'DROID' && !placedSet.has(k))
+          const remaining = PLAYABLE_HERO_KEYS
+            .filter(k => !placedSet.has(k))
             .map(k => ({ ...CHARACTERS[k], mbti: k, isLeader: k === profile.mbti }));
           setAvailablePool(remaining);
         }

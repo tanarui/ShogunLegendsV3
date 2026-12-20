@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Flag, Sword, Shield, Activity, Zap, Coins, Crown, X, Users } from 'lucide-react';
-import { MAP_NODES } from '../../data/mapData';
+import { Flag, Sword, Shield, Activity, Zap, Coins, Crown, X, Users, Bot, Sparkles, HeartHandshake, Wheat, Store, Castle } from 'lucide-react';
+import { MAP_NODES, REGION_OMYO_AFFINITY } from '../../data/mapData';
 import { getWaBonus } from '../../utils/gameUtils';
-import { computeCastleAdjacencyBonuses, grantHeroExp } from '../../modules/economy';
+import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS } from '../../modules/economy';
+import { evaluateSquadFieldFit } from '../../modules/factorReturns';
 import ResourcePanel from '../shared/ResourcePanel';
 
 const FACTION_META = {
@@ -28,17 +29,19 @@ const ConquestMapPhase = ({
     setHeroStats,
     castle = { buildings: [] },
     relations = { scores: {} },
+    omyoState = null,
     startInvasionBattle,
     onEndTurn,
     handleSaveProfile,
-    startRecruit
+    startRecruit,
+    onRecruitRegionalHero
 }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [toast, setToast] = useState(null);
 
     const showToast = (message, type = 'info') => {
         setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
+        setTimeout(() => setToast(null), 4500);
     };
 
     const getNodeStatus = (nodeId) => {
@@ -48,6 +51,9 @@ const ConquestMapPhase = ({
 
     const ownedNodes = (conquest.nodes || []).filter(n => n.status === 'owned');
     const ownedCount = ownedNodes.length;
+    const edict = conquest.edict || 'balanced';
+    const edictInfo = CLAN_EDICTS[edict] || CLAN_EDICTS.balanced;
+    const portfolioIndex = omyoState?.portfolioIndex || 1.0;
 
     // Check if a node is adjacent to any owned node
     const isAdjacentToOwnedTerritory = (targetNode) => {
@@ -61,7 +67,7 @@ const ConquestMapPhase = ({
         });
     };
 
-    // Distance from NEAREST owned province (supply line extends as you conquer!)
+    // Distance from NEAREST owned province
     const getDistanceFromNearestOwned = (targetNode) => {
         if (ownedNodes.length === 0) return 0;
         let minDist = Infinity;
@@ -76,20 +82,37 @@ const ConquestMapPhase = ({
         return minDist === Infinity ? 0 : minDist;
     };
 
-    // Scale map X coordinate slightly inward (5%..91%) so far-right province labels never clip
+    // Scale map X coordinate slightly inward (4%..93%) so far-right province labels never clip
     const getDisplayX = (x) => 4 + (x * 0.89);
 
-    // Invasion costs scale gently from nearest owned province + tier
+    // Invasion costs scale gently from nearest owned province + tier (discounted by Standing Army edict)
     const getInvasionCosts = (targetNode) => {
         const distance = getDistanceFromNearestOwned(targetNode);
         const tier = targetNode.baseDifficulty || 1;
+        const discount = edict === 'standing_army' ? 0.85 : 1.0;
         return {
-            koku: Math.floor(45 + (distance * 1.0) + (tier * 6)),
-            gold: Math.floor(20 + (distance * 0.4) + (tier * 4))
+            koku: Math.floor((45 + (distance * 1.0) + (tier * 6)) * discount),
+            gold: Math.floor((20 + (distance * 0.4) + (tier * 4)) * discount)
         };
     };
 
-    // Compute predicted Auto-Resolve win chance (factors in Hero Levels, Captain Level, Wa, Castle Bonuses, Difficulty)
+    // Peaceful Cultural Unification cost (Cozy / Social Playstyle!)
+    const getPeacefulInviteCosts = (targetNode) => {
+        const tier = targetNode.baseDifficulty || 1;
+        const status = targetNode.status || 'hostile';
+        const clanDip = status.startsWith('ai_') ? (conquest.diplomacy?.[status] || { goodwill: 0 }) : null;
+        const goodwillDiscount = clanDip ? Math.max(0.55, 1 - (clanDip.goodwill || 0) * 0.004) : 1.0;
+        const edictDiscount = edict === 'way_of_tea' ? 0.80 : 1.0;
+        const totalDisc = goodwillDiscount * edictDiscount;
+
+        return {
+            prestige: Math.max(18, Math.floor((28 + (tier * 14)) * totalDisc)),
+            gold: Math.max(10, Math.floor((12 + (tier * 6)) * totalDisc)),
+            tea: tier >= 5 ? 1 : 0
+        };
+    };
+
+    // Compute predicted Auto-Resolve win chance (Hero Levels, Captain, Wa/Castle, Compounded Omyo, Field Fit, Edict)
     const getAutoResolveChance = (targetNode) => {
         if (!placedUnits || placedUnits.length === 0) return 0;
 
@@ -111,6 +134,7 @@ const ConquestMapPhase = ({
         const avgWa = totalWaBonus / placedUnits.length;
         const avgLevel = totalLevels / placedUnits.length;
         const captainLevel = conquest.captainLevel || 1;
+        const fieldFit = evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, targetNode.region);
 
         let effectiveDifficulty = targetNode.baseDifficulty || 1;
         if (conquest.coalitionActive && (targetNode.status || '').startsWith('ai_')) {
@@ -121,8 +145,10 @@ const ConquestMapPhase = ({
         const levelBonus = (avgLevel - 1) * 0.038;
         const captainBonus = (captainLevel - 1) * 0.035;
         const waAndCastleBonus = (avgWa * 0.007) + (castlePower * 0.0035);
+        const omyoCompoundBonus = (portfolioIndex - 1.0) * 0.35 + (fieldFit.scorePct * 0.008);
+        const edictBonus = edict === 'standing_army' ? 0.06 : 0;
 
-        return Math.max(0.15, Math.min(0.92, baseChance + levelBonus + captainBonus + waAndCastleBonus));
+        return Math.max(0.15, Math.min(0.95, baseChance + levelBonus + captainBonus + waAndCastleBonus + omyoCompoundBonus + edictBonus));
     };
 
     const getCaptainTrainCost = () => {
@@ -160,11 +186,115 @@ const ConquestMapPhase = ({
             taxRate: 1.0,
             gameTime: 0,
             coalitionActive: false,
-            targetNodeId: null
+            targetNodeId: null,
+            edict: 'balanced',
+            provinceDev: {},
+            diplomacy: {
+                ai_takeda: { goodwill: 10, truceTurns: 0 },
+                ai_uesugi: { goodwill: 15, truceTurns: 0 },
+                ai_hojo: { goodwill: 10, truceTurns: 0 }
+            }
         });
         setPhase('select_mbti');
     };
 
+    // Province Domestic Development (Nobunaga's Ambition)
+    const handleDevelopProvince = (nodeId, type) => {
+        const currentDev = conquest.provinceDev?.[nodeId] || { farms: 0, markets: 0, forts: 0 };
+        const currentLv = currentDev[type] || 0;
+        if (currentLv >= 3) {
+            showToast(`${type} already at Max Level (3)!`, 'info');
+            return;
+        }
+        const baseCost = type === 'forts' ? 45 : 35;
+        const cost = baseCost * (currentLv + 1);
+        if (resources.gold < cost) {
+            showToast(`Need ${cost} Gold to develop ${type}!`, 'error');
+            return;
+        }
+        setResources(prev => ({ ...prev, gold: prev.gold - cost }));
+        setConquest(prev => ({
+            ...prev,
+            provinceDev: {
+                ...(prev.provinceDev || {}),
+                [nodeId]: {
+                    ...currentDev,
+                    [type]: currentLv + 1
+                }
+            }
+        }));
+        const labels = { farms: 'Farms (+12 Koku/turn)', markets: 'Markets (+10 Gold/turn)', forts: 'Fortress (+1 Defense & +2 Prestige/turn)' };
+        showToast(`Developed ${labels[type]} to Lv.${currentLv + 1}!`, 'success');
+    };
+
+    // Clan Diplomacy: Send Tea Envoy (+25 Goodwill & 3-Turn Non-Aggression Truce)
+    const handleSendTeaEnvoy = (clanId) => {
+        if ((resources.teaLeaves || 0) < 1 || (resources.gold || 0) < 20) {
+            showToast("Tea Envoy requires 1 Tea Leaf and 20 Gold!", 'error');
+            return;
+        }
+        const prevDip = conquest.diplomacy?.[clanId] || { goodwill: 10, truceTurns: 0 };
+        const newGoodwill = Math.min(100, (prevDip.goodwill || 0) + 25);
+        const newTruce = Math.max(prevDip.truceTurns || 0, 3);
+
+        setResources(prev => ({
+            ...prev,
+            teaLeaves: prev.teaLeaves - 1,
+            gold: prev.gold - 20,
+            socialCapital: (prev.socialCapital || 0) + 10
+        }));
+        setConquest(prev => ({
+            ...prev,
+            diplomacy: {
+                ...(prev.diplomacy || {}),
+                [clanId]: { goodwill: newGoodwill, truceTurns: newTruce }
+            }
+        }));
+        const clanName = FACTION_META[clanId]?.label || clanId;
+        showToast(`🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, 3-Turn Truce signed & +10 Prestige!`, 'success');
+    };
+
+    // Cozy / Cultural Path: Peaceful Invitation (Zero-Battle Province Annexation!)
+    const handlePeacefulInvite = (node) => {
+        const costs = getPeacefulInviteCosts(node);
+        if ((resources.socialCapital || 0) < costs.prestige || (resources.gold || 0) < costs.gold || (resources.teaLeaves || 0) < costs.tea) {
+            showToast(`Peaceful Invitation needs ${costs.prestige} Prestige, ${costs.gold} Gold${costs.tea ? `, and ${costs.tea} Tea` : ''}.`, 'error');
+            return;
+        }
+
+        setResources(prev => ({
+            ...prev,
+            socialCapital: (prev.socialCapital || 0) - costs.prestige,
+            gold: (prev.gold || 0) - costs.gold,
+            teaLeaves: (prev.teaLeaves || 0) - costs.tea
+        }));
+
+        const newNodes = conquest.nodes.filter(n => n.id !== node.id);
+        newNodes.push({ id: node.id, status: 'owned' });
+        const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
+        setConquest(prev => ({
+            ...prev,
+            nodes: newNodes,
+            stability: Math.min(100, (prev.stability ?? 100) + 3),
+            coalitionActive: newOwnedCount >= 10 || prev.coalitionActive
+        }));
+
+        if (setHeroStats && placedUnits.length > 0) {
+            const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 25 + (node.baseDifficulty * 10));
+            setHeroStats(expRes.heroStats);
+        }
+
+        const recruited = onRecruitRegionalHero ? onRecruitRegionalHero(node) : null;
+        setSelectedNode(null);
+
+        if (newOwnedCount >= MAP_NODES.length) {
+            setPhase('shogun_victory');
+            return;
+        }
+        showToast(`🕊️ ${node.name} peacefully joined your banner! (+3% Stability${recruited ? `, ${recruited.name} joined your Clan Roster!` : ''})`, 'success');
+    };
+
+    // Auto-Resolve Invasion
     const handleInvasion = (targetNode) => {
         if (!placedUnits || placedUnits.length < 5) {
             showToast("Recruit a full 5-hero squad in War Council before invading!", 'error');
@@ -187,21 +317,21 @@ const ConquestMapPhase = ({
 
             const goldReward = 35 + (targetNode.baseDifficulty * 12);
             const kokuReward = 10 + (targetNode.baseDifficulty * 3);
-            setResources({
-                ...resources,
+            setResources(prev => ({
+                ...prev,
                 gold: newGold + goldReward,
                 koku: newKoku + kokuReward,
-                teaLeaves: (resources.teaLeaves || 0) + 1
-            });
+                teaLeaves: (prev.teaLeaves || 0) + 1,
+                socialCapital: (prev.socialCapital || 0) + 8
+            }));
 
             const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
-            setConquest({
-                ...conquest,
+            setConquest(prev => ({
+                ...prev,
                 nodes: newNodes,
-                coalitionActive: newOwnedCount >= 10 || conquest.coalitionActive
-            });
+                coalitionActive: newOwnedCount >= 10 || prev.coalitionActive
+            }));
 
-            // Grant EXP on Auto-Resolve victory too
             let levelMsg = '';
             if (setHeroStats) {
                 const expGain = 35 + (targetNode.baseDifficulty * 15);
@@ -211,25 +341,26 @@ const ConquestMapPhase = ({
                     levelMsg = ` Level Up: ${expRes.levelUps.map(l => `${l.name} Lv.${l.newLevel}`).join(', ')}!`;
                 }
             }
+            const recruited = onRecruitRegionalHero ? onRecruitRegionalHero(targetNode) : null;
 
             setSelectedNode(null);
             if (newOwnedCount >= MAP_NODES.length) {
                 setPhase('shogun_victory');
                 return;
             }
-            showToast(`Victory! Conquered ${targetNode.name}! +${goldReward} Gold, +${kokuReward} Koku, +1 Tea.${levelMsg}`, 'success');
+            showToast(`Victory! Conquered ${targetNode.name}! +${goldReward}g, +${kokuReward}🍚, +1🍵.${levelMsg}${recruited ? ` ${recruited.name} joined your Clan!` : ''}`, 'success');
         } else {
             const goldLoss = Math.min(newGold, 15);
-            setResources({ ...resources, gold: Math.max(0, newGold - goldLoss), koku: newKoku });
+            setResources(prev => ({ ...prev, gold: Math.max(0, newGold - goldLoss), koku: newKoku }));
             if (setHeroStats) {
-                const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 15);
+                const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 18);
                 setHeroStats(expRes.heroStats);
             }
-            showToast(`Defeat at ${targetNode.name}! (Win Chance was ${(winChance * 100).toFixed(0)}%). Try playing the battle manually or upgrading your Castle & Captain!`, 'error');
+            showToast(`Defeat at ${targetNode.name}! (Win Est. ${(winChance * 100).toFixed(0)}%). Try playing manually, swapping squad for Omyo Fit, or using Peaceful Invitation!`, 'error');
         }
     };
 
-    const handleManualInvasion = (node) => {
+    const handleManualInvasion = (node, autoDelegate = false) => {
         if (!placedUnits || placedUnits.length < 5) {
             showToast("Recruit a full 5-hero squad in War Council before invading!", 'error');
             return;
@@ -240,7 +371,7 @@ const ConquestMapPhase = ({
             return;
         }
         if (startInvasionBattle) {
-            startInvasionBattle(node, costs);
+            startInvasionBattle(node, costs, autoDelegate);
         }
     };
 
@@ -255,8 +386,8 @@ const ConquestMapPhase = ({
             showToast(`Not enough Gold! Need ${cost} Gold to train Captain.`, 'error');
             return;
         }
-        setResources({ ...resources, gold: resources.gold - cost });
-        setConquest({ ...conquest, captainLevel: currentLevel + 1 });
+        setResources(prev => ({ ...prev, gold: prev.gold - cost }));
+        setConquest(prev => ({ ...prev, captainLevel: (prev.captainLevel || 1) + 1 }));
         showToast(`Captain trained to Level ${currentLevel + 1}! Army combat power +5% & border defense strengthened.`, 'success');
     };
 
@@ -270,16 +401,16 @@ const ConquestMapPhase = ({
             return;
         }
 
-        setResources({ ...resources, koku: resources.koku - bribeKoku, gold: resources.gold - bribeGold });
+        setResources(prev => ({ ...prev, koku: prev.koku - bribeKoku, gold: prev.gold - bribeGold }));
 
         const newNodes = conquest.nodes.filter(n => n.id !== node.id);
         newNodes.push({ id: node.id, status: 'owned' });
         const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
-        setConquest({
-            ...conquest,
+        setConquest(prev => ({
+            ...prev,
             nodes: newNodes,
-            coalitionActive: newOwnedCount >= 10 || conquest.coalitionActive
-        });
+            coalitionActive: newOwnedCount >= 10 || prev.coalitionActive
+        }));
         setSelectedNode(null);
 
         if (newOwnedCount >= MAP_NODES.length) {
@@ -291,7 +422,7 @@ const ConquestMapPhase = ({
 
     return (
         <div className="flex-1 flex flex-col bg-slate-900 overflow-hidden relative">
-            {/* Toast Banner (positioned at bottom so it never overlaps top controls or right drawer) */}
+            {/* Toast Banner */}
             {toast && (
                 <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-2xl border-2 flex items-center gap-3 max-w-xl ${toast.type === 'error'
                     ? 'bg-red-900/95 border-red-400 text-red-100'
@@ -320,29 +451,38 @@ const ConquestMapPhase = ({
                 </div>
             ) : (
                 <>
-                    <div className="min-h-16 py-2 bg-black/85 flex flex-wrap items-center px-6 justify-between gap-3 z-10 border-b border-white/10 shrink-0">
-                        <div className="flex flex-wrap gap-5 text-white font-mono text-sm items-center">
+                    <div className="min-h-16 py-2 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 z-10 border-b border-white/10 shrink-0">
+                        <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
                             <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded border border-emerald-500/40">
-                                <Crown size={15} /> {ownedCount}/{MAP_NODES.length} Provinces
+                                <Crown size={14} /> {ownedCount}/{MAP_NODES.length}
                             </div>
                             <div className="text-xs text-slate-400">Turn {(conquest.gameTime || 0) + 1}</div>
-                            <div className="flex items-center gap-1.5 text-yellow-400">
-                                <Coins size={16} /> {resources.gold} Gold
+                            <div className="flex items-center gap-1 text-yellow-400" title="Gold">
+                                <Coins size={15} /> {resources.gold}g
                             </div>
-                            <div className="flex items-center gap-1.5 text-blue-300">
-                                <span>🍚</span> {resources.koku} Koku
+                            <div className="flex items-center gap-1 text-blue-300" title="Koku (Rice)">
+                                <span>🍚</span> {resources.koku}
                             </div>
-                            <div className="flex items-center gap-1.5 text-green-400">
-                                <span>🍵</span> {resources.teaLeaves} Tea
+                            <div className="flex items-center gap-1 text-green-400" title="Tea Leaves">
+                                <span>🍵</span> {resources.teaLeaves}
                             </div>
-                            <div className="flex items-center gap-1.5 text-purple-400">
-                                <Shield size={16} /> Cap. Lv.{conquest.captainLevel || 1}
+                            <div className="flex items-center gap-1 text-pink-300 font-bold" title="Cultural Prestige (used for Peaceful Unification)">
+                                <Sparkles size={14} /> {resources.socialCapital || 0} Prestige
                             </div>
-                            <div className="flex items-center gap-1.5 text-red-400">
-                                <Activity size={16} /> Stab. {conquest.stability}%
+                            <div className="flex items-center gap-1 text-purple-300" title="Captain Level">
+                                <Shield size={14} /> Lv.{conquest.captainLevel || 1}
                             </div>
+                            {omyoState?.currentRegime && (
+                                <div className="flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-500/50 px-2.5 py-1 rounded text-xs" title={`Omyo Season: ${omyoState.currentRegime.desc}`}>
+                                    <span>{omyoState.currentRegime.icon}</span>
+                                    <span className="text-indigo-200 font-sans font-semibold">{omyoState.currentRegime.name}</span>
+                                    <span className={`font-bold ${portfolioIndex >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                        {portfolioIndex.toFixed(2)}x
+                                    </span>
+                                </div>
+                            )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             {startRecruit && (
                                 <button
                                     className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded text-xs font-bold text-white transition-colors flex items-center gap-1"
@@ -360,13 +500,13 @@ const ConquestMapPhase = ({
                                     }
                                 }}
                             >
-                                Save Game
+                                Save
                             </button>
                             <button
                                 className="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded text-xs font-bold text-white transition-colors"
                                 onClick={() => setPhase('economy')}
                             >
-                                Go to Castle
+                                Go to Castle 🏯
                             </button>
                         </div>
                     </div>
@@ -384,29 +524,33 @@ const ConquestMapPhase = ({
                 </>
             )}
 
-            {/* MAP */}
-            <div className="flex-1 bg-slate-900 relative overflow-auto p-6">
-                {/* Legend */}
+            {/* MAP + SIDEBAR BODY (Sidebar sits beside map, never covering top HUD or End Turn!) */}
+            <div className="flex-1 flex min-h-0 overflow-hidden relative">
+            <div className="flex-1 bg-slate-900 relative overflow-auto p-5">
                 {!isSelectingStart && (
                     <div className="max-w-[1000px] mx-auto mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-                        <div className="flex flex-wrap items-center gap-4">
-                            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-green-600 border border-green-300 inline-block"></span> Yours</span>
-                            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-700 border border-red-400 inline-block"></span> Independent</span>
-                            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-amber-700 border border-amber-300 inline-block"></span> Takeda</span>
-                            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-cyan-700 border border-cyan-300 inline-block"></span> Uesugi</span>
-                            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-700 border border-purple-300 inline-block"></span> Hojo</span>
-                            <span className="text-yellow-300 font-semibold">✨ Glowing Ring = Bordering &amp; Invadable</span>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-green-600 border border-green-300 inline-block"></span> Yours</span>
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-700 border border-red-400 inline-block"></span> Independent</span>
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-700 border border-amber-300 inline-block"></span> Takeda</span>
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-700 border border-cyan-300 inline-block"></span> Uesugi</span>
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-700 border border-purple-300 inline-block"></span> Hojo</span>
+                            <span className="text-yellow-300 font-semibold">✨ Ring = Bordering</span>
                         </div>
-                        {conquest.coalitionActive && (
-                            <span className="px-2 py-0.5 rounded bg-red-900/70 border border-red-500 text-red-200 font-bold text-[11px]">
-                                ⚠️ Grand Coalition Active
+                        <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-[11px] text-amber-300">
+                                Edict: {edictInfo.icon} {edictInfo.name}
                             </span>
-                        )}
+                            {conquest.coalitionActive && (
+                                <span className="px-2 py-0.5 rounded bg-red-900/70 border border-red-500 text-red-200 font-bold text-[11px]">
+                                    ⚠️ Coalition
+                                </span>
+                            )}
+                        </div>
                     </div>
                 )}
 
-                <div className="relative w-[1000px] h-[720px] bg-slate-900 rounded-xl border border-slate-700 shadow-2xl mx-auto overflow-hidden">
-                    {/* Historic Map Background */}
+                <div className="relative w-[1000px] h-[700px] bg-slate-900 rounded-xl border border-slate-700 shadow-2xl mx-auto overflow-hidden">
                     <div
                         className="absolute inset-0 bg-cover bg-center opacity-40 mix-blend-screen pointer-events-none"
                         style={{ backgroundImage: `url('${import.meta.env.BASE_URL}map_bg.png')` }}
@@ -448,6 +592,8 @@ const ConquestMapPhase = ({
                         const meta = FACTION_META[status] || FACTION_META.hostile;
                         const isAdjacent = !isSelectingStart && status !== 'owned' && isAdjacentToOwnedTerritory(node);
                         const isSelected = selectedNode?.id === node.id;
+                        const dev = conquest.provinceDev?.[node.id];
+                        const devTotal = dev ? (dev.farms || 0) + (dev.markets || 0) + (dev.forts || 0) : 0;
 
                         return (
                             <div key={node.id} style={{ left: `${getDisplayX(node.x)}%`, top: `${node.y}%` }} className="absolute -translate-x-1/2 -translate-y-1/2 z-10">
@@ -459,9 +605,13 @@ const ConquestMapPhase = ({
                                     {status === 'revolting' && <Activity size={15} className="text-black drop-shadow-md" />}
                                     {status !== 'owned' && status !== 'revolting' && <Sword size={14} className="text-white drop-shadow-md" />}
 
-                                    {status !== 'owned' && (
+                                    {status !== 'owned' ? (
                                         <div className="absolute -top-1.5 -right-1.5 bg-slate-950/90 px-1 rounded-full border border-slate-600 text-[9px] font-bold text-amber-300">
                                             T{node.baseDifficulty}
+                                        </div>
+                                    ) : devTotal > 0 && (
+                                        <div className="absolute -top-1.5 -right-1.5 bg-emerald-950 px-1 rounded-full border border-emerald-400 text-[9px] font-bold text-emerald-300">
+                                            ★{devTotal}
                                         </div>
                                     )}
                                 </button>
@@ -483,17 +633,23 @@ const ConquestMapPhase = ({
                 const factionInfo = FACTION_META[liveStatus] || FACTION_META.hostile;
                 const isAdjacent = !isSelectingStart && liveStatus !== 'owned' && isAdjacentToOwnedTerritory(liveNode);
                 const invasionCosts = getInvasionCosts(liveNode);
+                const peacefulCosts = getPeacefulInviteCosts(liveNode);
                 const winChance = getAutoResolveChance(liveNode);
                 const hasFullSquad = placedUnits && placedUnits.length >= 5;
                 const canAffordInvasion = resources.koku >= invasionCosts.koku && resources.gold >= invasionCosts.gold;
+                const canAffordPeaceful = (resources.socialCapital || 0) >= peacefulCosts.prestige && resources.gold >= peacefulCosts.gold && (resources.teaLeaves || 0) >= peacefulCosts.tea;
                 const bribeKoku = invasionCosts.koku * 3;
                 const bribeGold = invasionCosts.gold * 3;
                 const trainCost = getCaptainTrainCost();
+                const regionOmyo = REGION_OMYO_AFFINITY[liveNode.region];
+                const fieldFit = evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, liveNode.region);
+                const dev = conquest.provinceDev?.[liveNode.id] || { farms: 0, markets: 0, forts: 0 };
+                const clanDip = liveStatus.startsWith('ai_') ? (conquest.diplomacy?.[liveStatus] || { goodwill: 10, truceTurns: 0 }) : null;
 
                 return (
-                    <div className="absolute right-0 top-0 bottom-0 w-80 bg-slate-900/95 border-l border-white/15 p-6 shadow-2xl backdrop-blur-md animate-in slide-in-from-right z-30 overflow-y-auto">
+                    <div className="w-80 sm:w-88 shrink-0 bg-slate-900/95 border-l border-white/15 p-5 shadow-2xl backdrop-blur-md z-20 overflow-y-auto">
                         <div className="flex items-center justify-between mb-1">
-                            <h2 className="text-xl font-bold text-white">{liveNode.name}</h2>
+                            <h2 className="text-lg font-bold text-white">{liveNode.name}</h2>
                             <button
                                 onClick={() => setSelectedNode(null)}
                                 className="text-gray-400 hover:text-white p-1 rounded hover:bg-slate-800 transition-colors"
@@ -502,30 +658,35 @@ const ConquestMapPhase = ({
                                 ✕
                             </button>
                         </div>
-                        <div className={`text-xs mb-5 uppercase tracking-wider font-bold ${isSelectingStart ? 'text-amber-400' : factionInfo.badge}`}>
-                            {isSelectingStart ? "Potential Capital" : factionInfo.label} · {liveNode.region}
+                        <div className={`text-xs mb-4 uppercase tracking-wider font-bold ${isSelectingStart ? 'text-amber-400' : factionInfo.badge}`}>
+                            {isSelectingStart ? "Potential Capital" : factionInfo.label} · {liveNode.region} · Tier {liveNode.baseDifficulty}
                         </div>
 
-                        <div className="space-y-4">
-                            <div className="bg-slate-800 p-3.5 rounded-lg flex items-center justify-between">
-                                <div>
-                                    <div className="text-xs text-gray-400 uppercase">Difficulty</div>
-                                    <div className="text-xl font-bold text-white">Tier {liveNode.baseDifficulty}</div>
-                                </div>
-                                {!isSelectingStart && liveStatus !== 'owned' && hasFullSquad && (
-                                    <div className="text-right">
-                                        <div className="text-xs text-gray-400 uppercase">Auto-Win Est.</div>
-                                        <div className={`text-lg font-bold ${winChance >= 0.65 ? 'text-green-400' : winChance >= 0.45 ? 'text-yellow-400' : 'text-red-400'}`}>
-                                            {(winChance * 100).toFixed(0)}%
-                                        </div>
+                        <div className="space-y-3">
+                            {/* Field Omyo Affinity Forecast */}
+                            {regionOmyo && !isSelectingStart && (
+                                <div className="bg-indigo-950/60 p-3 rounded-lg border border-indigo-500/40 text-xs">
+                                    <div className="flex items-center justify-between mb-1">
+                                        <span className="font-bold text-indigo-300">⚡ Field Omyo Affinity</span>
+                                        {hasFullSquad && liveStatus !== 'owned' && (
+                                            <span className={`font-bold ${fieldFit.color}`}>
+                                                {fieldFit.label} ({fieldFit.scorePct >= 0 ? '+' : ''}{fieldFit.scorePct}%)
+                                            </span>
+                                        )}
                                     </div>
-                                )}
-                            </div>
+                                    <div className="text-slate-300 text-[11px]">{regionOmyo.desc}</div>
+                                    {hasFullSquad && liveStatus !== 'owned' && fieldFit.rating === 'WEAK' && startRecruit && (
+                                        <button onClick={startRecruit} className="mt-1.5 text-[11px] text-amber-300 underline hover:text-amber-200">
+                                            Swap squad in War Council to match field →
+                                        </button>
+                                    )}
+                                </div>
+                            )}
 
                             {isSelectingStart ? (
                                 <div className="space-y-4">
                                     <div className="text-amber-300 text-sm">
-                                        Select this province as your starting capital. Lower Tier provinces (Tier 1-2 like Yamashiro or Yamato) give an easier early expansion.
+                                        Select this province as your starting capital. Tier 1-2 provinces (Yamashiro, Yamato) offer a gentle opening.
                                     </div>
                                     <button
                                         onClick={handleConfirmStart}
@@ -534,98 +695,146 @@ const ConquestMapPhase = ({
                                     </button>
                                 </div>
                             ) : liveStatus === 'owned' ? (
-                                <div className="space-y-4">
-                                    <div className="text-green-400 text-sm">Under your control. Generates +15 Koku &amp; +5 Gold per turn.</div>
-                                    <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 text-xs text-slate-300 space-y-1">
-                                        <div className="font-bold text-purple-300">Captain Lv.{conquest.captainLevel || 1} / 10</div>
-                                        <div>• Army Combat Power: +{((conquest.captainLevel || 1) - 1) * 5}%</div>
-                                        <div>• Stronger defense against AI border raids</div>
+                                <div className="space-y-3">
+                                    <div className="text-green-400 text-xs">Under your rule. Develop domestic infrastructure to compound income!</div>
+
+                                    {/* Nobunaga's Ambition Province Domestic Development */}
+                                    <div className="bg-slate-800/90 p-3 rounded-lg border border-slate-700 space-y-2">
+                                        <div className="text-xs font-bold text-amber-300 uppercase">Province Development (内政)</div>
+                                        <button
+                                            onClick={() => handleDevelopProvince(liveNode.id, 'farms')}
+                                            disabled={dev.farms >= 3 || resources.gold < 35 * (dev.farms + 1)}
+                                            className="w-full bg-emerald-900/50 hover:bg-emerald-800/60 disabled:opacity-45 border border-emerald-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
+                                        >
+                                            <span className="flex items-center gap-1.5"><Wheat size={14} className="text-emerald-400" /> Farms Lv.{dev.farms}/3 <span className="text-slate-400">(+12🍚)</span></span>
+                                            <span className="text-yellow-300 font-mono">{dev.farms >= 3 ? 'MAX' : `${35 * (dev.farms + 1)}g`}</span>
+                                        </button>
+                                        <button
+                                            onClick={() => handleDevelopProvince(liveNode.id, 'markets')}
+                                            disabled={dev.markets >= 3 || resources.gold < 35 * (dev.markets + 1)}
+                                            className="w-full bg-yellow-900/40 hover:bg-yellow-800/50 disabled:opacity-45 border border-yellow-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
+                                        >
+                                            <span className="flex items-center gap-1.5"><Store size={14} className="text-yellow-400" /> Markets Lv.{dev.markets}/3 <span className="text-slate-400">(+10🪙)</span></span>
+                                            <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? 'MAX' : `${35 * (dev.markets + 1)}g`}</span>
+                                        </button>
+                                        <button
+                                            onClick={() => handleDevelopProvince(liveNode.id, 'forts')}
+                                            disabled={dev.forts >= 3 || resources.gold < 45 * (dev.forts + 1)}
+                                            className="w-full bg-purple-900/40 hover:bg-purple-800/50 disabled:opacity-45 border border-purple-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
+                                        >
+                                            <span className="flex items-center gap-1.5"><Castle size={14} className="text-purple-400" /> Fortress Lv.{dev.forts}/3 <span className="text-slate-400">(Def & ✨)</span></span>
+                                            <span className="text-yellow-300 font-mono">{dev.forts >= 3 ? 'MAX' : `${45 * (dev.forts + 1)}g`}</span>
+                                        </button>
                                     </div>
-                                    <button
-                                        onClick={handleTrainCaptain}
-                                        disabled={(conquest.captainLevel || 1) >= 10 || resources.gold < trainCost}
-                                        className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors">
-                                        <Shield size={18} /> {(conquest.captainLevel || 1) >= 10 ? 'Captain Max Level' : `Train Captain (${trainCost}g)`}
-                                    </button>
+
+                                    {/* Captain Training */}
+                                    <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 text-xs text-slate-300 space-y-2">
+                                        <div className="font-bold text-purple-300">Captain Lv.{conquest.captainLevel || 1} / 10 (+{((conquest.captainLevel || 1) - 1) * 5}% Power)</div>
+                                        <button
+                                            onClick={handleTrainCaptain}
+                                            disabled={(conquest.captainLevel || 1) >= 10 || resources.gold < trainCost}
+                                            className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors">
+                                            <Shield size={16} /> {(conquest.captainLevel || 1) >= 10 ? 'Captain Max Level' : `Train Captain (${trainCost}g)`}
+                                        </button>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="space-y-3">
-                                    <div className="text-red-300 text-sm">
-                                        {liveStatus.startsWith('ai_')
-                                            ? `Held by ${factionInfo.label}. Conquer in battle or annex via diplomacy.`
-                                            : 'Independent hostile province. Conquer to expand your domain.'}
-                                    </div>
-
-                                    {isAdjacent ? (
-                                        <div className="text-xs text-gray-300 bg-slate-800 p-3 rounded-lg border border-slate-700 space-y-1">
-                                            <div className="font-bold text-white">Invasion Supply Cost:</div>
-                                            <div className="flex justify-between">
-                                                <span>🍚 Koku: <b className={resources.koku >= invasionCosts.koku ? 'text-blue-300' : 'text-red-400'}>{invasionCosts.koku}</b></span>
-                                                <span>🪙 Gold: <b className={resources.gold >= invasionCosts.gold ? 'text-yellow-400' : 'text-red-400'}>{invasionCosts.gold}</b></span>
+                                    {/* Rival Clan Diplomacy Panel */}
+                                    {clanDip && (
+                                        <div className="bg-slate-800/90 p-3 rounded-lg border border-cyan-500/30 text-xs space-y-2">
+                                            <div className="flex justify-between items-center">
+                                                <span className="font-bold text-cyan-300">🤝 {factionInfo.label} Diplomacy</span>
+                                                <span className="font-mono text-green-300">Goodwill {clanDip.goodwill}/100</span>
                                             </div>
-                                        </div>
-                                    ) : (
-                                        <div className="text-xs text-orange-300 bg-slate-800 p-3 rounded-lg border border-orange-600/70">
-                                            <div className="font-bold mb-1">🔒 Not Adjacent</div>
-                                            <div>Conquer a neighboring province first to reach {liveNode.name}.</div>
+                                            {clanDip.truceTurns > 0 && (
+                                                <div className="text-[11px] text-emerald-300">🕊️ Truce active ({clanDip.truceTurns} turns left — no raids)</div>
+                                            )}
+                                            <button
+                                                onClick={() => handleSendTeaEnvoy(liveStatus)}
+                                                disabled={(resources.teaLeaves || 0) < 1 || resources.gold < 20}
+                                                className="w-full bg-teal-700 hover:bg-teal-600 disabled:opacity-45 text-white font-bold py-1.5 rounded text-xs transition-colors"
+                                            >
+                                                🍵 Send Tea Envoy (1🍵 + 20g → +25 Goodwill &amp; Truce)
+                                            </button>
                                         </div>
                                     )}
 
+                                    {isAdjacent ? (
+                                        <div className="text-xs text-gray-300 bg-slate-800 p-2.5 rounded-lg border border-slate-700 flex justify-between">
+                                            <span>Military Supply: <b className={resources.koku >= invasionCosts.koku ? 'text-blue-300' : 'text-red-400'}>{invasionCosts.koku}🍚</b> / <b className={resources.gold >= invasionCosts.gold ? 'text-yellow-400' : 'text-red-400'}>{invasionCosts.gold}🪙</b></span>
+                                            <span className={winChance >= 0.65 ? 'text-green-400 font-bold' : winChance >= 0.45 ? 'text-yellow-400 font-bold' : 'text-red-400 font-bold'}>
+                                                {(winChance * 100).toFixed(0)}% Win
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-orange-300 bg-slate-800 p-2.5 rounded-lg border border-orange-600/70">
+                                            🔒 Bordering territory required to march or invite.
+                                        </div>
+                                    )}
+
+                                    {/* 4 Playstyle Actions */}
                                     <div className="flex flex-col gap-2 w-full">
                                         <button
                                             disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
-                                            onClick={() => handleManualInvasion(liveNode)}
-                                            className={`w-full font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-lg ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-orange-900/50'
-                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-60'
+                                            onClick={() => handleManualInvasion(liveNode, false)}
+                                            className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${isAdjacent && canAffordInvasion && hasFullSquad
+                                                ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-lg shadow-orange-900/40'
+                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
                                                 }`}>
-                                            <Sword size={18} /> Invade (Play Battle)
+                                            <Sword size={16} /> Invade (Tactical Battle)
+                                        </button>
+
+                                        <button
+                                            disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
+                                            onClick={() => handleManualInvasion(liveNode, true)}
+                                            className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
+                                                ? 'bg-emerald-700 hover:bg-emerald-600 text-white'
+                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
+                                                }`}>
+                                            <Bot size={15} /> Delegate to General (Auto-Battle)
                                         </button>
 
                                         <button
                                             disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
                                             onClick={() => handleInvasion(liveNode)}
-                                            className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-lg text-sm ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                ? 'bg-red-700 hover:bg-red-600 text-white shadow-red-900/50'
-                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-60'
+                                            className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
+                                                ? 'bg-red-700 hover:bg-red-600 text-white'
+                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
                                                 }`}>
-                                            <Zap size={16} /> Auto-Resolve ({(winChance * 100).toFixed(0)}%)
+                                            <Zap size={14} /> Quick Auto-Resolve ({(winChance * 100).toFixed(0)}%)
+                                        </button>
+
+                                        {/* Cozy / Social Peaceful Invitation Path! */}
+                                        <button
+                                            disabled={!isAdjacent || !canAffordPeaceful}
+                                            onClick={() => handlePeacefulInvite(liveNode)}
+                                            className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors text-xs border ${isAdjacent && canAffordPeaceful
+                                                ? 'bg-gradient-to-r from-pink-700 to-purple-700 hover:from-pink-600 hover:to-purple-600 text-white border-pink-400/60 shadow-lg'
+                                                : 'bg-slate-800 cursor-not-allowed text-slate-500 border-slate-700'
+                                                }`}>
+                                            <HeartHandshake size={15} /> Peaceful Invite ({peacefulCosts.prestige}✨ / {peacefulCosts.gold}🪙{peacefulCosts.tea ? ` / ${peacefulCosts.tea}🍵` : ''})
                                         </button>
 
                                         {liveStatus.startsWith('ai_') && (
                                             <button
                                                 disabled={!isAdjacent || resources.koku < bribeKoku || resources.gold < bribeGold}
                                                 onClick={() => handleBribeAnnex(liveNode)}
-                                                className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-lg text-xs ${isAdjacent && resources.koku >= bribeKoku && resources.gold >= bribeGold
-                                                    ? 'bg-yellow-600 hover:bg-yellow-500 text-white shadow-yellow-900/50'
+                                                className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && resources.koku >= bribeKoku && resources.gold >= bribeGold
+                                                    ? 'bg-yellow-600 hover:bg-yellow-500 text-white'
                                                     : 'bg-gray-800 cursor-not-allowed text-gray-500 border border-gray-700'
                                                     }`}>
                                                 <span>💰</span> Bribe &amp; Annex ({bribeKoku}🍚 / {bribeGold}🪙)
                                             </button>
                                         )}
                                     </div>
-
-                                    {!hasFullSquad && (
-                                        <div className="text-xs text-amber-400 text-center bg-amber-950/40 p-2 rounded border border-amber-600/40">
-                                            Recruit 5 heroes in War Council before invading!
-                                        </div>
-                                    )}
-
-                                    {isAdjacent && !canAffordInvasion && (
-                                        <div className="text-xs text-red-400 text-center">
-                                            Need
-                                            {resources.koku < invasionCosts.koku ? ` ${invasionCosts.koku - resources.koku} more Koku` : ''}
-                                            {resources.koku < invasionCosts.koku && resources.gold < invasionCosts.gold ? ' and' : ''}
-                                            {resources.gold < invasionCosts.gold ? ` ${invasionCosts.gold - resources.gold} more Gold` : ''}
-                                            . End Turn or trade Koku!
-                                        </div>
-                                    )}
                                 </div>
                             )}
                         </div>
                     </div>
                 );
             })()}
+            </div>
         </div>
     );
 };

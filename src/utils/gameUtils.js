@@ -1,4 +1,5 @@
 // Game utility functions
+import { getPureMBTI } from '../data/gameData.js';
 
 export const shuffleArray = (array) => {
   return [...array].sort(() => Math.random() - 0.5);
@@ -16,18 +17,21 @@ export const getRoleColor = (role, isBg = true) => {
 
 export const getWaBonus = (leaderType, unitType) => {
   if (!leaderType) return { text: "Leader", color: "text-white", stats: {} };
-  if (leaderType === unitType) return { text: "Perfect Wa", color: "text-green-400", stats: { hp: 15, atk: 3, def: 3 } };
+  const l = getPureMBTI(leaderType);
+  const u = getPureMBTI(unitType);
+  if (l === u) return { text: "Perfect Wa", color: "text-green-400", stats: { hp: 15, atk: 3, def: 3 } };
 
   let matches = 0;
-  for(let i=0; i<4; i++) if(leaderType[i] === unitType[i]) matches++;
+  for(let i=0; i<4; i++) if(l[i] === u[i]) matches++;
 
   if (matches >= 3) return { text: "Great Wa", color: "text-blue-400", stats: { hp: 10, atk: 2 } };
   if (matches <= 1) return { text: "Bad Wa", color: "text-red-400", stats: { hp: -5, atk: -1 } };
   return { text: "Neutral", color: "text-gray-400", stats: {} };
 };
 
-// Get factor scores from MBTI type (for individual hero exposures)
-export const getFactorScoresFromMBTI = (mbti) => {
+// Get factor scores from MBTI type or hero key (handles 'ENTJ' and 'ENTJ_2')
+export const getFactorScoresFromMBTI = (mbtiOrKey) => {
+  const mbti = getPureMBTI(mbtiOrKey);
   if (!mbti || mbti.length !== 4) {
     // Return neutral scores if invalid MBTI
     return {

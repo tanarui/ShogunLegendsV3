@@ -1,8 +1,9 @@
-// Battle utilities - damage calculation, skill targeting, and guard helpers
+// Battle utilities - damage calculation, skill targeting, guard & Wa Link-Up helpers
 
 import { getEffectiveStats } from './unitUtils.js';
+import { getRelationScore, getWaLevel } from '../modules/profile.js';
 
-// Determine targeting mode for every hero skill
+// Determine targeting mode for every hero skill (all 32 heroes + bosses)
 export const getSkillTargetMode = (skillName) => {
     switch (skillName) {
         case "Sunomata":
@@ -10,20 +11,55 @@ export const getSkillTargetMode = (skillName) => {
         case "Matsuri Beat":
         case "Supply Lines":
         case "Wabi-Sabi":
+        case "Shikoku Rally":
+        case "Red Guard Vow":
+        case "Three Arrows":
+        case "Odawara Wall":
+        case "Azai Blessing":
+        case "Graceful Prayer":
             return 'all_allies';
         case "Great Peace":
         case "Kamakura Law":
             return 'self';
         case "Honno-ji Fire":
+        case "Teakettle Blast":
+        case "Water Siege":
         case "Make America Great Again":
             return 'all_enemies';
         case "Mother's Love":
+        case "Shield of Sendai":
             return 'ally';
         case "Guard Protocol":
             return 'passive';
         default:
             return 'enemy';
     }
+};
+
+// Find a living teammate with GOOD Wa (61+) to trigger a Gundam-Eternal-style Wa Link-Up Support Attack!
+// Prioritizes adjacent squadmates first, then any bonded squadmate on the battlefield.
+export const findWaSupportPartner = (attacker, allUnits = [], relations = { scores: {} }) => {
+    if (!attacker || !attacker.mbti) return null;
+    const allies = allUnits.filter(u => u.isPlayer === attacker.isPlayer);
+    const idx = allies.findIndex(u => u.id === attacker.id);
+    if (idx === -1) return null;
+
+    let bestPartner = null;
+    let bestWeight = 0;
+
+    allies.forEach((ally, aIdx) => {
+        if (!ally || ally.id === attacker.id || ally.isDead || ally.currentHp <= 0 || ally.status === 'stun') return;
+        const score = getRelationScore(relations, attacker.mbti, ally.mbti);
+        if (getWaLevel(score) === 'GOOD') {
+            const isAdj = Math.abs(aIdx - idx) === 1;
+            const weight = score + (isAdj ? 25 : 0);
+            if (weight > bestWeight) {
+                bestWeight = weight;
+                bestPartner = ally;
+            }
+        }
+    });
+    return bestPartner;
 };
 
 // Check if a unit is protected by an adjacent guarding Guardian on their team

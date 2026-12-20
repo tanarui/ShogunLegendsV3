@@ -546,6 +546,8 @@ const BattlePhase = ({
         <div className="absolute inset-0 z-40 bg-black/90 flex items-center justify-center p-4 text-xs text-gray-300" onClick={() => setShowHelp(false)}>
           <div className="max-w-md space-y-4">
             <h3 className="font-bold text-white text-lg border-b pb-2">BATTLE KEY</h3>
+            <p><b className="text-orange-400">🔥 Chance Step:</b> Defeating an enemy grants 1 immediate bonus action per turn!</p>
+            <p><b className="text-emerald-400">🤝 Wa Link-Up:</b> Adjacent allies with GOOD Wa (61+) automatically follow up with a +45% ATK Support Strike!</p>
             <p><b className="text-yellow-400">Sentinel Stance:</b> Guardians Taunt enemies when Defending. <b>DEF is Halved</b>. Stance breaks on hit. Skills bypass Taunt.</p>
             <p><b className="text-yellow-400">Holy DMG:</b> Ignores Defense entirely.</p>
             <p><b className="text-red-400">Fatigue:</b> As HP drops, ATK/DEF decrease to 50%.</p>

@@ -1,40 +1,119 @@
 
-// Economy Module - Handles persistent campaign economy, castle bonuses, and hero progression
+// Economy Module - Handles persistent campaign economy, cozy castle farming, edicts,
+// province domestic affairs, Omyo compounding prosperity, and hero progression
 
-import { CHARACTERS } from '../data/gameData.js';
+import { CHARACTERS, getPureMBTI } from '../data/gameData.js';
 import { getRelationScore, getWaLevel } from './profile.js';
 
-// Building costs
+// Buildable Castle Town structures
 export const BUILDING_COSTS = {
-    House: { gold: 0, koku: 0 },
-    Shrine: { gold: 80, koku: 40 },
-    TeaHouse: { gold: 150, koku: 50 }
+    House: { gold: 0, koku: 0, label: 'Hero House', icon: '🏠', desc: 'Quarter a warrior. Adjacent friends gain Wa battle bonuses!' },
+    RicePaddy: { gold: 30, koku: 0, label: 'Rice Paddy', icon: '🌾', desc: 'Cozy farm! Harvest +25 Koku every turn.' },
+    TeaGarden: { gold: 45, koku: 0, label: 'Tea Garden', icon: '🍃', desc: 'Harvest +1 Tea Leaf & +6 Cultural Prestige every turn.' },
+    SakuraGarden: { gold: 60, koku: 0, label: 'Sakura Garden', icon: '🌸', desc: '+14 Cultural Prestige/turn & +5 Wa/turn to adjacent houses!' },
+    Shrine: { gold: 80, koku: 40, label: 'Omyo Shrine', icon: '⛩️', desc: '+10% Koku, +5% Gold, +1.2% Omyo Alpha & buffs adjacent heroes.' }
+};
+
+// Nobunaga's Ambition-inspired Clan Edicts (National Policies)
+export const CLAN_EDICTS = {
+    balanced: {
+        id: 'balanced',
+        name: 'Balanced Rule',
+        icon: '⚖️',
+        short: '+5% All Yields & +3% Stability/turn',
+        desc: 'Steady governance that nurtures farms, trade, and morale evenly.'
+    },
+    free_markets: {
+        id: 'free_markets',
+        name: 'Rakuichi Rakuza',
+        icon: '🪙',
+        short: '+30% Gold Income & Liquidity/Growth Omyo Tilt',
+        desc: 'Open free markets across your provinces to accelerate treasury growth.'
+    },
+    standing_army: {
+        id: 'standing_army',
+        name: 'Heino Bunri',
+        icon: '⚔️',
+        short: '+12% Army Combat Power & -15% Supply Cost',
+        desc: 'Professionalize your samurai corps for sharper military campaigns.'
+    },
+    way_of_tea: {
+        id: 'way_of_tea',
+        name: 'Way of Tea',
+        icon: '🍵',
+        short: '+50% Cultural Prestige, +1 Tea/turn & -20% Peaceful Invite Cost',
+        desc: 'Sponsor tea masters and artists to unite Japan through harmony and charm.'
+    }
 };
 
 export const SHRINE_UPKEEP_KOKU = 5;
 
-// Calculate turn income from owned provinces, tax rate, and castle shrines
-export const calculateTurnIncome = (conquest = {}, castle = {}) => {
-    const ownedCount = (conquest.nodes || []).filter(n => n.status === 'owned').length;
-    const shrineCount = (castle.buildings || []).filter(b => b.type === 'Shrine').length;
-    const taxRate = conquest.taxRate || 1.0;
+// Calculate turn income from owned provinces, domestic development, castle buildings, edict, and Omyo portfolio compounding!
+export const calculateTurnIncome = (conquest = {}, castle = {}, omyoState = null) => {
+    const ownedNodes = (conquest.nodes || []).filter(n => n.status === 'owned');
+    const ownedCount = ownedNodes.length;
+    const buildings = castle.buildings || [];
+    const shrineCount = buildings.filter(b => b.type === 'Shrine').length;
+    const ricePaddyCount = buildings.filter(b => b.type === 'RicePaddy').length;
+    const teaGardenCount = buildings.filter(b => b.type === 'TeaGarden').length;
+    const sakuraCount = buildings.filter(b => b.type === 'SakuraGarden').length;
+    const houseCount = buildings.filter(b => b.type === 'House').length;
 
-    const baseKoku = 30 + (ownedCount * 15);
-    const grossKoku = Math.floor(baseKoku * taxRate * (1 + shrineCount * 0.10));
+    const taxRate = conquest.taxRate || 1.0;
+    const edict = conquest.edict || 'balanced';
+    const portfolioMult = Math.max(0.85, Math.min(1.65, omyoState?.portfolioIndex || 1.0));
+
+    // Province domestic development totals
+    const devMap = conquest.provinceDev || {};
+    let totalFarms = 0;
+    let totalMarkets = 0;
+    let totalForts = 0;
+    ownedNodes.forEach(n => {
+        const d = devMap[n.id];
+        if (d) {
+            totalFarms += d.farms || 0;
+            totalMarkets += d.markets || 0;
+            totalForts += d.forts || 0;
+        }
+    });
+
+    const balancedMult = edict === 'balanced' ? 1.05 : 1.0;
+    const goldEdictMult = edict === 'free_markets' ? 1.30 : balancedMult;
+    const prestigeEdictMult = edict === 'way_of_tea' ? 1.50 : balancedMult;
+
+    // Koku income (Provinces + Farms + Rice Paddies + Shrines + Omyo Portfolio Compounding!)
+    const baseKoku = 30 + (ownedCount * 15) + (totalFarms * 12) + (ricePaddyCount * 25);
+    const grossKoku = Math.floor(baseKoku * taxRate * (1 + shrineCount * 0.10) * portfolioMult * balancedMult);
     const shrineUpkeep = shrineCount * SHRINE_UPKEEP_KOKU;
     const kokuIncome = Math.max(0, grossKoku - shrineUpkeep);
 
-    const baseGold = 10 + (ownedCount * 5);
-    const goldIncome = Math.floor(baseGold * (1 + shrineCount * 0.05));
+    // Gold income (Provinces + Markets + Shrines + Edict + Omyo Portfolio Compounding!)
+    const baseGold = 12 + (ownedCount * 6) + (totalMarkets * 10);
+    const goldIncome = Math.floor(baseGold * (1 + shrineCount * 0.05) * portfolioMult * goldEdictMult);
+
+    // Tea & Cultural Prestige (Social Capital) for Cozy / Peaceful Unification Path
+    const teaIncome = teaGardenCount + (edict === 'way_of_tea' ? 1 : 0);
+    const basePrestige = 8 + (ownedCount * 3) + (houseCount * 3) + (sakuraCount * 14) + (teaGardenCount * 6) + (shrineCount * 5) + (totalForts * 2);
+    const prestigeIncome = Math.floor(basePrestige * prestigeEdictMult * Math.max(1.0, portfolioMult));
 
     return {
         ownedCount,
         shrineCount,
+        ricePaddyCount,
+        teaGardenCount,
+        sakuraCount,
+        totalFarms,
+        totalMarkets,
+        totalForts,
         taxRate,
+        edict,
+        portfolioMult,
         grossKoku,
         shrineUpkeep,
         kokuIncome,
-        goldIncome
+        goldIncome,
+        teaIncome,
+        prestigeIncome
     };
 };
 
@@ -46,7 +125,8 @@ export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores:
 
     houses.forEach(house => {
         const mbti = house.id;
-        const statBonus = { hp: 0, atk: 0, def: 0, mp: 0, goodLinks: 0, neutralLinks: 0, badLinks: 0, shrineLinks: 0 };
+        const pureMbti = getPureMBTI(mbti);
+        const statBonus = { hp: 0, atk: 0, def: 0, mp: 0, goodLinks: 0, neutralLinks: 0, badLinks: 0, shrineLinks: 0, sakuraLinks: 0 };
 
         buildings.forEach(other => {
             if (other === house) return;
@@ -57,8 +137,8 @@ export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores:
                 const score = getRelationScore(relations, mbti, other.id);
                 const level = getWaLevel(score);
                 if (level === 'GOOD') {
-                    statBonus.hp += 12;
-                    statBonus.atk += 4;
+                    statBonus.hp += 14;
+                    statBonus.atk += 5;
                     statBonus.def += 3;
                     statBonus.goodLinks += 1;
                 } else if (level === 'NEUTRAL') {
@@ -72,12 +152,17 @@ export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores:
                     statBonus.badLinks += 1;
                 }
             } else if (other.type === 'Shrine') {
-                const isSpiritual = ['INFJ', 'INFP', 'ENFJ', 'ENFP'].includes(mbti);
-                statBonus.hp += 12;
-                statBonus.def += 3;
-                statBonus.mp += 10;
-                if (isSpiritual) statBonus.atk += 4;
+                const isSpiritual = ['INFJ', 'INFP', 'ENFJ', 'ENFP'].includes(pureMbti);
+                statBonus.hp += 14;
+                statBonus.def += 4;
+                statBonus.mp += 12;
+                if (isSpiritual) statBonus.atk += 5;
                 statBonus.shrineLinks += 1;
+            } else if (other.type === 'SakuraGarden') {
+                statBonus.hp += 10;
+                statBonus.mp += 8;
+                statBonus.def += 2;
+                statBonus.sakuraLinks += 1;
             }
         });
 
@@ -92,7 +177,7 @@ export const getExpForNextLevel = (level = 1) => {
     return 80 + ((level - 1) * 35);
 };
 
-// Grant EXP to a list of hero MBTIs, returning updated heroStats and level-up report
+// Grant EXP to a list of hero keys, returning updated heroStats and level-up report
 export const grantHeroExp = (heroStats = {}, heroMbtis = [], expGain = 0) => {
     const updated = { ...heroStats };
     const levelUps = [];
@@ -140,19 +225,21 @@ export const canBuild = (type, resources) => {
 
 // Legacy wrapper kept for backwards compatibility
 export const processTurn = (state) => {
-    const { resources, heroStats, conquest, castle, relations } = state;
-    const income = calculateTurnIncome(conquest, castle);
+    const { resources, heroStats, conquest, castle, relations, omyoState } = state;
+    const income = calculateTurnIncome(conquest, castle, omyoState);
     const newResources = {
         ...resources,
         koku: (resources.koku || 0) + income.kokuIncome,
-        gold: (resources.gold || 0) + income.goldIncome
+        gold: (resources.gold || 0) + income.goldIncome,
+        teaLeaves: (resources.teaLeaves || 0) + income.teaIncome,
+        socialCapital: (resources.socialCapital || 0) + income.prestigeIncome
     };
     const newConquest = {
         ...conquest,
         stability: Math.min(100, (conquest.stability ?? 100) + ((conquest.taxRate || 1.0) <= 1.0 ? 3 : 0))
     };
     const notifications = [
-        `Turn Report: +${income.kokuIncome} Koku, +${income.goldIncome} Gold.`
+        `Turn Report: +${income.kokuIncome} Koku, +${income.goldIncome} Gold, +${income.prestigeIncome} Prestige.`
     ];
     return {
         resources: newResources,

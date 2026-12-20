@@ -2,7 +2,7 @@
 // Profile module - handles saving/loading user profiles with hashcode
 // Uses lazy initialization for localStorage access
 
-import { CHARACTERS, HERO_ID_TO_MBTI } from '../data/gameData.js';
+import { CHARACTERS, HERO_ID_TO_MBTI, getPureMBTI } from '../data/gameData.js';
 
 // Lazy initialization: Check if localStorage is available
 const getLocalStorage = () => {
@@ -232,11 +232,13 @@ export const getRelationKey = (id1, id2) => {
 
 // Base MBTI compatibility score (0-100) before Tea House bonuses
 export const getBaseRelationScore = (id1, id2) => {
-  if (!id1 || !id2 || id1.length !== 4 || id2.length !== 4) return 35;
-  if (id1 === id2) return 75;
+  const m1 = getPureMBTI(id1);
+  const m2 = getPureMBTI(id2);
+  if (!m1 || !m2 || m1.length !== 4 || m2.length !== 4) return 35;
+  if (m1 === m2) return 75;
   let matches = 0;
   for (let i = 0; i < 4; i++) {
-    if (id1[i] === id2[i]) matches++;
+    if (m1[i] === m2[i]) matches++;
   }
   if (matches === 3) return 58; // Close to GOOD (1 tea ceremony pushes to GOOD)
   if (matches === 2) return 40; // NEUTRAL

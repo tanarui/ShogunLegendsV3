@@ -1,8 +1,9 @@
 
 import React from 'react';
 import { Info, ChevronRight, AlertCircle, Lock, Star, Save } from 'lucide-react';
-import { SHAPES } from '../../data/gameData.js';
+import { SHAPES, getPureMBTI } from '../../data/gameData.js';
 import { getRoleColor, getWaBonus } from '../../utils/gameUtils.js';
+import { evaluateSquadFieldFit } from '../../modules/factorReturns.js';
 import { canPlace, getRotatedPoints } from '../../utils/gridUtils.js';
 import { encodeTeamHashcode } from '../../modules/profile.js';
 import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
@@ -29,11 +30,16 @@ const RecruitmentPhase = ({
   handleDeploy,
   setSelectedRecruit,
   handleSaveProfile,
-  autoFillTeam
+  autoFillTeam,
+  omyoState
 }) => {
   const [showSavedFeedback, setShowSavedFeedback] = React.useState(false);
 
   if (phase !== 'recruit') return null;
+
+  const squadFit = omyoState?.currentReturns
+    ? evaluateSquadFieldFit(placedUnits, omyoState.currentReturns)
+    : null;
 
   const onSaveClick = () => {
     handleSaveProfile();
@@ -101,9 +107,17 @@ const RecruitmentPhase = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-4 py-3">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
             <h2 className="font-bold text-yellow-500 text-sm sm:text-base">{t('warCouncil', language)}</h2>
-            <div className="text-xs text-gray-400 flex gap-3 sm:gap-4">
+            <div className="text-xs text-gray-400 flex flex-wrap gap-3 sm:gap-4 items-center">
               <span>UNITS: <b className="text-white">{placedUnits.length}/5</b></span>
               <span>HP: <b className="text-white">{placedUnits.reduce((a, b) => a + b.hp, 0)}</b></span>
+              {omyoState?.currentRegime && (
+                <span className="bg-indigo-950/80 border border-indigo-500/40 px-2 py-0.5 rounded text-[11px] text-indigo-200">
+                  {omyoState.currentRegime.icon} {omyoState.currentRegime.name}
+                  {placedUnits.length > 0 && squadFit && (
+                    <b className={`ml-1.5 ${squadFit.color}`}>· {squadFit.label}</b>
+                  )}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -301,7 +315,11 @@ const RecruitmentPhase = ({
                     {isLocked && <div className="absolute inset-0 flex items-center justify-center z-10 bg-black/20"><Lock size={16} /></div>}
                     <div className="flex justify-between items-start mb-1">
                       <div className={`text-[9px] font-bold px-1 rounded ${getRoleColor(c.role, false)} border border-current`}>{c.role}</div>
-                      <div className={`text-[8px] px-1 rounded bg-black/40 ${wa.color}`}>{wa.text}</div>
+                      <div className="flex items-center gap-1">
+                        {c.tierTag === 'daimyo' && <span className="text-[8px] px-1 rounded bg-amber-900/70 text-amber-300 border border-amber-500/40">Daimyo</span>}
+                        {c.tierTag === 'warrior' && <span className="text-[8px] px-1 rounded bg-cyan-900/70 text-cyan-300 border border-cyan-500/40">Retainer</span>}
+                        <div className={`text-[8px] px-1 rounded bg-black/40 ${wa.color}`}>{wa.text}</div>
+                      </div>
                     </div>
                     <div className="flex gap-2 items-center mb-1">
                       <div className="bg-black p-0.5 rounded shrink-0">

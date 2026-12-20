@@ -1,7 +1,7 @@
 
 
 import { useCallback, useEffect, useRef } from 'react';
-import { calculateDamage, getSkillTargetMode, triggerSound } from '../utils/battleUtils';
+import { calculateDamage, getSkillTargetMode, findWaSupportPartner, triggerSound } from '../utils/battleUtils';
 import { getEffectiveStats } from '../utils/unitUtils';
 import { getHeroName, getSkillName } from '../modules/translations.js';
 
@@ -9,6 +9,7 @@ export const useBattleLogic = ({
   units,
   unitsRef,
   turnQueueRef,
+  relations,
   isHellMode,
   language,
   setUnits,
@@ -28,8 +29,10 @@ export const useBattleLogic = ({
 
   const processingRef = useRef(processing);
   const isAutoBattleRef = useRef(isAutoBattle);
+  const relationsRef = useRef(relations);
   useEffect(() => { processingRef.current = processing; }, [processing]);
   useEffect(() => { isAutoBattleRef.current = isAutoBattle; }, [isAutoBattle]);
+  useEffect(() => { relationsRef.current = relations; }, [relations]);
 
   // Synchronously update both unitsRef and React state to avoid stale reads in multi-hit/AoE/win-check
   const updateUnitsSync = useCallback((updater) => {
@@ -152,8 +155,8 @@ export const useBattleLogic = ({
     return { damage: actualDamage, killed: isDead, actualTargetId: targetId };
   }, [unitsRef, updateUnitsSync, updateTurnQueueSync, setBattleLog, setScreenShake]);
 
-  // Next turn logic
-  const nextTurn = useCallback(() => {
+  // Next turn logic (supports Gundam-Eternal-style Chance Step via bonusActorId!)
+  const nextTurn = useCallback((bonusActorId = null) => {
     const alivePlayers = unitsRef.current.filter(u => u.isPlayer && !u.isDead && u.currentHp > 0);
     const aliveEnemies = unitsRef.current.filter(u => !u.isPlayer && !u.isDead && u.currentHp > 0);
 
@@ -166,6 +169,18 @@ export const useBattleLogic = ({
       setProcessing(false);
       setPhase('defeat');
       return;
+    }
+
+    // CHANCE STEP: Grant immediate bonus action to killing unit!
+    if (bonusActorId) {
+      const bonusUnit = unitsRef.current.find(u => u.id === bonusActorId);
+      if (bonusUnit && !bonusUnit.isDead && bonusUnit.currentHp > 0 && bonusUnit.status !== 'stun') {
+        setCurrentActorId(bonusActorId);
+        setSelectedAction(null);
+        setProcessing(false);
+        setTurnToken(prev => prev + 1);
+        return;
+      }
     }
 
     // Filter out any dead units from queue
@@ -211,14 +226,14 @@ export const useBattleLogic = ({
       return;
     }
 
-    // Clear temporary guard/sentinel at start of unit's own turn (Guardians keep passive guard unless broken, non-Guardians clear guard)
-    if ((nextActor.isGuarding && nextActor.role !== 'Guardian') || nextActor.isSentinel) {
-      updateUnitsSync(prev => prev.map(u => u.id === nextActorId ? {
-        ...u,
-        isGuarding: u.role === 'Guardian' ? u.isGuarding : false,
-        isSentinel: false
-      } : u));
-    }
+    // Reset per-turn Chance Step flag & temporary guard/sentinel at start of unit's own turn
+    updateUnitsSync(prev => prev.map(u => u.id === nextActorId ? {
+      ...u,
+      hasHyped: false,
+      chanceStepsThisTurn: 0,
+      isGuarding: u.role === 'Guardian' ? u.isGuarding : false,
+      isSentinel: false
+    } : u));
 
     // Handle Stunned unit skipping their turn
     if (nextActor.status === 'stun') {
@@ -237,7 +252,46 @@ export const useBattleLogic = ({
     setTurnToken(prev => prev + 1);
   }, [unitsRef, turnQueueRef, language, updateUnitsSync, updateTurnQueueSync, setPhase, setBattleStats, setCurrentActorId, setProcessing, setSelectedAction, setTurnToken, setBattleLog]);
 
-  // Execute Basic Attack
+  // Helper: Trigger Wa Link-Up Support Attack from adjacent GOOD Wa ally!
+  const tryWaSupportAttack = useCallback((liveAttacker, targetId) => {
+    const liveTarget = unitsRef.current.find(u => u.id === targetId);
+    if (!liveTarget || liveTarget.isDead || liveTarget.currentHp <= 0) return { killed: false };
+
+    const partner = findWaSupportPartner(liveAttacker, unitsRef.current, relationsRef.current);
+    if (!partner) return { killed: false };
+
+    const partnerName = partner.mbti ? getHeroName(partner.mbti, language) : partner.name;
+    const attackerName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
+    const supportCalc = calculateDamage(partner, liveTarget, unitsRef.current, { multiplier: 0.45, isSkill: true });
+    triggerAnim(partner.id, 'buff');
+    triggerAnim(liveTarget.id, 'slash');
+    const supportRes = applyDamage(liveTarget.id, supportCalc.damage, supportCalc.isCrit, partner.id);
+    setBattleLog(prev => [...prev, `🤝 WA LINK-UP! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
+    return { killed: supportRes.killed };
+  }, [language, unitsRef, triggerAnim, applyDamage, setBattleLog]);
+
+  // Helper: Check if a killing blow triggers Gundam-Eternal-style CHANCE STEP!
+  const resolvePostActionTurn = useCallback((attackerId, scoredKill) => {
+    const liveAttacker = unitsRef.current.find(u => u.id === attackerId);
+    const remainingEnemies = liveAttacker
+      ? unitsRef.current.filter(u => u.isPlayer !== liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+      : [];
+
+    if (scoredKill && liveAttacker && !liveAttacker.isDead && remainingEnemies.length > 0 && (liveAttacker.chanceStepsThisTurn || 0) < 1) {
+      const attackerName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
+      updateUnitsSync(prev => prev.map(u => u.id === attackerId ? {
+        ...u,
+        hasHyped: true,
+        chanceStepsThisTurn: (u.chanceStepsThisTurn || 0) + 1
+      } : u));
+      setBattleLog(prev => [...prev, `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
+      setTimeout(() => nextTurn(attackerId), 550);
+    } else {
+      setTimeout(() => nextTurn(), 500);
+    }
+  }, [unitsRef, language, updateUnitsSync, setBattleLog, nextTurn]);
+
+  // Execute Basic Attack (with Wa Link-Up Support Attack & Chance Step!)
   const executeAttack = useCallback((attacker, target) => {
     setProcessing(true);
     const attackerName = attacker.mbti ? getHeroName(attacker.mbti, language) : attacker.name;
@@ -250,12 +304,14 @@ export const useBattleLogic = ({
     }
 
     setTimeout(() => {
+      let scoredKill = false;
       try {
         const liveAttacker = unitsRef.current.find(u => u.id === attacker.id) || attacker;
         const liveTarget = unitsRef.current.find(u => u.id === target.id) || target;
         const calc = calculateDamage(liveAttacker, liveTarget, unitsRef.current);
         triggerAnim(liveTarget.id, 'slash');
         const res = applyDamage(liveTarget.id, calc.damage, calc.isCrit, liveAttacker.id);
+        scoredKill = res.killed;
 
         const critTag = calc.isCrit ? ' CRIT!' : '';
         const guardTag = calc.protectedByGuard ? ' (Guarded)' : '';
@@ -266,17 +322,21 @@ export const useBattleLogic = ({
           ...u,
           currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 15)
         } : u));
+
+        // Wa Link-Up Support Attack if target survived!
+        if (!scoredKill) {
+          const support = tryWaSupportAttack(liveAttacker, res.actualTargetId);
+          if (support.killed) scoredKill = true;
+        }
       } catch (err) {
         console.error("Error in executeAttack:", err);
       } finally {
-        setTimeout(() => {
-          nextTurn();
-        }, 500);
+        resolvePostActionTurn(attacker.id, scoredKill);
       }
     }, 280);
-  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, updateUnitsSync, nextTurn]);
+  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, updateUnitsSync, tryWaSupportAttack, resolvePostActionTurn]);
 
-  // Execute Unique Hero Skill Effects
+  // Execute Unique Hero Skill Effects (returns boolean scoredKill for Chance Step!)
   const executeSkillEffect = useCallback((attacker, skill, targets) => {
     const liveAttacker = unitsRef.current.find(u => u.id === attacker.id) || attacker;
     const skillName = skill.name || liveAttacker.skillName;
@@ -284,6 +344,7 @@ export const useBattleLogic = ({
     const translatedSkillName = liveAttacker.mbti ? getSkillName(liveAttacker.mbti, language) : skillName;
     const target = targets && targets[0] ? (unitsRef.current.find(u => u.id === targets[0].id) || targets[0]) : null;
     const effStats = getEffectiveStats(liveAttacker);
+    let scoredKill = false;
 
     // Deduct MP cost first
     updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? {
@@ -293,16 +354,37 @@ export const useBattleLogic = ({
     } : u));
 
     // --- SINGLE-TARGET OFFENSIVE SKILLS ---
-    if (skillName === "Tenka Fubu" && target) {
+    if ((skillName === "Tenka Fubu" || skillName === "Satsuma Charge") && target) {
       triggerAnim(target.id, 'slash');
-      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.8, isSkill: true });
+      const mult = skillName === "Satsuma Charge" ? 1.9 : 1.8;
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
       setBattleLog(prev => [...prev, `🔥 ${actorName} unleashes ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
+      if (!scoredKill) { if (tryWaSupportAttack(liveAttacker, res.actualTargetId).killed) scoredKill = true; }
+    }
+    else if (skillName === "Thunder Cut" && target) {
+      triggerAnim(target.id, 'slash');
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.75, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, spd: u.spd + 3, buffs: [...(u.buffs || []), 'spd'].slice(-5) } : u));
+      setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG & Self SPD +3!`]);
+      if (!scoredKill) { if (tryWaSupportAttack(liveAttacker, res.actualTargetId).killed) scoredKill = true; }
+    }
+    else if (skillName === "Tonbogiri" && target) {
+      triggerAnim(target.id, 'slash');
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.7, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, def: u.def + 10, isGuarding: true, buffs: [...(u.buffs || []), 'def'].slice(-5) } : u));
+      setBattleLog(prev => [...prev, `🔱 ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG & Self DEF +10!`]);
     }
     else if (skillName === "Dragon Roar" && target) {
       triggerAnim(target.id, 'slash');
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.45, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
       updateUnitsSync(prev => prev.map(u => u.id === res.actualTargetId ? { ...u, def: Math.max(0, u.def - 6) } : u));
       setBattleLog(prev => [...prev, `🐉 ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG and lowers ${target.name}'s DEF!`]);
     }
@@ -312,37 +394,60 @@ export const useBattleLogic = ({
       const mult = 1.4 + (missingRatio * 1.1);
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
       setBattleLog(prev => [...prev, `🩸 ${actorName}'s ${translatedSkillName} hits ${target.name} for ${res.damage} DMG!`]);
     }
-    else if (skillName === "Two Heavens" && target) {
+    else if ((skillName === "Two Heavens" || skillName === "Crimson Spear") && target) {
       triggerAnim(target.id, 'slash');
-      const calc1 = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 0.8, isSkill: true });
+      const hitMult = skillName === "Crimson Spear" ? 0.75 : 0.8;
+      const calc1 = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: hitMult, isSkill: true });
       const res1 = applyDamage(target.id, calc1.damage, calc1.isCrit, liveAttacker.id);
       let total = res1.damage;
+      scoredKill = res1.killed;
       const targetAfter1 = unitsRef.current.find(u => u.id === target.id);
       if (targetAfter1 && !targetAfter1.isDead && targetAfter1.currentHp > 0) {
-        const calc2 = calculateDamage(liveAttacker, targetAfter1, unitsRef.current, { multiplier: 0.8, isSkill: true });
+        const calc2 = calculateDamage(liveAttacker, targetAfter1, unitsRef.current, { multiplier: hitMult, isSkill: true });
         const res2 = applyDamage(target.id, calc2.damage, calc2.isCrit, liveAttacker.id);
         total += res2.damage;
+        if (res2.killed) scoredKill = true;
       }
       setBattleLog(prev => [...prev, `⚔️ ${actorName}'s ${translatedSkillName} strikes ${target.name} twice for ${total} total DMG!`]);
     }
-    else if (skillName === "Bishamonten" && target) {
+    else if ((skillName === "Bishamonten" || skillName === "Loyal Insight") && target) {
       triggerAnim(target.id, 'slash');
-      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 2.0, ignoreDefRatio: 1.0, isSkill: true });
+      const mult = skillName === "Loyal Insight" ? 1.9 : 2.0;
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, ignoreDefRatio: 1.0, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
-      setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG (ignores DEF) to ${target.name}!`]);
+      scoredKill = res.killed;
+      if (skillName === "Loyal Insight") {
+        const weakestAlly = unitsRef.current
+          .filter(u => u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          .sort((a, b) => (a.currentHp / a.maxHp) - (b.currentHp / b.maxHp))[0];
+        if (weakestAlly) {
+          updateUnitsSync(prev => prev.map(u => u.id === weakestAlly.id ? { ...u, currentHp: Math.min(u.maxHp, u.currentHp + 28), anim: 'heal' } : u));
+        }
+        setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG & heals ${weakestAlly?.name || 'ally'}!`]);
+      } else {
+        setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG (ignores DEF) to ${target.name}!`]);
+      }
     }
-    else if (skillName === "Assassinate" && target) {
+    else if ((skillName === "Assassinate" || skillName === "Phantom Veil") && target) {
       triggerAnim(target.id, 'slash');
-      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.5, ignoreDefRatio: 0.5, guaranteedCrit: true, isSkill: true });
-      const res = applyDamage(target.id, calc.damage, true, liveAttacker.id);
-      setBattleLog(prev => [...prev, `🗡️ ${actorName}'s ${translatedSkillName} critically strikes ${target.name} for ${res.damage} DMG!`]);
+      const isPhantom = skillName === "Phantom Veil";
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: isPhantom ? 1.6 : 1.5, ignoreDefRatio: 0.5, guaranteedCrit: !isPhantom, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      if (isPhantom) {
+        updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, isGuarding: true } : u));
+      }
+      setBattleLog(prev => [...prev, `🗡️ ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG!`]);
     }
-    else if (skillName === "Eight Gates" && target) {
+    else if ((skillName === "Eight Gates" || skillName === "Life-Giving Sword") && target) {
       triggerAnim(target.id, 'shake');
-      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 0.9, isSkill: true });
+      const mult = skillName === "Life-Giving Sword" ? 1.5 : 0.9;
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, false, liveAttacker.id);
+      scoredKill = res.killed;
       if (!res.killed) {
         updateUnitsSync(prev => prev.map(u => u.id === res.actualTargetId ? { ...u, status: 'stun' } : u));
       }
@@ -350,22 +455,28 @@ export const useBattleLogic = ({
     }
 
     // --- AOE OFFENSIVE SKILLS ---
-    else if (skillName === "Honno-ji Fire") {
+    else if (["Honno-ji Fire", "Teakettle Blast", "Water Siege"].includes(skillName)) {
       const enemies = unitsRef.current.filter(u => u.isPlayer !== liveAttacker.isPlayer && !u.isDead && u.currentHp > 0);
-      const fireDmg = Math.max(25, Math.floor(22 + effStats.atk * 0.7));
+      const baseAoE = skillName === "Honno-ji Fire" ? 24 : 20;
+      const aoeDmg = Math.max(baseAoE, Math.floor(baseAoE + effStats.atk * 0.65));
       let totalDmg = 0;
       enemies.forEach(e => {
         triggerAnim(e.id, 'slash');
-        const res = applyDamage(e.id, fireDmg, false, liveAttacker.id);
+        const res = applyDamage(e.id, aoeDmg, false, liveAttacker.id);
         totalDmg += res.damage;
+        if (res.killed) scoredKill = true;
+        if (skillName === "Teakettle Blast" && !res.killed) {
+          updateUnitsSync(prev => prev.map(u => u.id === e.id ? { ...u, def: Math.max(0, u.def - 4) } : u));
+        }
       });
-      setBattleLog(prev => [...prev, `🔥 ${actorName}'s ${translatedSkillName} scorches all enemies (${fireDmg} DMG each, ${totalDmg} total)!`]);
+      setBattleLog(prev => [...prev, `🔥 ${actorName}'s ${translatedSkillName} hits all enemies (${aoeDmg} DMG each, ${totalDmg} total)!`]);
     }
     else if (skillName === "Make America Great Again") {
       const enemies = unitsRef.current.filter(u => u.isPlayer !== liveAttacker.isPlayer && !u.isDead && u.currentHp > 0);
       enemies.forEach(e => {
         triggerAnim(e.id, 'slash');
-        applyDamage(e.id, 40, false, liveAttacker.id);
+        const res = applyDamage(e.id, 40, false, liveAttacker.id);
+        if (res.killed) scoredKill = true;
       });
       updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id && !u.isDead ? {
         ...u,
@@ -375,30 +486,64 @@ export const useBattleLogic = ({
       setBattleLog(prev => [...prev, `🔥 ${actorName} uses ${translatedSkillName}: 40 DMG to all enemies and heals 30 HP!`]);
     }
 
-    // --- PARTY BUFF SKILLS ---
-    else if (["Sunomata", "Furinkazan", "Matsuri Beat"].includes(skillName)) {
-      const stat = skillName === "Sunomata" ? 'atk' : (skillName === "Matsuri Beat" ? 'spd' : 'def');
-      const buffAmt = skillName === "Sunomata" ? 7 : 5;
-      updateUnitsSync(prev => prev.map(u => {
-        if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-          const newBuffs = [...(u.buffs || []), stat];
-          let currentVal = u[stat];
-          if (newBuffs.length > 5) {
-            const removed = newBuffs.shift();
-            if (removed === stat) currentVal = Math.max(1, currentVal - buffAmt);
+    // --- PARTY BUFF / HYBRID SKILLS ---
+    else if (["Sunomata", "Furinkazan", "Matsuri Beat", "Shikoku Rally", "Three Arrows", "Odawara Wall", "Red Guard Vow"].includes(skillName)) {
+      if (skillName === "Three Arrows") {
+        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          ? { ...u, atk: u.atk + 5, def: u.def + 5, buffs: [...(u.buffs || []), 'atk', 'def'].slice(-5), anim: 'buff' }
+          : u));
+        setBattleLog(prev => [...prev, `🏹 ${actorName} invokes ${translatedSkillName}! Party ATK +5 & DEF +5!`]);
+      } else if (skillName === "Shikoku Rally") {
+        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          ? { ...u, atk: u.atk + 5, currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 10), buffs: [...(u.buffs || []), 'atk'].slice(-5), anim: 'buff' }
+          : u));
+        setBattleLog(prev => [...prev, `🚩 ${actorName} calls ${translatedSkillName}! Party ATK +5 & +10 MP!`]);
+      } else if (skillName === "Odawara Wall") {
+        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          ? {
+              ...u,
+              def: u.def + 6,
+              currentHp: u.id === liveAttacker.id ? Math.min(u.maxHp, u.currentHp + 30) : u.currentHp,
+              buffs: [...(u.buffs || []), 'def'].slice(-5),
+              anim: 'buff'
+            }
+          : u));
+        setBattleLog(prev => [...prev, `🏯 ${actorName} raises ${translatedSkillName}! Party DEF +6 & Self Heal 30 HP!`]);
+      } else if (skillName === "Red Guard Vow") {
+        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          ? {
+              ...u,
+              def: u.def + 4,
+              currentHp: Math.min(u.maxHp, u.currentHp + Math.max(22, Math.floor(u.maxHp * 0.22))),
+              buffs: [...(u.buffs || []), 'def'].slice(-5),
+              anim: 'heal'
+            }
+          : u));
+        setBattleLog(prev => [...prev, `🛡️ ${actorName} speaks ${translatedSkillName}! Party heals & DEF +4!`]);
+      } else {
+        const stat = skillName === "Sunomata" ? 'atk' : (skillName === "Matsuri Beat" ? 'spd' : 'def');
+        const buffAmt = skillName === "Sunomata" ? 7 : 5;
+        updateUnitsSync(prev => prev.map(u => {
+          if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
+            const newBuffs = [...(u.buffs || []), stat];
+            let currentVal = u[stat];
+            if (newBuffs.length > 5) {
+              const removed = newBuffs.shift();
+              if (removed === stat) currentVal = Math.max(1, currentVal - buffAmt);
+            }
+            return { ...u, [stat]: currentVal + buffAmt, buffs: newBuffs, anim: 'buff' };
           }
-          return { ...u, [stat]: currentVal + buffAmt, buffs: newBuffs, anim: 'buff' };
-        }
-        return u;
-      }));
-      if (stat === 'spd') {
-        updateTurnQueueSync(prev => [...prev].sort((a, b) => {
-          const ua = unitsRef.current.find(u => u.id === a);
-          const ub = unitsRef.current.find(u => u.id === b);
-          return (ub?.spd || 0) - (ua?.spd || 0);
+          return u;
         }));
+        if (stat === 'spd') {
+          updateTurnQueueSync(prev => [...prev].sort((a, b) => {
+            const ua = unitsRef.current.find(u => u.id === a);
+            const ub = unitsRef.current.find(u => u.id === b);
+            return (ub?.spd || 0) - (ua?.spd || 0);
+          }));
+        }
+        setBattleLog(prev => [...prev, `⬆️ ${actorName} uses ${translatedSkillName}! Party ${stat.toUpperCase()} +${buffAmt}!`]);
       }
-      setBattleLog(prev => [...prev, `⬆️ ${actorName} uses ${translatedSkillName}! Party ${stat.toUpperCase()} +${buffAmt}!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
 
@@ -428,48 +573,53 @@ export const useBattleLogic = ({
     }
 
     // --- HEALING SKILLS ---
-    else if (skillName === "Supply Lines") {
+    else if (skillName === "Supply Lines" || skillName === "Azai Blessing") {
+      const pct = skillName === "Azai Blessing" ? 0.34 : 0.30;
+      const minHeal = skillName === "Azai Blessing" ? 35 : 30;
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-          const healAmt = Math.max(30, Math.floor(u.maxHp * 0.30));
+          const healAmt = Math.max(minHeal, Math.floor(u.maxHp * pct));
           return { ...u, currentHp: Math.min(u.maxHp, u.currentHp + healAmt), anim: 'heal' };
         }
         return u;
       }));
-      setBattleLog(prev => [...prev, `💚 ${actorName} deploys ${translatedSkillName}! Party vitality restored!`]);
+      setBattleLog(prev => [...prev, `💚 ${actorName} invokes ${translatedSkillName}! Party vitality restored!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
-    else if (skillName === "Mother's Love") {
+    else if (skillName === "Mother's Love" || skillName === "Shield of Sendai") {
       const allyTarget = target && target.isPlayer === liveAttacker.isPlayer && !target.isDead
         ? target
         : unitsRef.current
             .filter(u => u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
             .sort((a, b) => (a.currentHp / a.maxHp) - (b.currentHp / b.maxHp))[0];
       if (allyTarget) {
-        const healAmt = Math.max(60, Math.floor(allyTarget.maxHp * 0.55));
+        const healAmt = Math.max(55, Math.floor(allyTarget.maxHp * 0.52));
+        const defBonus = skillName === "Shield of Sendai" ? 6 : 0;
         updateUnitsSync(prev => prev.map(u => u.id === allyTarget.id ? {
           ...u,
           currentHp: Math.min(u.maxHp, u.currentHp + healAmt),
+          def: u.def + defBonus,
           anim: 'heal'
         } : u));
-        setBattleLog(prev => [...prev, `💚 ${actorName} casts ${translatedSkillName} on ${allyTarget.name} (+${healAmt} HP)!`]);
+        setBattleLog(prev => [...prev, `💚 ${actorName} casts ${translatedSkillName} on ${allyTarget.name} (+${healAmt} HP${defBonus ? `, +${defBonus} DEF` : ''})!`]);
         setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
       }
     }
-    else if (skillName === "Wabi-Sabi") {
+    else if (skillName === "Wabi-Sabi" || skillName === "Graceful Prayer") {
+      const mpGain = skillName === "Graceful Prayer" ? 18 : 15;
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-          const healAmt = Math.max(25, Math.floor(u.maxHp * 0.25));
+          const healAmt = Math.max(25, Math.floor(u.maxHp * 0.26));
           return {
             ...u,
             currentHp: Math.min(u.maxHp, u.currentHp + healAmt),
-            currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 15),
+            currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + mpGain),
             anim: 'heal'
           };
         }
         return u;
       }));
-      setBattleLog(prev => [...prev, `🍵 ${actorName} serves ${translatedSkillName}! Party restores HP & +15 MP!`]);
+      setBattleLog(prev => [...prev, `🍵 ${actorName} shares ${translatedSkillName}! Party restores HP & +${mpGain} MP!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
 
@@ -478,11 +628,14 @@ export const useBattleLogic = ({
       triggerAnim(target.id, 'slash');
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.5, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
       setBattleLog(prev => [...prev, `✨ ${actorName} uses ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
     }
-  }, [language, unitsRef, updateUnitsSync, updateTurnQueueSync, triggerAnim, applyDamage, setBattleLog]);
 
-  // Execute Skill Wrapper
+    return scoredKill;
+  }, [language, unitsRef, updateUnitsSync, updateTurnQueueSync, triggerAnim, applyDamage, tryWaSupportAttack, setBattleLog]);
+
+  // Execute Skill Wrapper (triggers Chance Step on kill!)
   const executeSkill = useCallback((attacker, skill, targets) => {
     setProcessing(true);
     try {
@@ -493,19 +646,18 @@ export const useBattleLogic = ({
     }
 
     setTimeout(() => {
+      let scoredKill = false;
       try {
-        executeSkillEffect(attacker, skill, targets);
+        scoredKill = executeSkillEffect(attacker, skill, targets);
       } catch (err) {
         console.error("Error in executeSkill:", err);
       } finally {
-        setTimeout(() => {
-          nextTurn();
-        }, 550);
+        resolvePostActionTurn(attacker.id, scoredKill);
       }
     }, 300);
-  }, [setProcessing, triggerAnim, executeSkillEffect, nextTurn]);
+  }, [setProcessing, triggerAnim, executeSkillEffect, resolvePostActionTurn]);
 
-  // Smart AI Logic (used for enemy team AND Auto-Battle)
+  // Smart AI Logic (used for enemy team AND Delegated Auto-Battle)
   const runAI = useCallback((actor) => {
     if (!actor || actor.isDead || actor.currentHp <= 0) {
       nextTurn();
@@ -522,9 +674,10 @@ export const useBattleLogic = ({
     const targetMode = getSkillTargetMode(actor.skillName);
     const canUseSkill = targetMode !== 'passive' && (actor.currentMp || 0) >= (actor.skillCost || 0);
     const skillObj = { id: actor.skillName, name: actor.skillName, cost: actor.skillCost };
+    const healSkills = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow"];
 
-    // 1. Check Healing Skills (smart: only cast when someone is injured!)
-    if (canUseSkill && ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law"].includes(actor.skillName)) {
+    // 1. Smart Healing Skills
+    if (canUseSkill && healSkills.includes(actor.skillName)) {
       const injuredAllies = allies.filter(u => (u.currentHp / u.maxHp) < 0.72);
       if (actor.skillName === "Kamakura Law") {
         if ((actor.currentHp / actor.maxHp) < 0.7) {
@@ -538,8 +691,8 @@ export const useBattleLogic = ({
       }
     }
 
-    // 2. Check AoE / Buff / Offensive Skills
-    if (canUseSkill && !["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law"].includes(actor.skillName)) {
+    // 2. AoE / Buff / Offensive Skills
+    if (canUseSkill && !healSkills.includes(actor.skillName)) {
       const castChance = targetMode === 'all_enemies' ? 0.65 : (targetMode === 'all_allies' ? 0.45 : 0.45);
       if (Math.random() < castChance) {
         if (targetMode === 'self') {
@@ -554,22 +707,21 @@ export const useBattleLogic = ({
           executeSkill(actor, skillObj, opponents);
           return;
         }
-        // Single-target offensive skill (bypasses Sentinel taunt; prefer high-threat or finishable target)
         const sortedOpponents = [...opponents].sort((a, b) => a.currentHp - b.currentHp);
-        const skillTarget = Math.random() < 0.65 ? sortedOpponents[0] : opponents[Math.floor(Math.random() * opponents.length)];
+        const skillTarget = Math.random() < 0.7 ? sortedOpponents[0] : opponents[Math.floor(Math.random() * opponents.length)];
         executeSkill(actor, skillObj, [skillTarget]);
         return;
       }
     }
 
-    // 3. Basic Attack (must respect active enemy Sentinel taunt)
+    // 3. Basic Attack (respects active enemy Sentinel taunt)
     const enemySentinel = opponents.find(u => u.isSentinel);
     let target;
     if (enemySentinel) {
       target = enemySentinel;
     } else {
       const sortedOpponents = [...opponents].sort((a, b) => a.currentHp - b.currentHp);
-      target = Math.random() < 0.6 ? sortedOpponents[0] : opponents[Math.floor(Math.random() * opponents.length)];
+      target = Math.random() < 0.65 ? sortedOpponents[0] : opponents[Math.floor(Math.random() * opponents.length)];
     }
 
     executeAttack(actor, target);

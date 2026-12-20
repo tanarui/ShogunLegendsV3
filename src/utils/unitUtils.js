@@ -1,9 +1,9 @@
 
 // Unit creation and management utilities
 
-import { CHARACTERS } from '../data/gameData.js';
+import { CHARACTERS, getPureMBTI } from '../data/gameData.js';
 
-export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}, level = 1, adjacencyBonuses = {}, captainLevel = 1) => {
+export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader = false, factorMods = {}, level = 1, adjacencyBonuses = {}, captainLevel = 1, omyoPortfolioMultiplier = 1.0) => {
   const template = CHARACTERS[mbtiKey];
 
   if (!template) {
@@ -13,14 +13,15 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
 
   // Sentinel Charges logic
   const isGuardian = template.role === 'Guardian';
-  const isTokugawa = template.name.includes("Tokugawa");
+  const isTokugawa = template.name.includes("Tokugawa") || template.name.includes("Honda");
   const maxSentinelCharges = isGuardian ? (isTokugawa ? 3 : 2) : 0;
 
-  // --- Leveling & Captain Command Scaling ---
-  // Hero level grants +6% per level above 1; Captain level grants +5% per level above 1 (player only)
+  // --- Leveling, Captain Command & Compounded Omyo Portfolio Scaling ---
   const levelMultiplier = Math.pow(1.06, Math.max(0, level - 1));
   const captainMultiplier = isPlayer ? (1 + Math.max(0, captainLevel - 1) * 0.05) : 1.0;
-  const totalMultiplier = levelMultiplier * captainMultiplier;
+  // Compounding Omyo portfolio bonus applies gently and meaningfully in the long run (clamped 0.85x .. 1.55x)
+  const portfolioMult = isPlayer ? Math.max(0.85, Math.min(1.55, omyoPortfolioMultiplier || 1.0)) : 1.0;
+  const totalMultiplier = levelMultiplier * captainMultiplier * portfolioMult;
 
   // Calculate base stats (including Wa bonuses and Castle Adjacency bonuses)
   const adjAtk = adjacencyBonuses.atk || 0;
@@ -35,7 +36,7 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
   const baseSpd = template.spd;
   const baseMp = Math.max(10, template.mp + adjMp);
 
-  // Apply factor modifications AFTER scaling (environmental Omyo)
+  // Apply factor modifications AFTER scaling (environmental Omyo field resonance)
   const finalHp = Math.max(10, baseHp + (factorMods.hp || 0));
   const finalAtk = Math.max(1, baseAtk + (factorMods.atk || 0));
   const finalDef = Math.max(0, baseDef + (factorMods.def || 0));
@@ -49,7 +50,8 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
     ...template,
     id: idOverride || `${isPlayer ? 'p' : 'e'}_${Math.random().toString(36).substr(2, 9)}`,
     mbti: mbtiKey,
-    level, // Store level
+    pureMbti: getPureMBTI(mbtiKey),
+    level,
     maxHp: finalHp,
     currentHp: finalHp,
     maxMp: finalMp,
@@ -70,6 +72,7 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
     maxSentinelCharges,
     currentSentinelCharges: maxSentinelCharges,
     hasHyped: false,
+    chanceStepsThisTurn: 0,
     status: null,
     buffs: [],
     totalDmgDealt: 0,
@@ -80,7 +83,6 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
     shield: 0,
     regen: 0,
     isDead: false,
-    // Special Flags
     isRikyu,
     teaLeavesGenerated: 0
   };
@@ -89,14 +91,14 @@ export const createUnit = (mbtiKey, isPlayer, idOverride, waStats = {}, isLeader
 export const getEffectiveStats = (unit) => {
   if (!unit || unit.currentHp === undefined || unit.maxHp === undefined) {
     console.error('getEffectiveStats called with invalid unit:', unit);
-    // Return default stats to prevent crash
     return { atk: 0, def: 0, spd: 0, hp: 0, mp: 0 };
   }
-  const hpRatio = unit.currentHp / unit.maxHp;
+  const hpRatio = unit.currentHp / Math.max(1, unit.maxHp);
   let multiplier = 0.5 + (0.5 * hpRatio);
 
-  const isPerceiver = unit.mbti.endsWith('P');
-  const isBerserker = unit.name.includes("Sanada");
+  const pureMbti = getPureMBTI(unit.mbti);
+  const isPerceiver = pureMbti.endsWith('P');
+  const isBerserker = unit.name.includes("Sanada") || unit.name.includes("Shimazu");
 
   if (isBerserker) {
     multiplier = 1.0 + (0.5 * (1 - hpRatio));

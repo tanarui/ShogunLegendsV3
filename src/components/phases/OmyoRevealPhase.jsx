@@ -18,30 +18,30 @@ const OmyoRevealPhase = ({
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center max-w-4xl mx-auto w-full relative">
       <div className="absolute inset-0 bg-gradient-to-b from-purple-900/20 via-slate-900 to-emerald-900/20 animate-pulse"></div>
       
-      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-4 sm:p-8 border border-purple-500/30 w-full">
+      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-4 sm:p-6 border border-purple-500/30 w-full">
         {/* Omyo Header */}
-        <div className="text-center mb-4 sm:mb-6">
-          <div className="text-4xl sm:text-6xl mb-2">⚡</div>
-          <h1 className="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-blue-400 to-emerald-400 mb-2">
+        <div className="text-center mb-3 sm:mb-4">
+          <div className="text-3xl sm:text-4xl mb-1">⚡</div>
+          <h1 className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-blue-400 to-emerald-400 mb-1">
             {t('omyoRevelation', language)}
           </h1>
-          <p className="text-slate-400 italic text-sm sm:text-base">{t('omyoSubtitle', language)}</p>
+          <p className="text-slate-400 italic text-xs sm:text-sm">{t('omyoSubtitle', language)}</p>
         </div>
 
         {/* Story Text */}
-        <div className="bg-slate-800/50 rounded-xl p-6 mb-6 border border-slate-700">
-          <p className="text-slate-300 leading-relaxed mb-4 text-lg">
+        <div className="bg-slate-800/50 rounded-xl p-3.5 mb-4 border border-slate-700 text-sm">
+          <p className="text-slate-300 leading-relaxed mb-1.5">
             {t('omyoStory1', language)}
           </p>
-          <p className="text-slate-300 leading-relaxed text-lg">
+          <p className="text-slate-300 leading-relaxed">
             {t('omyoStory2', language)}
           </p>
         </div>
 
         {/* Factor Returns Display */}
-        <div className="bg-gradient-to-br from-purple-900/30 to-emerald-900/30 rounded-xl p-6 mb-6 border border-purple-500/20">
-          <h2 className="text-2xl font-bold text-center mb-4 text-yellow-300">{t('environmentalForcesManifest', language)}</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-gradient-to-br from-purple-900/30 to-emerald-900/30 rounded-xl p-4 mb-4 border border-purple-500/20">
+          <h2 className="text-lg font-bold text-center mb-3 text-yellow-300">{t('environmentalForcesManifest', language)}</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {Object.entries(factorReturns).map(([factor, returns]) => {
               const ret = parseFloat(returns);
               const isPositive = ret >= 0;
