@@ -289,12 +289,13 @@ export const useBattleLogic = ({
     const supportRes = applyDamage(liveTarget.id, supportCalc.damage, supportCalc.isCrit, partner.id);
     emitFx({
       type: 'linkup',
-      attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
-      partner: { name: partnerName, role: partner.role },
-      target: { name: liveTarget.name, role: liveTarget.role, isPlayer: liveTarget.isPlayer },
+      attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
+      partner: { name: partnerName, role: partner.role, mbti: partner.mbti },
+      target: { name: liveTarget.name, role: liveTarget.role, mbti: liveTarget.mbti, isPlayer: liveTarget.isPlayer },
       label: `-${supportRes.damage}!`
     }, 680);
-    setBattleLog(prev => [...prev, `🤝 WA LINK-UP! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
+    triggerSound('linkup');
+    setBattleLog(prev => [...prev, `🤝 TEAM COMBO! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
     return { killed: supportRes.killed };
   }, [language, unitsRef, triggerAnim, applyDamage, emitFx, setBattleLog]);
 
@@ -314,10 +315,11 @@ export const useBattleLogic = ({
       } : u));
       emitFx({
         type: 'chancestep',
-        attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
-        label: 'EXTRA ACTION!'
+        attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
+        label: 'BONUS TURN!'
       }, 750);
-      showFloatingText(attackerId, '🔥 CHANCE STEP!', 'text-amber-300');
+      triggerSound('chancestep');
+      showFloatingText(attackerId, '🔥 BONUS TURN!', 'text-amber-300');
       setBattleLog(prev => [...prev, `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
       setTimeout(() => nextTurn(attackerId), 680);
     } else {
@@ -347,10 +349,12 @@ export const useBattleLogic = ({
         const res = applyDamage(liveTarget.id, calc.damage, calc.isCrit, liveAttacker.id);
         scoredKill = res.killed;
 
+        if (calc.isCrit) triggerSound('crit');
+
         emitFx({
           type: 'attack',
-          attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
-          target: { name: targetName, role: liveTarget.role, isPlayer: liveTarget.isPlayer },
+          attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
+          target: { name: targetName, role: liveTarget.role, mbti: liveTarget.mbti, isPlayer: liveTarget.isPlayer },
           skillName: 'Strike',
           label: calc.isCrit ? `CRIT! -${res.damage}` : `-${res.damage}`,
           isCrit: calc.isCrit
@@ -702,34 +706,38 @@ export const useBattleLogic = ({
         scoredKill = executeSkillEffect(attacker, skill, targets);
 
         if (isHeal) {
+          triggerSound('heal');
           emitFx({
             type: 'heal',
-            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
             label: mode === 'ally' && firstTarget ? `💚 Healed ${firstTarget.name}!` : '💚 Party Restored!'
           }, 700);
           if (mode === 'ally' && firstTarget) showFloatingText(firstTarget.id, '+HP 💚', 'text-emerald-300');
           else if (mode === 'self') showFloatingText(attacker.id, '+HP 💚', 'text-emerald-300');
         } else if (mode === 'all_allies' || mode === 'self') {
+          triggerSound('cozy');
           emitFx({
             type: 'buff',
-            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
             label: '⬆️ Stats Boosted!'
           }, 680);
           showFloatingText(attacker.id, 'BUFF ⬆️', 'text-cyan-300');
         } else if (mode === 'all_enemies') {
+          triggerSound('crit');
           emitFx({
             type: 'aoe',
-            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
             label: '🔥 ALL ENEMIES!'
           }, 720);
         } else if (firstTarget) {
+          triggerSound('crit');
           emitFx({
             type: isStun ? 'stun' : 'skill',
-            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
-            target: { name: firstTarget.name, role: firstTarget.role, isPlayer: firstTarget.isPlayer },
+            attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
+            target: { name: firstTarget.name, role: firstTarget.role, mbti: firstTarget.mbti, isPlayer: firstTarget.isPlayer },
             skillName: translatedSkillName,
             label: isStun ? '⚡ STUN!' : `★ ${translatedSkillName}!`,
             isCrit: true
@@ -831,6 +839,7 @@ export const useBattleLogic = ({
 
     // Defend / Sentinel Stance
     if (type === 'defend') {
+      triggerSound('guard');
       setProcessing(true);
       setSelectedAction(null);
       const canSentinel = actor.role === 'Guardian' && (actor.currentSentinelCharges || 0) > 0;

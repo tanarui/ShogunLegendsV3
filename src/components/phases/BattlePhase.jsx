@@ -2,8 +2,9 @@
 // Note: This is a large component (~740 lines). Consider splitting into sub-components if it grows further.
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Sword, Shield, Star, HelpCircle, HeartCrack, Bot, TrendingUp, Play, Pause
+  Sword, Shield, Star, HelpCircle, HeartCrack, Bot, GraduationCap, Play, Pause, Volume2, VolumeX
 } from 'lucide-react';
+import { isSoundMuted, toggleSoundMuted } from '../../utils/soundFx.js';
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { AXIS_META } from '../../modules/quiz.js';
 import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
@@ -39,8 +40,10 @@ const BattlePhase = ({
   isPvPMode,
   language,
   processing,
-  battleFx
+  battleFx,
+  screenShake = false
 }) => {
+  const [muted, setMuted] = useState(() => isSoundMuted());
   // Sequential aura animation - show each unit's aura one by one (one-time at battle start)
   const [auraSequence, setAuraSequence] = useState({});
   const battleStartTime = battleStats?.startTime || 0;
@@ -107,7 +110,7 @@ const BattlePhase = ({
   if (phase !== 'battle') return null;
 
   return (
-    <div className="flex-col h-full relative flex">
+    <div className={`flex-col h-full relative flex transition-transform duration-75 ${screenShake ? 'translate-x-1 -translate-y-0.5' : ''}`}>
       {/* Omyo Impact Sequence - This could be extracted to a separate component */}
       {showOmyoImpact && units.length > 0 && factorReturns && (
         <div className="absolute inset-0 z-50 bg-black/95 overflow-y-auto">
@@ -543,55 +546,70 @@ const BattlePhase = ({
         </div>
       )}
 
-      {/* BATTLE KEY POPUP */}
+      {/* KID-FRIENDLY BATTLE GUIDE POPUP */}
       {showHelp && (
-        <div className="absolute inset-0 z-40 bg-black/90 flex items-center justify-center p-4 text-xs text-gray-300" onClick={() => setShowHelp(false)}>
-          <div className="max-w-md space-y-4">
-            <h3 className="font-bold text-white text-lg border-b pb-2">BATTLE KEY</h3>
-            <p><b className="text-orange-400">🔥 Chance Step:</b> Defeating an enemy grants 1 immediate bonus action per turn!</p>
-            <p><b className="text-emerald-400">🤝 Wa Link-Up:</b> Adjacent allies with GOOD Wa (61+) automatically follow up with a +45% ATK Support Strike!</p>
-            <p><b className="text-yellow-400">Sentinel Stance:</b> Guardians Taunt enemies when Defending. <b>DEF is Halved</b>. Stance breaks on hit. Skills bypass Taunt.</p>
-            <p><b className="text-yellow-400">Holy DMG:</b> Ignores Defense entirely.</p>
-            <p><b className="text-red-400">Fatigue:</b> As HP drops, ATK/DEF decrease to 50%.</p>
-            <p><b className="text-blue-400">Resilience:</b> 'P' Types (e.g. INFP) resist Fatigue.</p>
-            <p><b className="text-red-600">Demoralize:</b> When a Leader dies, their team loses stats.</p>
-            <div className="text-center pt-4 text-gray-500">Tap to close</div>
+        <div className="absolute inset-0 z-40 bg-black/90 flex items-center justify-center p-4 text-xs text-gray-200" onClick={() => setShowHelp(false)}>
+          <div className="max-w-md bg-slate-900 border-2 border-amber-400/40 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <h3 className="font-black text-amber-300 text-lg border-b border-slate-700 pb-2">⚔️ Battle Guide</h3>
+            <p><b className="text-orange-400">🔥 Bonus Turn (Chance Step):</b> Knocking out an enemy gives that hero 1 extra action right away!</p>
+            <p><b className="text-emerald-400">🤝 Team Combo (Wa Link-Up):</b> Best friends (61+ Friendship from Tea House!) automatically jump in for a bonus combo hit!</p>
+            <p><b className="text-sky-400">🛡️ Guardian Shield:</b> Guardians automatically protect teammates standing next to them. Click <b>Guard</b> to taunt enemies &amp; gain +15 MP!</p>
+            <p><b className="text-yellow-300">⚡ Holy &amp; Stun Skills:</b> Holy attacks ignore enemy armor. Stun makes an enemy skip their next turn!</p>
+            <p><b className="text-emerald-300">🔥 / ❄️ Weather Icons:</b> Heroes with 🔥 are powered up by today&apos;s Battlefield Elements!</p>
+            <p><b className="text-red-400">💔 Protect Your Leader:</b> If a team&apos;s Crown Leader falls, their squad loses a bit of Attack &amp; Defense.</p>
+            <div className="text-center pt-2 text-amber-300 font-bold">Tap anywhere to jump back in!</div>
           </div>
         </div>
       )}
 
-      {/* Compact Top Omyo Bar + Turn Order */}
+      {/* Compact Top Bar + FIXED Turn Order (Always shows active hero FIRST, even on Chance Step!) */}
       <div className="bg-slate-950/95 border-b border-slate-800 px-4 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 overflow-x-auto">
-          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Turn Order:</span>
-          {turnQueue.slice(0, 6).map((id, i) => {
-            const u = units.find(x => x.id === id);
-            if (!u || u.isDead) return null;
-            return (
-              <span
-                key={`${id}-${i}`}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
-              >
-                {u.name.split(' ')[0]}
-              </span>
-            );
-          })}
+          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Next Up:</span>
+          {activeUnit && !activeUnit.isDead && (
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1">
+              {activeUnit.hasHyped ? '🔥 BONUS:' : '▶ NOW:'} {activeUnit.name.split(' ')[0]}
+            </span>
+          )}
+          {turnQueue
+            .filter(id => id !== currentActorId)
+            .slice(0, 5)
+            .map((id, i) => {
+              const u = units.find(x => x.id === id);
+              if (!u || u.isDead) return null;
+              return (
+                <span
+                  key={`${id}-${i}`}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
+                >
+                  {u.name.split(' ')[0]}
+                </span>
+              );
+            })}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setMuted(toggleSoundMuted())}
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+            title={muted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+          >
+            {muted ? <VolumeX size={15} className="text-red-400" /> : <Volume2 size={15} className="text-emerald-400" />}
+          </button>
           {factorReturns && (
             <button
               onClick={() => setShowOmyoImpact(true)}
-              className="px-2.5 py-1 rounded-lg bg-purple-700/80 hover:bg-purple-600 text-[11px] font-bold text-white border border-purple-400/50 transition-colors flex items-center gap-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-700 text-[11px] font-bold text-slate-200 border border-slate-600 transition-colors flex items-center gap-1"
+              title="Open detailed Scholar Factor Charts"
             >
-              <TrendingUp size={13} /> Omyo Charts
+              <GraduationCap size={13} /> Scholar Charts
             </button>
           )}
           <button
             onClick={() => setShowHelp(!showHelp)}
-            className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-            title="Battle Key"
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
+            title="Battle Guide"
           >
-            <HelpCircle size={16} />
+            <HelpCircle size={15} />
           </button>
         </div>
       </div>
@@ -658,7 +676,7 @@ const BattlePhase = ({
           <div className="h-full flex gap-3 max-w-2xl mx-auto items-stretch">
             {/* Active Hero Portrait & Clean Readable Stats */}
             <div className="w-44 bg-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5 border border-amber-500/40 shrink-0">
-              <SamuraiSprite role={activeUnit.role} isPlayer={true} size={46} />
+              <SamuraiSprite role={activeUnit.role} heroKey={activeUnit.mbti} isPlayer={true} size={48} />
               <div className="min-w-0 flex-1">
                 <div className="font-bold text-xs text-white truncate">{activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}</div>
                 <div className="text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp} / {activeUnit.maxMp} MP</div>

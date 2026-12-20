@@ -1,7 +1,9 @@
-import React from 'react';
-import { Save } from 'lucide-react';
-import { AXIS_META } from '../../modules/quiz.js';
-import { t, getHeroName, getSkillDesc } from '../../modules/translations.js';
+import React, { useState } from 'react';
+import { Save, GraduationCap, ArrowLeft } from 'lucide-react';
+import { CHARACTERS } from '../../data/gameData.js';
+import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
+import { getElementInfo, getPersonalityBadge, ROLE_EXPLAINER } from '../../data/kidFriendly.js';
+import { SamuraiSprite } from '../SamuraiArt.jsx';
 
 const QuizResultPhase = ({
   phase,
@@ -9,57 +11,97 @@ const QuizResultPhase = ({
   factorScores,
   profileHashcode,
   language,
+  setPhase,
   startRecruit,
   handleSaveProfile
 }) => {
+  const [scholarView, setScholarView] = useState(false);
+
   if (phase !== 'quiz_result' || !userMBTI) return null;
+
+  const char = CHARACTERS[userMBTI];
+  const badge = getPersonalityBadge(userMBTI);
+  const roleInfo = ROLE_EXPLAINER[char?.role] || ROLE_EXPLAINER.Warlord;
+
+  const sortedElements = Object.entries(factorScores || {})
+    .sort((a, b) => b[1] - a[1]);
+  const topElements = sortedElements.slice(0, 4);
 
   return (
     <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center max-w-3xl mx-auto w-full">
-      <div className="text-center space-y-6 w-full">
-        <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500">
-          Your Profile
-        </h1>
-        <div className="bg-slate-900 rounded-xl p-6 mb-4">
-          <h2 className="text-2xl font-bold mb-2 text-white">MBTI Type: <span className="text-yellow-400">{userMBTI}</span></h2>
-          <h3 className="text-xl font-semibold mb-4 text-emerald-400">{getHeroName(userMBTI, language)}</h3>
-          <p className="text-slate-300 mb-4">{getSkillDesc(userMBTI, language)}</p>
+      <div className="bg-slate-900/95 border-2 border-amber-400/50 rounded-3xl p-6 sm:p-8 text-center space-y-5 w-full shadow-2xl">
+        <div className="flex items-center justify-between">
+          <button
+            onClick={() => setPhase('intro')}
+            className="text-xs px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1 border border-slate-700"
+          >
+            <ArrowLeft size={14} /> Title
+          </button>
+          <span className="text-xs uppercase tracking-widest text-amber-300 font-black">✨ Your Samurai Match!</span>
+          <button
+            onClick={() => setScholarView(!scholarView)}
+            className={`text-xs px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 border ${scholarView ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
+          >
+            <GraduationCap size={14} /> {scholarView ? 'Kid View' : 'Scholar View'}
+          </button>
         </div>
-        
-        <div className="bg-slate-900 rounded-xl p-6 mb-4">
-          <h3 className="text-xl font-bold mb-4 text-white">{t('factorExposureScores', language)}</h3>
-          <p className="text-sm text-slate-400 mb-4 italic">
-            {t('factorExposureDescription', language)}
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-            {Object.entries(factorScores).map(([factor, score]) => (
-              <div key={factor} className="bg-slate-800 p-3 rounded border border-slate-700">
-                <div className="font-medium text-slate-300">{AXIS_META[factor]?.label || factor}</div>
-                <div className="text-emerald-400 font-bold">{score.toFixed(1)} / 10</div>
-              </div>
-            ))}
+
+        {/* Hero Reveal Showcase */}
+        <div className="bg-gradient-to-b from-slate-800/90 to-slate-950/90 rounded-2xl p-6 border border-slate-700 flex flex-col items-center gap-2">
+          <SamuraiSprite role={char?.role} heroKey={userMBTI} isPlayer={true} size={86} />
+          <div className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200">
+            {badge.icon} {badge.label} {scholarView ? `(${userMBTI})` : ''}
+          </div>
+          <h2 className="text-3xl font-black text-white">{getHeroName(userMBTI, language)}</h2>
+          <div className="text-xs text-emerald-300 font-bold">
+            {roleInfo.icon} {char?.role} — {roleInfo.short}
+          </div>
+          <div className="mt-1 bg-black/40 px-4 py-2 rounded-xl border border-slate-800 text-xs text-slate-200 max-w-md">
+            <span className="text-amber-300 font-bold">★ {getSkillName(userMBTI, language)}:</span> {getSkillDesc(userMBTI, language)}
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 items-center">
+        {/* Elemental Powers (Kid-Friendly by default, full 8 Scholar factors when toggled) */}
+        <div className="bg-slate-800/70 rounded-2xl p-4 border border-slate-700">
+          <h3 className="text-sm font-black mb-2 text-amber-300">
+            {scholarView ? 'Factor Exposure Profile (0–10)' : '⚡ Your Top Elemental Powers'}
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            {(scholarView ? sortedElements : topElements).map(([factor, score]) => {
+              const elem = getElementInfo(factor);
+              return (
+                <div key={factor} className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700">
+                  <div className={`font-bold ${elem.color}`}>
+                    {elem.icon} {scholarView ? elem.scholarLabel : elem.name}
+                  </div>
+                  <div className="text-emerald-400 font-black mt-0.5">
+                    {scholarView ? `${score.toFixed(1)} / 10` : elem.effect}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-3 justify-center items-center pt-1">
           <button
             onClick={startRecruit}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-full font-bold text-lg shadow-lg"
+            className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black px-8 py-3.5 rounded-full font-black text-base shadow-lg transition-transform hover:scale-105"
           >
-            {t('enterWarCouncil', language)}
+            Build My Squad →
           </button>
           <button
-            onClick={handleSaveProfile}
-            className="bg-slate-700 hover:bg-slate-600 text-white px-6 py-2 rounded-lg font-bold text-sm flex items-center gap-2"
+            onClick={() => handleSaveProfile(false)}
+            className="bg-slate-700 hover:bg-slate-600 text-white px-5 py-3 rounded-full font-bold text-xs flex items-center gap-1.5"
           >
-            <Save size={16} /> {t('saveProfile', language)}
+            <Save size={14} /> Save Hero
           </button>
-          {profileHashcode && (
-            <div className="text-xs text-slate-400 mt-2">
-              {t('profile', language)}: #{profileHashcode}
-            </div>
-          )}
         </div>
+        {profileHashcode && (
+          <div className="text-[11px] text-slate-400">
+            Save Code: #{profileHashcode}
+          </div>
+        )}
       </div>
     </div>
   );

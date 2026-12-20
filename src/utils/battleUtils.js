@@ -1,7 +1,8 @@
-// Battle utilities - damage calculation, skill targeting, guard & Wa Link-Up helpers
+// Battle utilities - damage calculation, skill targeting & previews, guard, Wa Link-Up, and Web Audio SFX
 
 import { getEffectiveStats } from './unitUtils.js';
 import { getRelationScore, getWaLevel } from '../modules/profile.js';
+import { playSoundFx } from './soundFx.js';
 
 // Determine targeting mode for every hero skill (all 32 heroes + bosses)
 export const getSkillTargetMode = (skillName) => {
@@ -37,7 +38,6 @@ export const getSkillTargetMode = (skillName) => {
 };
 
 // Find a living teammate with GOOD Wa (61+) to trigger a Gundam-Eternal-style Wa Link-Up Support Attack!
-// Prioritizes adjacent squadmates first, then any bonded squadmate on the battlefield.
 export const findWaSupportPartner = (attacker, allUnits = [], relations = { scores: {} }) => {
     if (!attacker || !attacker.mbti) return null;
     const allies = allUnits.filter(u => u.isPlayer === attacker.isPlayer);
@@ -134,7 +134,69 @@ export const calculateDamage = (attacker, target, allUnits = [], options = {}) =
     };
 };
 
-// Trigger sound effects (stub for now - requires audio implementation)
+// Deterministic preview for single-target Skills so UnitCard shows exact ~DMG / KILL / STUN / HEAL badges!
+export const estimateSkillPreview = (attacker, target, allUnits = []) => {
+    if (!attacker || !target) return null;
+    const skillName = attacker.skillName;
+    const mode = getSkillTargetMode(skillName);
+
+    if (mode === 'ally') {
+        const healAmt = Math.max(55, Math.floor(target.maxHp * 0.52));
+        return {
+            kind: 'heal',
+            amount: healAmt,
+            label: `💚 +${healAmt} HP${skillName === 'Shield of Sendai' ? ' +DEF' : ''}`,
+            wouldKill: false
+        };
+    }
+
+    if (mode !== 'enemy') return null;
+
+    let dmg = 0;
+    let extraTag = '';
+
+    if (skillName === "Tenka Fubu" || skillName === "Satsuma Charge") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: skillName === "Satsuma Charge" ? 1.9 : 1.8, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Thunder Cut") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.75, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Tonbogiri") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.7, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Dragon Roar") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.45, isSkill: true, deterministic: true }).damage;
+        extraTag = ' -DEF';
+    } else if (skillName === "Death Charge") {
+        const missingRatio = 1 - (attacker.currentHp / Math.max(1, attacker.maxHp));
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4 + (missingRatio * 1.1), isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Two Heavens" || skillName === "Crimson Spear") {
+        const hitMult = skillName === "Crimson Spear" ? 0.75 : 0.8;
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: hitMult, isSkill: true, deterministic: true }).damage * 2;
+        extraTag = ' ×2';
+    } else if (skillName === "Bishamonten" || skillName === "Loyal Insight") {
+        const mult = skillName === "Loyal Insight" ? 1.9 : 2.0;
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, ignoreDefRatio: 1.0, isSkill: true, deterministic: true }).damage;
+        extraTag = skillName === "Loyal Insight" ? ' +HEAL' : ' HOLY';
+    } else if (skillName === "Assassinate" || skillName === "Phantom Veil") {
+        const isPhantom = skillName === "Phantom Veil";
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: isPhantom ? 1.6 : 1.5, ignoreDefRatio: 0.5, guaranteedCrit: !isPhantom, isSkill: true, deterministic: true }).damage;
+        extraTag = isPhantom ? '' : ' CRIT';
+    } else if (skillName === "Eight Gates" || skillName === "Life-Giving Sword") {
+        const mult = skillName === "Life-Giving Sword" ? 1.5 : 0.9;
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, isSkill: true, deterministic: true }).damage;
+        extraTag = ' ⚡STUN';
+    } else {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4, isSkill: true, deterministic: true }).damage;
+    }
+
+    const wouldKill = (target.currentHp - dmg) <= 0;
+    return {
+        kind: 'damage',
+        amount: dmg,
+        wouldKill,
+        label: wouldKill ? `KILL (~${dmg})` : `SKILL (~${dmg}${extraTag})`
+    };
+};
+
+// Trigger synthesized Web Audio SFX
 export const triggerSound = (soundType) => {
-    // Future implementation could use Web Audio API or HTML5 audio
+    playSoundFx(soundType);
 };

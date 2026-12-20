@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { TrendingUp, Coins, Activity, Coffee, Sparkles, Users, ScrollText, MessageCircle, Sprout, Home } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { TrendingUp, Coffee, Sparkles, Users, ScrollText, MessageCircle, Sprout, Home, GraduationCap } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { CHARACTERS, getPureMBTI } from '../../data/gameData';
+import { CHARACTERS } from '../../data/gameData';
 import { getRelationScore, getRelationKey, getWaLevel } from '../../modules/profile';
 import { BUILDING_COSTS, CLAN_EDICTS, calculateTurnIncome, computeCastleAdjacencyBonuses } from '../../modules/economy';
 import { FACTORS, getSquadFactorExposure } from '../../modules/factorReturns';
+import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
+import { getElementInfo, KID_REGIME_DESC, getHeroTownBubble, getVisitorChatReply } from '../../data/kidFriendly.js';
+import { triggerSound } from '../../utils/battleUtils.js';
 import { CastleTileIcon, SamuraiSprite } from '../SamuraiArt.jsx';
 
 const TILE_SIZE = 44;
 
 const EconomyPhase = ({
-    language,
     setPhase,
     resources = { gold: 0, koku: 0, teaLeaves: 0, socialCapital: 0 },
     setResources = () => { },
@@ -28,9 +31,11 @@ const EconomyPhase = ({
     onRecruitVisitor
 }) => {
     const [activeTab, setActiveTab] = useState('village');
+    const [scholarView, setScholarView] = useState(false);
     const [draggedHero, setDraggedHero] = useState(null);
     const [selectedPlacement, setSelectedPlacement] = useState(null);
     const [selectedBuilding, setSelectedBuilding] = useState(null);
+    const [speechBubbles, setSpeechBubbles] = useState({}); // { heroKey: "Ready for adventure!" }
     const [toastMsg, setToastMsg] = useState('');
 
     const myHeroes = placedUnits.filter(hero => hero && hero.mbti);
@@ -39,6 +44,7 @@ const EconomyPhase = ({
     const squadExposure = getSquadFactorExposure(placedUnits);
     const portfolioIndex = omyoState?.portfolioIndex || 1.0;
     const benchmarkIndex = omyoState?.benchmarkIndex || 1.0;
+    const happiness = Math.round(conquest.stability ?? 100);
 
     const visitorChar = castle.visitorKey ? CHARACTERS[castle.visitorKey] : null;
     const talkedToday = castle.talkedToday || [];
@@ -49,10 +55,15 @@ const EconomyPhase = ({
 
     const notify = (msg) => {
         setToastMsg(msg);
-        setTimeout(() => setToastMsg(prev => prev === msg ? '' : prev), 3500);
+        setTimeout(() => setToastMsg(prev => prev === msg ? '' : prev), 3800);
     };
 
-    // 1-CLICK COZY ACTION: Harvest all ripe crops + chat with every housed hero at once!
+    const showBubbles = (bubbleMap) => {
+        setSpeechBubbles(bubbleMap);
+        setTimeout(() => setSpeechBubbles({}), 3600);
+    };
+
+    // 1-CLICK COZY ACTION: Harvest all ripe crops + greet every hero WITH cute cartoon speech bubbles!
     const handleHarvestAndGreetAll = () => {
         let gainedKoku = 0;
         let gainedTea = 0;
@@ -78,12 +89,15 @@ const EconomyPhase = ({
 
         const newTalked = [...talkedToday];
         const newScores = { ...(relations?.scores || {}) };
+        const newBubbles = {};
 
-        nextBuildings.forEach(b => {
+        nextBuildings.forEach((b, idx) => {
             if (b.type === 'House' && !newTalked.includes(b.id)) {
                 newTalked.push(b.id);
                 gainedPrestige += 8;
                 chatted++;
+                const heroObj = CHARACTERS[b.id];
+                if (heroObj) newBubbles[b.id] = getHeroTownBubble(heroObj, idx + (conquest.gameTime || 0));
                 nextBuildings.forEach(other => {
                     if (other.type === 'House' && other.id !== b.id && (Math.abs(b.x - other.x) + Math.abs(b.y - other.y) === 1)) {
                         const key = getRelationKey(b.id, other.id);
@@ -95,9 +109,12 @@ const EconomyPhase = ({
         });
 
         if (harvested === 0 && chatted === 0) {
-            notify("Everyone is happy and fields are harvested! End Turn to grow fresh crops.");
+            notify("Everyone is smiling and crops are picked! Click End Turn to grow fresh crops.");
             return;
         }
+
+        triggerSound('cozy');
+        if (Object.keys(newBubbles).length > 0) showBubbles(newBubbles);
 
         setCastle(prev => ({ ...prev, buildings: nextBuildings, talkedToday: newTalked }));
         setRelations({ ...(relations || {}), scores: newScores });
@@ -111,14 +128,13 @@ const EconomyPhase = ({
         const parts = [];
         if (gainedKoku > 0) parts.push(`+${gainedKoku}🍚`);
         if (gainedTea > 0) parts.push(`+${gainedTea}🍵`);
-        if (gainedPrestige > 0) parts.push(`+${gainedPrestige}✨ Prestige`);
-        notify(`✨ Town Tended! (${harvested} harvested, ${chatted} heroes greeted: ${parts.join(' · ')})`);
+        if (gainedPrestige > 0) parts.push(`+${gainedPrestige}✨ Sparkles`);
+        notify(`✨ Village Tended! (${harvested} harvested, ${chatted} heroes cheered: ${parts.join(' · ')})`);
     };
 
-    // 1-CLICK AUTO-ARRANGE: Place all unhoused squad heroes in a charming connected cluster
     const handleAutoArrangeHouses = () => {
         if (unhousedHeroes.length === 0) {
-            notify("All 5 squad heroes already have houses in your town!");
+            notify("All 5 squad heroes already have cozy homes!");
             return;
         }
         const preferredSpots = [
@@ -142,37 +158,47 @@ const EconomyPhase = ({
             }
         });
 
+        triggerSound('cozy');
         setCastle(prev => ({ ...prev, buildings: nextBuildings }));
-        notify(`🏠 Built ${placed} hero manor(s) in a connected courtyard for instant Wa bonuses!`);
+        notify(`🏠 Built ${placed} hero house(s) side-by-side for Friendship buffs!`);
     };
 
     const handleSellKoku = () => {
         if (resources.koku < 20) { notify("Need 20 Rice to trade for 10 Gold."); return; }
+        triggerSound('click');
         setResources(prev => ({ ...prev, koku: prev.koku - 20, gold: prev.gold + 10 }));
-        notify("Traded 20🍚 → 10🪙 Gold");
+        notify("Traded 20🍚 Rice → 10🪙 Gold!");
     };
 
     const handleBuyTea = () => {
         if (resources.gold < 30) { notify("Need 30 Gold to buy 1 Tea Leaf."); return; }
+        triggerSound('click');
         setResources(prev => ({ ...prev, gold: prev.gold - 30, teaLeaves: (prev.teaLeaves || 0) + 1 }));
-        notify("Purchased 1🍵 Tea Leaf");
+        notify("Bought 1🍵 Tea Leaf!");
     };
 
-    const handleSetTaxPreset = (rate) => {
+    const handleSetTaxPreset = (rate, label) => {
         const current = conquest.taxRate || 1.0;
         const stabChange = rate < current ? 5 : (rate > current ? -8 : 0);
+        triggerSound('click');
         setConquest(prev => ({
             ...prev,
             taxRate: rate,
             stability: Math.max(20, Math.min(100, (prev.stability ?? 100) + stabChange))
         }));
-        notify(`Tax Policy set to ${Math.round(rate * 100)}%`);
+        const reason = rate < 1 ? 'Villagers love Low Tax! (+5% 😊 Happiness)' : rate > 1 ? 'Extra Rice harvest! (-8% 😊 Happiness)' : 'Balanced Rice & Happiness!';
+        notify(`Tax set to ${label} — ${reason}`);
     };
 
     const placeOnGrid = (x, y, placementItem) => {
         if (!placementItem) return;
+        // Don't place directly on the scenic Koi Pond tiles (8,0), (9,0), (8,1), (9,1)
+        if (x >= 8 && y <= 1) {
+            notify('🐟 That’s the Koi Pond! Pick a sunny grass tile instead.');
+            return;
+        }
         if (castle.buildings.some(b => b.x === x && b.y === y)) {
-            notify('Tile occupied! Click an existing building to interact or remove it.');
+            notify('Tile already has a building! Pick an empty grass tile.');
             return;
         }
 
@@ -180,9 +206,10 @@ const EconomyPhase = ({
             const cost = BUILDING_COSTS[placementItem.type];
             if (!cost) return;
             if (resources.gold < cost.gold || resources.koku < cost.koku) {
-                notify(`${cost.label} costs ${cost.gold}g${cost.koku ? ` & ${cost.koku}🍚` : ''}.`);
+                notify(`${cost.label} needs ${cost.gold}🪙${cost.koku ? ` & ${cost.koku}🍚` : ''}.`);
                 return;
             }
+            triggerSound('cozy');
             setResources(prev => ({ ...prev, gold: prev.gold - cost.gold, koku: prev.koku - cost.koku }));
             setCastle(prev => ({
                 ...prev,
@@ -194,26 +221,27 @@ const EconomyPhase = ({
                     readyToHarvest: placementItem.type === 'RicePaddy' || placementItem.type === 'TeaGarden'
                 }]
             }));
-            notify(`Built ${cost.icon} ${cost.label}!`);
+            notify(`Built ${cost.icon} ${cost.label}! (${cost.yieldBadge})`);
             setSelectedPlacement(null);
             return;
         }
 
         const hero = placementItem.hero;
         if (!hero) return;
+        triggerSound('cozy');
         const alreadyHoused = castle.buildings.some(b => b.type === 'House' && b.id === hero.mbti);
         if (alreadyHoused) {
             setCastle(prev => ({
                 ...prev,
                 buildings: prev.buildings.map(b => (b.type === 'House' && b.id === hero.mbti) ? { ...b, x, y } : b)
             }));
-            notify(`Moved ${hero.name}'s manor!`);
+            notify(`Moved ${hero.name}'s house!`);
         } else {
             setCastle(prev => ({
                 ...prev,
                 buildings: [...prev.buildings, { type: 'House', id: hero.mbti, x, y }]
             }));
-            notify(`Built manor for ${hero.name}!`);
+            notify(`Built cozy home for ${hero.name}!`);
         }
         setSelectedPlacement(null);
         setDraggedHero(null);
@@ -221,12 +249,13 @@ const EconomyPhase = ({
 
     const handleBuildingClick = (building) => {
         if ((building.type === 'RicePaddy' || building.type === 'TeaGarden') && building.readyToHarvest) {
+            triggerSound('cozy');
             if (building.type === 'RicePaddy') {
                 setResources(prev => ({ ...prev, koku: prev.koku + 25, socialCapital: (prev.socialCapital || 0) + 2 }));
-                notify(`🌾 Harvested +25🍚 Rice & +2✨ Prestige!`);
+                notify(`🌾 Harvested +25🍚 Rice & +2✨ Sparkles!`);
             } else {
                 setResources(prev => ({ ...prev, teaLeaves: (prev.teaLeaves || 0) + 1, socialCapital: (prev.socialCapital || 0) + 6 }));
-                notify(`🍃 Picked +1🍵 Tea Leaf & +6✨ Prestige!`);
+                notify(`🍃 Picked +1🍵 Tea Leaf & +6✨ Sparkles!`);
             }
             setCastle(prev => ({
                 ...prev,
@@ -243,6 +272,10 @@ const EconomyPhase = ({
         const hero = CHARACTERS[heroKey];
         if (!hero || talkedToday.includes(heroKey)) return;
 
+        triggerSound('cozy');
+        const bubbleText = getHeroTownBubble(hero, (conquest.gameTime || 0) + 1);
+        showBubbles({ [heroKey]: bubbleText });
+
         const newScores = { ...(relations?.scores || {}) };
         castle.buildings.forEach(other => {
             if (other.type === 'House' && other.id !== heroKey && (Math.abs(houseBuilding.x - other.x) + Math.abs(houseBuilding.y - other.y) === 1)) {
@@ -253,7 +286,7 @@ const EconomyPhase = ({
         setRelations({ ...(relations || {}), scores: newScores });
         setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 8 }));
         setCastle(prev => ({ ...prev, talkedToday: [...(prev.talkedToday || []), heroKey] }));
-        notify(`💬 ${hero.name}: "${hero.quote}" (+8✨ Prestige & +6 Wa)`);
+        notify(`💬 ${hero.name}: "${bubbleText}" (+8✨ Sparkles & +6 Friendship!)`);
     };
 
     const handleRemoveBuilding = (building) => {
@@ -264,15 +297,17 @@ const EconomyPhase = ({
     const handleGreetVisitor = (inviteWithTea = false) => {
         if (!visitorChar || castle.visitorGreeted) return;
         if (inviteWithTea) {
-            if ((resources.teaLeaves || 0) < 1) { notify("Need 1 Tea Leaf to invite!"); return; }
+            if ((resources.teaLeaves || 0) < 1) { notify("Need 1 Tea Leaf to share tea!"); return; }
+            triggerSound('cozy');
             setResources(prev => ({ ...prev, teaLeaves: prev.teaLeaves - 1, socialCapital: (prev.socialCapital || 0) + 25 }));
             if (onRecruitVisitor) onRecruitVisitor(castle.visitorKey);
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(`🍵 Shared tea with ${visitorChar.name}! (+25✨ Prestige)`);
+            notify(`🍵 Shared tea with ${visitorChar.name}! They joined your Heroes list & gave +25✨ Sparkles!`);
         } else {
+            triggerSound('cozy');
             setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 12 }));
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(`🌸 ${visitorChar.name}: "${visitorChar.quote}" (+12✨ Prestige)`);
+            notify(`🌸 ${getVisitorChatReply(visitorChar)} (+12✨ Sparkles!)`);
         }
     };
 
@@ -284,46 +319,53 @@ const EconomyPhase = ({
             className="flex-1 flex flex-col bg-slate-900 text-white min-h-0 bg-cover bg-center relative"
             style={{ backgroundImage: `url('${import.meta.env.BASE_URL}castle_bg.png')` }}
         >
-            <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-sm pointer-events-none" />
+            <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-sm pointer-events-none" />
 
             {/* Clean Floating Toast */}
             {toastMsg && (
-                <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-emerald-900/95 border border-emerald-400 text-emerald-100 text-xs sm:text-sm font-bold shadow-2xl">
+                <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-emerald-900/95 border-2 border-emerald-400 text-emerald-50 text-xs sm:text-sm font-bold shadow-2xl">
                     {toastMsg}
                 </div>
             )}
 
             <div className="relative z-10 flex-1 flex flex-col h-full min-h-0">
-                {/* Clean Top HUD */}
+                {/* Clean Top HUD with Visible Happiness Meter! */}
                 <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 border-b border-white/10 shrink-0">
-                    <div className="flex flex-wrap gap-4 text-white font-mono text-xs sm:text-sm items-center">
+                    <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
                         <span className="text-yellow-400 font-bold" title="Gold (income/turn)">🪙 {resources.gold} <span className="text-[11px] font-normal text-yellow-300/75">(+{incomePreview.goldIncome})</span></span>
-                        <span className="text-blue-300 font-bold" title="Rice / Koku">🍚 {resources.koku} <span className="text-[11px] font-normal text-emerald-300">(+{incomePreview.kokuIncome})</span></span>
+                        <span className="text-blue-300 font-bold" title="Rice (income/turn)">🍚 {resources.koku} <span className="text-[11px] font-normal text-emerald-300">(+{incomePreview.kokuIncome})</span></span>
                         <span className="text-green-400 font-bold" title="Tea Leaves">🍵 {resources.teaLeaves}</span>
-                        <span className="text-pink-300 font-bold" title="Cultural Prestige (used for Peaceful Unification)">✨ {resources.socialCapital || 0} <span className="text-[11px] font-normal text-pink-200/80">(+{incomePreview.prestigeIncome})</span></span>
+                        <span className="text-pink-300 font-bold" title="Sparkles (used for Peaceful Invites!)">✨ {resources.socialCapital || 0} <span className="text-[11px] font-normal text-pink-200/80">(+{incomePreview.prestigeIncome})</span></span>
+                        <span
+                            className={`font-bold px-2 py-0.5 rounded-full text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
+                            title="Town Happiness — Keep high with Normal/Low taxes & Golden Gyokuro tea so rivals can't cause unrest!"
+                        >
+                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
+                        </span>
                         {omyoState?.currentRegime && (
                             <button
                                 onClick={() => setActiveTab('omyo')}
                                 className="flex items-center gap-1 bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/50 px-2.5 py-0.5 rounded-full text-xs"
                             >
                                 <span>{omyoState.currentRegime.icon}</span>
-                                <span className="font-bold text-emerald-300">Omyo {portfolioIndex.toFixed(2)}x</span>
+                                <span className="font-bold text-emerald-300">Boost {portfolioIndex.toFixed(2)}x</span>
                             </button>
                         )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <button onClick={() => setPhase('tea_house')} className="bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                        <button onClick={() => { triggerSound('click'); setPhase('tea_house'); }} className="bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
                             <Coffee size={14} /> Tea House ({resources.teaLeaves}🍵)
                         </button>
                         {startRecruit && (
-                            <button onClick={startRecruit} className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                            <button onClick={() => { triggerSound('click'); startRecruit(); }} className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
                                 <Users size={14} /> Squad
                             </button>
                         )}
                         <button
                             onClick={() => {
                                 if (!onEndTurn) return;
+                                triggerSound('cozy');
                                 const res = onEndTurn();
                                 notify(`Turn Complete! +${res.kokuIncome}🍚, +${res.goldIncome}🪙, +${res.prestigeIncome || 0}✨ · Fresh crops ready!`);
                             }}
@@ -332,7 +374,7 @@ const EconomyPhase = ({
                             End Turn
                         </button>
                         <button
-                            onClick={() => setPhase('conquest_map')}
+                            onClick={() => { triggerSound('click'); setPhase('conquest_map'); }}
                             className="bg-blue-600 hover:bg-blue-500 px-4 py-1.5 rounded-lg text-xs font-bold shadow"
                         >
                             World Map →
@@ -347,10 +389,10 @@ const EconomyPhase = ({
                             <Sprout size={14} /> Cozy Village
                         </button>
                         <button onClick={() => setActiveTab('omyo')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'omyo' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <TrendingUp size={14} /> Omyo Portfolio
+                            <TrendingUp size={14} /> Magic Seasons
                         </button>
                         <button onClick={() => setActiveTab('edicts')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'edicts' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <ScrollText size={14} /> Clan Edict: {CLAN_EDICTS[conquest.edict || 'balanced']?.name}
+                            <ScrollText size={14} /> Clan Rules: {CLAN_EDICTS[conquest.edict || 'balanced']?.name}
                         </button>
                     </div>
 
@@ -361,7 +403,7 @@ const EconomyPhase = ({
                                     onClick={handleAutoArrangeHouses}
                                     className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white flex items-center gap-1.5 shadow"
                                 >
-                                    <Home size={13} /> Auto-Place {unhousedHeroes.length} Hero Houses
+                                    <Home size={13} /> Auto-Place {unhousedHeroes.length} Houses
                                 </button>
                             )}
                             <button
@@ -381,20 +423,20 @@ const EconomyPhase = ({
                 {activeTab === 'village' && (
                     <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
                         {/* Left Compact Cozy Palette */}
-                        <div className="md:w-72 bg-slate-900/90 border-r border-slate-700 p-3.5 overflow-y-auto shrink-0 space-y-4">
+                        <div className="md:w-76 bg-slate-900/95 border-r border-slate-700 p-3.5 overflow-y-auto shrink-0 space-y-4">
                             {/* Daily Visitor Card */}
                             {visitorChar && (
-                                <div className="bg-gradient-to-br from-pink-950/70 to-purple-950/70 border border-pink-400/40 rounded-xl p-3 space-y-2">
+                                <div className="bg-gradient-to-br from-pink-950/75 to-purple-950/75 border border-pink-400/45 rounded-xl p-3 space-y-2">
                                     <div className="flex items-center gap-2">
-                                        <SamuraiSprite role={visitorChar.role} isPlayer={true} size={34} />
+                                        <SamuraiSprite role={visitorChar.role} heroKey={castle.visitorKey} isPlayer={true} size={38} />
                                         <div className="min-w-0">
                                             <div className="text-[10px] uppercase font-bold text-pink-300">🌸 Daily Visitor</div>
                                             <div className="text-xs font-bold text-white truncate">{visitorChar.name}</div>
                                         </div>
                                     </div>
-                                    <div className="text-[11px] text-slate-200 italic leading-snug">"{visitorChar.quote}"</div>
+                                    <div className="text-[11px] text-slate-200 italic leading-snug">&quot;{visitorChar.quote}&quot;</div>
                                     {castle.visitorGreeted ? (
-                                        <div className="text-[11px] text-emerald-300 font-bold">✓ Relaxing in your Castle Town!</div>
+                                        <div className="text-[11px] text-emerald-300 font-bold">✓ Hanging out happily in your village!</div>
                                     ) : (
                                         <div className="flex gap-1.5">
                                             <button onClick={() => handleGreetVisitor(false)} className="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold py-1.5 rounded-lg">
@@ -408,7 +450,7 @@ const EconomyPhase = ({
                                 </div>
                             )}
 
-                            {/* Build Cozy Structures */}
+                            {/* Build Cozy Structures — with CLEAR Yield Preview BEFORE Buying! */}
                             <div>
                                 <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">Build Village</div>
                                 <div className="grid grid-cols-2 gap-2">
@@ -419,24 +461,28 @@ const EconomyPhase = ({
                                             <button
                                                 key={type}
                                                 onClick={() => { setSelectedBuilding(null); setSelectedPlacement(isSel ? null : { type }); }}
-                                                className={`p-2 rounded-xl border text-left transition-all flex flex-col items-center text-center gap-1 ${isSel
-                                                    ? 'bg-emerald-800/70 border-emerald-400 ring-2 ring-emerald-400/40'
-                                                    : 'bg-slate-800/80 border-slate-700 hover:border-slate-500'
+                                                className={`p-2 rounded-xl border text-left transition-all flex flex-col items-center text-center gap-0.5 ${isSel
+                                                    ? 'bg-emerald-800/80 border-emerald-300 ring-2 ring-emerald-400/50'
+                                                    : 'bg-slate-800/85 border-slate-700 hover:border-slate-500'
                                                 }`}
                                                 title={info.desc}
                                             >
                                                 <CastleTileIcon type={type} size={28} />
                                                 <div className="text-[11px] font-bold text-white leading-tight">{info.label}</div>
-                                                <div className="text-[10px] font-mono text-amber-300">{info.gold}g{info.koku ? ` · ${info.koku}🍚` : ''}</div>
+                                                <div className="text-[9px] font-bold text-emerald-300 leading-tight">{info.yieldBadge}</div>
+                                                <div className="text-[10px] font-mono text-amber-300 mt-0.5">{info.gold}🪙{info.koku ? ` · ${info.koku}🍚` : ''}</div>
                                             </button>
                                         );
                                     })}
                                 </div>
                             </div>
 
-                            {/* Simple Quick Trade & Tax (No spreadsheet clutter!) */}
-                            <div className="bg-slate-800/70 rounded-xl p-3 border border-slate-700 space-y-2">
-                                <div className="text-[11px] uppercase font-bold text-slate-400">Market &amp; Tax</div>
+                            {/* Simple Quick Trade & Tax with CLEAR Trade-Off Explanations! */}
+                            <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-700 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] uppercase font-bold text-slate-400">Market &amp; Tax</span>
+                                    <span className="text-[11px] font-bold text-emerald-300">😊 {happiness}% Happy</span>
+                                </div>
                                 <div className="flex gap-1.5">
                                     <button onClick={handleSellKoku} disabled={resources.koku < 20} className="flex-1 py-1.5 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-500/50 disabled:opacity-40 text-[11px] font-bold">
                                         20🍚 → 10🪙
@@ -445,15 +491,19 @@ const EconomyPhase = ({
                                         30🪙 → 1🍵
                                     </button>
                                 </div>
-                                <div className="flex items-center gap-1 text-[10px]">
-                                    <span className="text-slate-400 mr-1">Tax:</span>
-                                    {[{ label: 'Low', val: 0.8 }, { label: 'Normal', val: 1.0 }, { label: 'High', val: 1.3 }].map(opt => (
+                                <div className="grid grid-cols-3 gap-1 text-[10px]">
+                                    {[
+                                        { label: 'Low', sub: '+5% 😊', val: 0.8 },
+                                        { label: 'Normal', sub: 'Balanced', val: 1.0 },
+                                        { label: 'High', sub: '+🍚 -8%😊', val: 1.3 }
+                                    ].map(opt => (
                                         <button
                                             key={opt.label}
-                                            onClick={() => handleSetTaxPreset(opt.val)}
-                                            className={`flex-1 py-1 rounded font-bold ${Math.abs(currentTax - opt.val) < 0.08 ? 'bg-amber-500 text-black' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'}`}
+                                            onClick={() => handleSetTaxPreset(opt.val, opt.label)}
+                                            className={`py-1 px-1 rounded-lg font-bold flex flex-col items-center ${Math.abs(currentTax - opt.val) < 0.08 ? 'bg-amber-400 text-black' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`}
                                         >
-                                            {opt.label}
+                                            <span>{opt.label}</span>
+                                            <span className={`text-[9px] font-normal ${Math.abs(currentTax - opt.val) < 0.08 ? 'text-amber-950' : 'text-slate-400'}`}>{opt.sub}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -461,7 +511,7 @@ const EconomyPhase = ({
 
                             {/* Squad Heroes */}
                             <div>
-                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">Squad Manors ({myHeroes.length})</div>
+                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">Hero Houses ({myHeroes.length})</div>
                                 <div className="space-y-1.5">
                                     {myHeroes.map(hero => {
                                         const isHoused = castle.buildings.some(b => b.type === 'House' && b.id === hero.mbti);
@@ -478,7 +528,7 @@ const EconomyPhase = ({
                                                         : 'bg-slate-800 border-slate-700 hover:border-slate-500'
                                                 }`}
                                             >
-                                                <SamuraiSprite role={hero.role} isPlayer={true} size={28} />
+                                                <SamuraiSprite role={hero.role} heroKey={hero.mbti} isPlayer={true} size={30} />
                                                 <div className="min-w-0 flex-1">
                                                     <div className="text-xs font-bold text-white truncate">{hero.name}</div>
                                                     <div className="text-[10px] text-slate-400 flex items-center justify-between">
@@ -497,12 +547,15 @@ const EconomyPhase = ({
                             </div>
                         </div>
 
-                        {/* Right: Scenic 10x10 Cozy Castle Courtyard */}
+                        {/* Right: SUNNY ANIMAL-CROSSING COZY VILLAGE COURTYARD! */}
                         <div className="flex-1 p-4 overflow-auto flex flex-col items-center justify-center gap-3">
                             {selectedBuilding && (
-                                <div className="bg-slate-800/95 border border-amber-400/50 rounded-full px-4 py-1.5 flex items-center gap-3 text-xs shadow-xl">
+                                <div className="bg-slate-800/95 border-2 border-amber-400/60 rounded-full px-4 py-1.5 flex items-center gap-3 text-xs shadow-xl">
+                                    {selectedBuilding.type === 'House' && (
+                                        <SamuraiSprite role={CHARACTERS[selectedBuilding.id]?.role} heroKey={selectedBuilding.id} size={24} />
+                                    )}
                                     <span className="font-bold text-white">
-                                        {selectedBuilding.type === 'House' ? `🏠 ${CHARACTERS[selectedBuilding.id]?.name}` : BUILDING_COSTS[selectedBuilding.type]?.label}
+                                        {selectedBuilding.type === 'House' ? CHARACTERS[selectedBuilding.id]?.name : BUILDING_COSTS[selectedBuilding.type]?.label}
                                     </span>
                                     {selectedBuilding.type === 'House' && (
                                         <button
@@ -510,7 +563,7 @@ const EconomyPhase = ({
                                             disabled={talkedToday.includes(selectedBuilding.id)}
                                             className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 disabled:text-slate-400 px-3 py-1 rounded-full font-bold text-white flex items-center gap-1"
                                         >
-                                            <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? 'Greeted ✓' : 'Chat (+8✨)'}
+                                            <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? 'Cheered ✓' : 'Say Hi (+8✨)'}
                                         </button>
                                     )}
                                     <button onClick={() => handleRemoveBuilding(selectedBuilding)} className="text-red-400 hover:text-red-300 font-bold">Remove</button>
@@ -519,20 +572,44 @@ const EconomyPhase = ({
                             )}
 
                             <div
-                                className="relative rounded-2xl border-4 border-amber-700/60 shadow-2xl shrink-0 overflow-hidden"
+                                className="relative rounded-3xl border-4 border-amber-500/70 shadow-2xl shrink-0 overflow-hidden"
                                 style={{
                                     width: 10 * TILE_SIZE,
                                     height: 10 * TILE_SIZE,
-                                    background: 'radial-gradient(circle at center, #14532d 0%, #052e16 100%)'
+                                    background: 'radial-gradient(circle at 35% 35%, #4ade80 0%, #22c55e 48%, #15803d 100%)'
                                 }}
                             >
-                                {/* Cozy tile grid */}
+                                {/* Scenic Sunny Cobblestone Courtyard Cross-Path & Koi Pond! */}
                                 <div className="absolute inset-0 grid grid-cols-10 grid-rows-10 pointer-events-none">
-                                    {Array.from({ length: 100 }).map((_, i) => (
-                                        <div key={i} className="border border-emerald-300/10" />
-                                    ))}
+                                    {Array.from({ length: 100 }).map((_, i) => {
+                                        const tx = i % 10;
+                                        const ty = Math.floor(i / 10);
+                                        const isPath = (tx === 4 || tx === 5) && (ty >= 2 && ty <= 7) || (ty === 4 || ty === 5) && (tx >= 2 && tx <= 7);
+                                        const isPond = tx >= 8 && ty <= 1;
+                                        return (
+                                            <div
+                                                key={i}
+                                                className={`border border-emerald-950/10 ${isPond ? 'bg-sky-400/80' : isPath ? 'bg-amber-200/25' : ''}`}
+                                            />
+                                        );
+                                    })}
                                 </div>
 
+                                {/* Decorative Koi Pond in Top-Right Corner */}
+                                <div
+                                    className="absolute rounded-bl-3xl bg-gradient-to-br from-sky-300/90 to-cyan-600/90 border-2 border-amber-200/70 pointer-events-none flex flex-col items-center justify-center shadow-inner z-10"
+                                    style={{ left: 8 * TILE_SIZE, top: 0, width: 2 * TILE_SIZE, height: 2 * TILE_SIZE }}
+                                >
+                                    <span className="text-lg animate-bounce" style={{ animationDuration: '2.8s' }}>🐟</span>
+                                    <span className="text-[9px] font-black text-sky-950 bg-white/70 px-1.5 rounded-full">Koi Pond</span>
+                                </div>
+
+                                {/* Ambient Wildflowers on grass corners */}
+                                <span className="absolute left-3 top-2 text-xs pointer-events-none opacity-80">🌼</span>
+                                <span className="absolute left-6 bottom-3 text-xs pointer-events-none opacity-80">🌸</span>
+                                <span className="absolute right-4 bottom-4 text-xs pointer-events-none opacity-80">🍀</span>
+
+                                {/* Interactive Placement Grid */}
                                 {Array.from({ length: 100 }).map((_, i) => {
                                     const x = i % 10;
                                     const y = Math.floor(i / 10);
@@ -542,13 +619,13 @@ const EconomyPhase = ({
                                             onDragOver={(e) => e.preventDefault()}
                                             onDrop={() => draggedHero && placeOnGrid(x, y, { type: 'House', hero: draggedHero })}
                                             onClick={() => selectedPlacement && placeOnGrid(x, y, selectedPlacement)}
-                                            className={`absolute transition-colors z-10 ${selectedPlacement ? 'hover:bg-amber-400/25 cursor-pointer' : 'hover:bg-white/5'}`}
+                                            className={`absolute transition-colors z-10 ${selectedPlacement ? 'hover:bg-yellow-300/45 cursor-pointer' : 'hover:bg-white/10'}`}
                                             style={{ left: x * TILE_SIZE, top: y * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE }}
                                         />
                                     );
                                 })}
 
-                                {/* Connection Lines (Wa, Sakura, Shrine) */}
+                                {/* Friendship Connection Lines (Wa, Sakura, Shrine) */}
                                 <svg className="absolute inset-0 pointer-events-none" style={{ zIndex: 15 }} width={10 * TILE_SIZE} height={10 * TILE_SIZE}>
                                     {castle.buildings.map((b1, i) =>
                                         castle.buildings.map((b2, j) => {
@@ -557,11 +634,11 @@ const EconomyPhase = ({
                                             let color = null;
                                             if (b1.type === 'House' && b2.type === 'House') {
                                                 const lv = getWaLevel(getRelationScore(relations, b1.id, b2.id));
-                                                color = lv === 'GOOD' ? '#4ade80' : (lv === 'BAD' ? '#f87171' : '#94a3b8');
+                                                color = lv === 'GOOD' ? '#fef08a' : (lv === 'BAD' ? '#f87171' : '#ffffff');
                                             } else if ((b1.type === 'House' && b2.type === 'Shrine') || (b2.type === 'House' && b1.type === 'Shrine')) {
                                                 color = '#c084fc';
                                             } else if ((b1.type === 'House' && b2.type === 'SakuraGarden') || (b2.type === 'House' && b1.type === 'SakuraGarden')) {
-                                                color = '#f472b6';
+                                                color = '#fbcfe8';
                                             }
                                             if (!color) return null;
                                             return (
@@ -572,143 +649,250 @@ const EconomyPhase = ({
                                                     x2={b2.x * TILE_SIZE + TILE_SIZE / 2}
                                                     y2={b2.y * TILE_SIZE + TILE_SIZE / 2}
                                                     stroke={color}
-                                                    strokeWidth="3"
-                                                    strokeOpacity="0.85"
+                                                    strokeWidth="3.5"
+                                                    strokeDasharray="4 3"
+                                                    strokeOpacity="0.9"
                                                 />
                                             );
                                         })
                                     )}
                                 </svg>
 
-                                {/* Cozy SVG Village Buildings */}
+                                {/* Cozy Buildings + Live Chibi Hero Sprites + Cartoon Speech Bubbles! */}
                                 {castle.buildings.map((b, i) => {
                                     const isSel = selectedBuilding?.id === b.id;
                                     const hero = b.type === 'House' ? CHARACTERS[b.id] : null;
+                                    const bubble = hero ? speechBubbles[b.id] : null;
                                     return (
-                                        <button
+                                        <div
                                             key={`${b.id}-${i}`}
-                                            onClick={() => handleBuildingClick(b)}
-                                            className={`absolute rounded-lg flex flex-col items-center justify-center z-20 transition-transform hover:scale-105 ${isSel ? 'ring-2 ring-yellow-300 bg-black/30' : ''} ${b.readyToHarvest ? 'ring-2 ring-amber-300 animate-pulse bg-amber-500/20' : ''}`}
+                                            className="absolute z-20"
                                             style={{ left: b.x * TILE_SIZE + 2, top: b.y * TILE_SIZE + 2, width: TILE_SIZE - 4, height: TILE_SIZE - 4 }}
-                                            title={hero ? `${hero.name} — Click to Chat` : (b.readyToHarvest ? 'Ready! Click to Harvest' : BUILDING_COSTS[b.type]?.label)}
                                         >
-                                            <CastleTileIcon type={b.type} size={b.type === 'House' ? 28 : 34} />
-                                            {hero && (
-                                                <span className="text-[7px] font-bold text-white bg-slate-950/80 px-1 rounded truncate max-w-full leading-tight -mt-1">
-                                                    {hero.name.split(' ')[0]}
-                                                </span>
-                                            )}
-                                            {b.readyToHarvest && (
-                                                <span className="absolute -top-1 -right-1 text-[9px] bg-amber-400 text-black font-black rounded-full px-1 leading-tight shadow">!</span>
-                                            )}
-                                        </button>
+                                            <AnimatePresence>
+                                                {bubble && (
+                                                    <motion.div
+                                                        initial={{ opacity: 0, y: 6, scale: 0.7 }}
+                                                        animate={{ opacity: 1, y: (b.x + b.y) % 2 === 0 ? -26 : -48, scale: 1 }}
+                                                        exit={{ opacity: 0, y: -56 }}
+                                                        transition={{ delay: (i % 5) * 0.08 }}
+                                                        className="absolute -top-2 left-1/2 -translate-x-1/2 z-40 bg-white text-slate-900 font-bold text-[10px] px-2.5 py-1 rounded-full shadow-xl border-2 border-pink-400 whitespace-nowrap pointer-events-none"
+                                                    >
+                                                        {bubble}
+                                                    </motion.div>
+                                                )}
+                                            </AnimatePresence>
+
+                                            <button
+                                                onClick={() => handleBuildingClick(b)}
+                                                className={`w-full h-full rounded-xl flex flex-col items-center justify-center relative transition-transform hover:scale-110 ${isSel ? 'ring-2 ring-yellow-300 bg-black/25' : ''} ${b.readyToHarvest ? 'ring-2 ring-yellow-300 animate-pulse bg-yellow-300/25' : ''}`}
+                                                title={hero ? `${hero.name} — Click to Say Hi!` : (b.readyToHarvest ? 'Ready! Click to Harvest!' : BUILDING_COSTS[b.type]?.desc)}
+                                            >
+                                                <CastleTileIcon type={b.type} size={b.type === 'House' ? 28 : 36} />
+                                                {hero && (
+                                                    <>
+                                                        <div className="absolute -bottom-1 -right-1 pointer-events-none">
+                                                            <SamuraiSprite role={hero.role} heroKey={b.id} isPlayer={true} size={22} />
+                                                        </div>
+                                                        <span className="text-[7px] font-black text-white bg-slate-950/85 px-1 rounded truncate max-w-full leading-tight -mt-1">
+                                                            {hero.name.split(' ')[0]}
+                                                        </span>
+                                                    </>
+                                                )}
+                                                {b.readyToHarvest && (
+                                                    <span className="absolute -top-1.5 -right-1.5 text-[10px] bg-amber-400 text-black font-black rounded-full px-1.5 leading-tight shadow border border-white">!</span>
+                                                )}
+                                            </button>
+                                        </div>
                                     );
                                 })}
                             </div>
 
-                            <div className="text-[11px] text-slate-400 flex flex-wrap gap-3 justify-center">
-                                <span>{selectedPlacement ? '👆 Click any empty grass tile to place' : 'Tip: Click "Harvest & Greet All" above to tend your entire town in 1 click!'}</span>
+                            <div className="text-xs text-slate-300 font-medium text-center">
+                                {selectedPlacement
+                                    ? `👆 Tap any sunny grass tile to place your ${selectedPlacement.type === 'House' ? selectedPlacement.hero?.name : BUILDING_COSTS[selectedPlacement.type]?.label}!`
+                                    : '🌸 Put hero houses next to each other & Sakura Trees for Friendship buffs — click "Harvest & Greet All" above!'}
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* TAB 2: COMPOUNDING OMYO PORTFOLIO */}
+                {/* TAB 2: MAGIC SEASONS (Kid-Friendly by default + Optional Scholar View!) */}
                 {activeTab === 'omyo' && (
                     <div className="flex-1 overflow-y-auto p-6">
                         <div className="max-w-5xl mx-auto space-y-5">
                             <div className="bg-gradient-to-r from-indigo-950/90 via-purple-950/90 to-slate-900/90 border border-indigo-400/40 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                                 <div>
-                                    <div className="text-xs uppercase tracking-widest text-indigo-300 font-bold mb-1">Active Omyo Season</div>
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <span className="text-xs uppercase tracking-widest text-indigo-300 font-bold">Current Magic Season</span>
+                                        <button
+                                            onClick={() => setScholarView(!scholarView)}
+                                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border flex items-center gap-1 ${scholarView ? 'bg-amber-400 text-black border-amber-200' : 'bg-slate-800 text-slate-300 border-slate-600 hover:text-white'}`}
+                                        >
+                                            <GraduationCap size={12} /> {scholarView ? 'Kid View' : 'Scholar View'}
+                                        </button>
+                                    </div>
                                     <h2 className="text-2xl font-black text-white flex items-center gap-2">
                                         <span>{omyoState?.currentRegime?.icon || '🌸'}</span>
                                         {omyoState?.currentRegime?.name || 'Spring Awakening'}
                                     </h2>
-                                    <p className="text-sm text-slate-300 mt-1">{omyoState?.currentRegime?.desc}</p>
+                                    <p className="text-sm text-amber-200 mt-1">
+                                        {scholarView
+                                            ? omyoState?.currentRegime?.desc
+                                            : (KID_REGIME_DESC[omyoState?.currentRegime?.id] || omyoState?.currentRegime?.desc)}
+                                    </p>
                                 </div>
-                                <div className="flex gap-4 shrink-0">
-                                    <div className="bg-black/40 border border-emerald-500/40 rounded-xl px-4 py-2.5 text-center">
-                                        <div className="text-[10px] uppercase text-slate-400">Your Portfolio</div>
+
+                                <div className="flex gap-3 shrink-0">
+                                    <div className="bg-black/45 border border-emerald-500/40 rounded-xl px-4 py-2.5 text-center">
+                                        <div className="text-[10px] uppercase text-slate-300">{scholarView ? 'Your Portfolio' : 'Clan Power Boost'}</div>
                                         <div className={`text-2xl font-black font-mono ${portfolioIndex >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>
                                             {portfolioIndex.toFixed(2)}x
                                         </div>
-                                        <div className="text-[10px] text-emerald-300">Income &amp; Army Mult</div>
+                                        <div className="text-[10px] text-emerald-300">Gold, Rice &amp; Battle!</div>
                                     </div>
-                                    <div className="bg-black/40 border border-slate-600 rounded-xl px-4 py-2.5 text-center">
-                                        <div className="text-[10px] uppercase text-slate-400">Realm Benchmark</div>
-                                        <div className="text-2xl font-black font-mono text-slate-300">{benchmarkIndex.toFixed(2)}x</div>
-                                        <div className={`text-[10px] font-bold ${portfolioIndex >= benchmarkIndex ? 'text-emerald-400' : 'text-amber-400'}`}>
-                                            Alpha: {portfolioIndex >= benchmarkIndex ? '+' : ''}{((portfolioIndex - benchmarkIndex) * 100).toFixed(1)}%
+                                    {scholarView && (
+                                        <div className="bg-black/45 border border-slate-600 rounded-xl px-4 py-2.5 text-center">
+                                            <div className="text-[10px] uppercase text-slate-400">Realm Benchmark</div>
+                                            <div className="text-2xl font-black font-mono text-slate-300">{benchmarkIndex.toFixed(2)}x</div>
+                                            <div className={`text-[10px] font-bold ${portfolioIndex >= benchmarkIndex ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                                Alpha: {portfolioIndex >= benchmarkIndex ? '+' : ''}{((portfolioIndex - benchmarkIndex) * 100).toFixed(1)}%
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {!scholarView ? (
+                                /* KID-FRIENDLY MAGIC SEASONS VIEW */
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                                    <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="text-sm font-black text-amber-300">✨ How Your Heroes Match This Season</h3>
+                                            {startRecruit && (
+                                                <button onClick={startRecruit} className="text-xs bg-amber-400 hover:bg-amber-300 px-3 py-1 rounded-lg font-black text-black">
+                                                    Swap Squad →
+                                                </button>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-slate-300">
+                                            Picking heroes who love the current Magic Season makes your <b>Clan Power Boost</b> grow bigger every single turn! Building ⛩️ Magic Shrines makes it grow even faster!
+                                        </p>
+                                        <div className="space-y-2">
+                                            {myHeroes.map(h => {
+                                                const fs = getFactorScoresFromMBTI(h.mbti);
+                                                const favored = omyoState?.currentRegime?.favored || [];
+                                                const favAvg = favored.length > 0
+                                                    ? favored.reduce((s, f) => s + (fs[f] || 0), 0) / favored.length
+                                                    : 5;
+                                                const lovesSeason = favAvg >= 6;
+                                                return (
+                                                    <div key={h.mbti} className="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl p-2.5">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <SamuraiSprite role={h.role} heroKey={h.mbti} isPlayer={true} size={34} />
+                                                            <div>
+                                                                <div className="text-xs font-bold text-white">{h.name}</div>
+                                                                <div className="text-[10px] text-slate-400">{h.role}</div>
+                                                            </div>
+                                                        </div>
+                                                        <span className={`text-xs font-black px-2.5 py-1 rounded-full ${lovesSeason ? 'bg-emerald-900/80 text-emerald-300 border border-emerald-400/50' : 'bg-slate-700 text-slate-300'}`}>
+                                                            {lovesSeason ? '🔥 Loves This Season!' : '✓ Steady'}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 space-y-3">
+                                        <h3 className="text-sm font-black text-indigo-300">🌈 The 8 Magic Elements</h3>
+                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                            {FACTORS.map(f => {
+                                                const elem = getElementInfo(f);
+                                                const isFav = omyoState?.currentRegime?.favored?.includes(f);
+                                                const cumIdx = omyoState?.cumulativeIndices?.[f] ?? 1.0;
+                                                return (
+                                                    <div key={f} className={`p-2.5 rounded-xl border ${isFav ? 'bg-emerald-950/50 border-emerald-400/60' : 'bg-slate-800/80 border-slate-700'}`}>
+                                                        <div className="flex justify-between items-center font-bold">
+                                                            <span className="text-white">{elem.icon} {elem.name}</span>
+                                                            {isFav && <span className="text-[10px] bg-emerald-500 text-black font-black px-1.5 rounded-full">HOT!</span>}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-300 mt-0.5">{elem.effect}</div>
+                                                        <div className="text-[10px] text-emerald-300 font-mono mt-0.5">Power: {cumIdx.toFixed(2)}x</div>
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                                <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
-                                    <h3 className="text-sm font-bold text-indigo-300 mb-1">Long-Run Compounding Curve</h3>
-                                    <p className="text-xs text-slate-400 mb-3">A well-balanced or season-aligned squad compounds both your economy and army strength every turn.</p>
-                                    <ResponsiveContainer width="100%" height={240}>
-                                        <LineChart data={omyoState?.history || [{ turn: 1, portfolio: 1.0, benchmark: 1.0 }]}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                                            <XAxis dataKey="turn" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                                            <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                                            <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #475569', borderRadius: 8, fontSize: 12 }} />
-                                            <Legend />
-                                            <Line type="monotone" dataKey="portfolio" name="Your Squad Portfolio" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} isAnimationActive={false} />
-                                            <Line type="monotone" dataKey="benchmark" name="Neutral Benchmark" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={2} dot={false} isAnimationActive={false} />
-                                        </LineChart>
-                                    </ResponsiveContainer>
-                                </div>
-
-                                <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <h3 className="text-sm font-bold text-amber-300">8 Omyo Elements &amp; Squad Alignment</h3>
-                                        {startRecruit && (
-                                            <button onClick={startRecruit} className="text-xs bg-amber-600 hover:bg-amber-500 px-3 py-1 rounded-lg font-bold text-black">
-                                                Rebalance Squad →
-                                            </button>
-                                        )}
+                            ) : (
+                                /* OPTIONAL SCHOLAR QUANT PORTFOLIO VIEW */
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                                    <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
+                                        <h3 className="text-sm font-bold text-indigo-300 mb-1">Long-Run Compounding Curve</h3>
+                                        <p className="text-xs text-slate-400 mb-3">A season-aligned squad compounds both economy and battle power every turn.</p>
+                                        <ResponsiveContainer width="100%" height={240}>
+                                            <LineChart data={omyoState?.history || [{ turn: 1, portfolio: 1.0, benchmark: 1.0 }]}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                                <XAxis dataKey="turn" tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                                                <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                                                <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #475569', borderRadius: 8, fontSize: 12 }} />
+                                                <Legend />
+                                                <Line type="monotone" dataKey="portfolio" name="Your Squad Portfolio" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} isAnimationActive={false} />
+                                                <Line type="monotone" dataKey="benchmark" name="Neutral Benchmark" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={2} dot={false} isAnimationActive={false} />
+                                            </LineChart>
+                                        </ResponsiveContainer>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs">
-                                        {FACTORS.map(f => {
-                                            const cumIdx = omyoState?.cumulativeIndices?.[f] ?? 1.0;
-                                            const curRet = parseFloat(omyoState?.currentReturns?.[f] || 0) * 100;
-                                            const myExp = squadExposure[f] || 0;
-                                            const isFav = omyoState?.currentRegime?.favored?.includes(f);
-                                            return (
-                                                <div key={f} className={`p-2.5 rounded-lg border ${isFav ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-800/80 border-slate-700'}`}>
-                                                    <div className="flex justify-between items-center font-bold">
-                                                        <span className="text-white">{f} {isFav ? '🔥' : ''}</span>
-                                                        <span className={`font-mono ${cumIdx >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>{cumIdx.toFixed(2)}x</span>
+
+                                    <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <h3 className="text-sm font-bold text-amber-300">8 Quant Factors &amp; Squad Alignment</h3>
+                                            {startRecruit && (
+                                                <button onClick={startRecruit} className="text-xs bg-amber-500 hover:bg-amber-400 px-3 py-1 rounded-lg font-bold text-black">
+                                                    Rebalance Squad →
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                            {FACTORS.map(f => {
+                                                const cumIdx = omyoState?.cumulativeIndices?.[f] ?? 1.0;
+                                                const curRet = parseFloat(omyoState?.currentReturns?.[f] || 0) * 100;
+                                                const myExp = squadExposure[f] || 0;
+                                                const isFav = omyoState?.currentRegime?.favored?.includes(f);
+                                                return (
+                                                    <div key={f} className={`p-2.5 rounded-lg border ${isFav ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-800/80 border-slate-700'}`}>
+                                                        <div className="flex justify-between items-center font-bold">
+                                                            <span className="text-white">{f} {isFav ? '🔥' : ''}</span>
+                                                            <span className={`font-mono ${cumIdx >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>{cumIdx.toFixed(2)}x</span>
+                                                        </div>
+                                                        <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+                                                            <span>Season: <b className={curRet >= 0 ? 'text-green-400' : 'text-red-400'}>{curRet >= 0 ? '+' : ''}{curRet.toFixed(1)}%</b></span>
+                                                            <span>Squad: <b className="text-blue-300">{myExp.toFixed(1)}/10</b></span>
+                                                        </div>
                                                     </div>
-                                                    <div className="flex justify-between text-[11px] text-slate-400 mt-1">
-                                                        <span>Season: <b className={curRet >= 0 ? 'text-green-400' : 'text-red-400'}>{curRet >= 0 ? '+' : ''}{curRet.toFixed(1)}%</b></span>
-                                                        <span>Squad: <b className="text-blue-300">{myExp.toFixed(1)}/10</b></span>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            )}
                         </div>
                     </div>
                 )}
 
-                {/* TAB 3: CLAN EDICTS */}
+                {/* TAB 3: CLAN RULES */}
                 {activeTab === 'edicts' && (
                     <div className="flex-1 overflow-y-auto p-6">
                         <div className="max-w-4xl mx-auto">
-                            <h2 className="text-xl font-black text-amber-300 mb-1">Clan Edicts (政策)</h2>
-                            <p className="text-sm text-slate-300 mb-5">Pick one policy to match your playstyle — switch anytime for free.</p>
+                            <h2 className="text-xl font-black text-amber-300 mb-1">📜 Clan Rules</h2>
+                            <p className="text-sm text-slate-300 mb-5">Pick your favorite clan rule — switch anytime for free!</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {Object.values(CLAN_EDICTS).map(e => {
                                     const isActive = (conquest.edict || 'balanced') === e.id;
                                     return (
                                         <button
                                             key={e.id}
-                                            onClick={() => { setConquest(prev => ({ ...prev, edict: e.id })); notify(`Adopted ${e.name}!`); }}
+                                            onClick={() => { triggerSound('click'); setConquest(prev => ({ ...prev, edict: e.id })); notify(`Switched Clan Rule to ${e.name}!`); }}
                                             className={`p-5 rounded-2xl border-2 text-left transition-all ${isActive
                                                 ? 'bg-amber-950/60 border-amber-400 shadow-lg'
                                                 : 'bg-slate-900/85 border-slate-700 hover:border-slate-500'
@@ -716,9 +900,13 @@ const EconomyPhase = ({
                                         >
                                             <div className="flex items-center justify-between mb-2">
                                                 <div className="text-lg font-black text-white flex items-center gap-2">
-                                                    <span className="text-2xl">{e.icon}</span> {e.name}
+                                                    <span className="text-2xl">{e.icon}</span>
+                                                    <div>
+                                                        <div>{e.name}</div>
+                                                        {e.jpSub && <div className="text-[10px] font-normal text-slate-400">{e.jpSub}</div>}
+                                                    </div>
                                                 </div>
-                                                {isActive && <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500 text-black font-black">ACTIVE</span>}
+                                                {isActive && <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-400 text-black font-black">ACTIVE</span>}
                                             </div>
                                             <div className="text-xs font-bold text-emerald-300 mb-1.5">{e.short}</div>
                                             <div className="text-xs text-slate-300">{e.desc}</div>

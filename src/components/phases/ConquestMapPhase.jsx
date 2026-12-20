@@ -4,6 +4,9 @@ import { MAP_NODES, REGION_OMYO_AFFINITY } from '../../data/mapData';
 import { getWaBonus } from '../../utils/gameUtils';
 import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS } from '../../modules/economy';
 import { evaluateSquadFieldFit } from '../../modules/factorReturns';
+import { getRelationScore } from '../../modules/profile';
+import { KID_REGION_DESC } from '../../data/kidFriendly.js';
+import { triggerSound } from '../../utils/battleUtils.js';
 
 const FACTION_META = {
     owned: { label: 'Your Clan', color: 'bg-green-600/95 border-green-300', badge: 'text-green-400' },
@@ -54,6 +57,35 @@ const ConquestMapPhase = ({
     const edict = conquest.edict || 'balanced';
     const edictInfo = CLAN_EDICTS[edict] || CLAN_EDICTS.balanced;
     const portfolioIndex = omyoState?.portfolioIndex || 1.0;
+    const happiness = Math.round(conquest.stability ?? 100);
+    const lastCapturedSet = new Set(conquest.lastTurnCapturedIds || []);
+
+    // Dynamic Bite-Sized Next Quest Tracker for a 10-year-old!
+    const nextQuest = (() => {
+        if (ownedCount < 2) {
+            return { icon: '🎯', text: 'Next Quest: Tap a glowing neighbor castle to Battle OR invite them with ✨ Sparkles!' };
+        }
+        const hasCozyGarden = (castle.buildings || []).some(b => b.type === 'SakuraGarden' || b.type === 'TeaGarden');
+        if (!hasCozyGarden) {
+            return { icon: '🌸', text: 'Next Quest: Visit Castle Town & plant a Sakura Tree or Tea Garden!' };
+        }
+        let hasComboPair = false;
+        for (let i = 0; i < placedUnits.length && !hasComboPair; i++) {
+            for (let j = i + 1; j < placedUnits.length; j++) {
+                if (getRelationScore(relations, placedUnits[i].mbti, placedUnits[j].mbti) >= 61) {
+                    hasComboPair = true;
+                    break;
+                }
+            }
+        }
+        if (!hasComboPair) {
+            return { icon: '🍵', text: 'Next Quest: Share tea in Castle → Tea House to hit 61+ Friendship & unlock Team Combos!' };
+        }
+        if (ownedCount < 10) {
+            return { icon: '👑', text: `Next Quest: Unite half of Japan (${ownedCount}/10 castles) — by battle or peaceful invites!` };
+        }
+        return { icon: '🏆', text: `Final Quest: Unite all ${MAP_NODES.length} castles (${ownedCount}/${MAP_NODES.length}) to become Shogun!` };
+    })();
 
     // Check if a node is adjacent to any owned node
     const isAdjacentToOwnedTerritory = (targetNode) => {
@@ -223,8 +255,9 @@ const ConquestMapPhase = ({
                 }
             }
         }));
-        const labels = { farms: 'Farms (+12 Koku/turn)', markets: 'Markets (+10 Gold/turn)', forts: 'Fortress (+1 Defense & +2 Prestige/turn)' };
-        showToast(`Developed ${labels[type]} to Lv.${currentLv + 1}!`, 'success');
+        const labels = { farms: 'Farms (+12🍚 Rice/turn)', markets: 'Markets (+10🪙 Gold/turn)', forts: 'Fortress (+Defense & +2✨/turn)' };
+        triggerSound('cozy');
+        showToast(`Upgraded ${labels[type]} to Lv.${currentLv + 1}!`, 'success');
     };
 
     // Clan Diplomacy: Send Tea Envoy (+25 Goodwill & 3-Turn Non-Aggression Truce)
@@ -291,7 +324,8 @@ const ConquestMapPhase = ({
             setPhase('shogun_victory');
             return;
         }
-        showToast(`🕊️ ${node.name} peacefully joined your banner! (+3% Stability${recruited ? `, ${recruited.name} joined your Clan Roster!` : ''})`, 'success');
+        triggerSound('cozy');
+        showToast(`🕊️ ${node.name} peacefully joined your banner! (+3% 😊 Happiness${recruited ? `, ${recruited.name} joined your Heroes!` : ''})`, 'success');
     };
 
     // Auto-Resolve Invasion
@@ -439,9 +473,11 @@ const ConquestMapPhase = ({
             {isSelectingStart ? (
                 <div className="min-h-16 py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex flex-wrap items-center px-6 justify-between gap-2 z-10 border-b border-amber-500/40 shrink-0">
                     <div>
-                        <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Campaign Setup — Step 1 of 3</div>
-                        <h2 className="text-lg font-black text-white">Choose Your Starting Capital</h2>
-                        <p className="text-xs text-slate-300">Badges show province difficulty (<b className="text-amber-300">T1</b> = Easiest · <b className="text-red-400">T7</b> = Fortress). <b className="text-emerald-300">Yamashiro (Kyoto)</b> is recommended!</p>
+                        <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Adventure Setup — Step 1 of 3</div>
+                        <h2 className="text-lg font-black text-white">🏯 Pick Your Home Castle!</h2>
+                        <p className="text-xs text-slate-200">
+                            Japan is split into 20 lands! Numbers show castle toughness (<b className="text-amber-300">T1</b> = Friendly start · <b className="text-red-400">T7</b> = Mega Boss). Tap <b className="text-emerald-300">Yamashiro (Kyoto)</b> for the best first adventure!
+                        </p>
                     </div>
                     <button
                         className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-xs font-bold text-slate-200 border border-slate-600"
@@ -452,15 +488,21 @@ const ConquestMapPhase = ({
                 </div>
             ) : (
                 <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 z-10 border-b border-white/10 shrink-0">
-                    <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
-                        <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40">
+                    <div className="flex flex-wrap gap-3 text-white font-mono text-xs sm:text-sm items-center">
+                        <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40" title="Castles United">
                             <Crown size={14} /> {ownedCount}/{MAP_NODES.length}
                         </div>
-                        <span className="text-xs text-slate-400">Turn {(conquest.gameTime || 0) + 1}</span>
+                        <span className="text-xs text-slate-300 font-bold">Turn {(conquest.gameTime || 0) + 1}</span>
                         <span className="text-yellow-400 font-bold" title="Gold">🪙 {resources.gold}</span>
-                        <span className="text-blue-300 font-bold" title="Rice (Koku)">🍚 {resources.koku}</span>
+                        <span className="text-blue-300 font-bold" title="Rice (Feeds armies on the march)">🍚 {resources.koku}</span>
                         <span className="text-green-400 font-bold" title="Tea Leaves">🍵 {resources.teaLeaves}</span>
-                        <span className="text-pink-300 font-bold" title="Cultural Prestige (Peaceful Unification)">✨ {resources.socialCapital || 0}</span>
+                        <span className="text-pink-300 font-bold" title="Sparkles (Used for Peaceful Invites!)">✨ {resources.socialCapital || 0}</span>
+                        <span
+                            className={`font-bold px-2 py-0.5 rounded-full text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
+                            title="Town Happiness — Keep high so rivals can't cause unrest!"
+                        >
+                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
+                        </span>
                         {omyoState?.currentRegime && (
                             <span className="flex items-center gap-1 bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-0.5 rounded-full text-xs" title={omyoState.currentRegime.desc}>
                                 <span>{omyoState.currentRegime.icon}</span>
@@ -477,7 +519,7 @@ const ConquestMapPhase = ({
                         )}
                         <button
                             className="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg text-xs font-bold text-white"
-                            onClick={() => setPhase('economy')}
+                            onClick={() => { triggerSound('click'); setPhase('economy'); }}
                         >
                             Castle Town 🏯
                         </button>
@@ -486,7 +528,7 @@ const ConquestMapPhase = ({
                             onClick={() => {
                                 if (handleSaveProfile) {
                                     handleSaveProfile(true);
-                                    showToast("Campaign progress saved!", 'success');
+                                    showToast("Adventure progress saved!", 'success');
                                 }
                             }}
                         >
@@ -495,9 +537,12 @@ const ConquestMapPhase = ({
                         <button
                             onClick={() => {
                                 if (!onEndTurn) return;
+                                triggerSound('cozy');
                                 const { kokuIncome, goldIncome = 0, prestigeIncome = 0, aiNotifications } = onEndTurn();
-                                let msg = `Turn ${(conquest.gameTime || 0) + 1} Complete! +${kokuIncome}🍚, +${goldIncome}🪙, +${prestigeIncome}✨`;
-                                if (aiNotifications && aiNotifications.length > 0) msg += ` · ${aiNotifications[0]}`;
+                                let msg = `Turn ${(conquest.gameTime || 0) + 1} Done! +${kokuIncome}🍚, +${goldIncome}🪙, +${prestigeIncome}✨`;
+                                if (aiNotifications && aiNotifications.length > 0) {
+                                    msg += ` · ${aiNotifications.join(' · ')}`;
+                                }
                                 showToast(msg, 'success');
                             }}
                             className="bg-green-600 hover:bg-green-500 px-4 py-1.5 rounded-lg text-xs font-black text-white flex items-center gap-1 shadow-lg"
@@ -512,22 +557,29 @@ const ConquestMapPhase = ({
             <div className="flex-1 flex min-h-0 overflow-hidden relative">
             <div className="flex-1 bg-slate-900 relative overflow-auto p-4 flex flex-col items-center">
                 {!isSelectingStart && (
-                    <div className="w-full max-w-[920px] mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-green-600 border border-green-300 inline-block"></span> Yours</span>
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-700 border border-red-400 inline-block"></span> Neutral</span>
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-700 border border-amber-300 inline-block"></span> Takeda</span>
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-700 border border-cyan-300 inline-block"></span> Uesugi</span>
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-700 border border-purple-300 inline-block"></span> Hojo</span>
-                            <span className="text-yellow-300 font-semibold">✨ Ring = Reachable</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-[11px] text-amber-300">
+                    <div className="w-full max-w-[920px] mb-2 space-y-1.5">
+                        {/* Next Quest Tracker Pill! */}
+                        <div className="bg-gradient-to-r from-amber-950/75 via-indigo-950/75 to-slate-900 border border-amber-400/40 rounded-xl px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-amber-200 flex items-center gap-1.5">
+                                <span>{nextQuest.icon}</span> {nextQuest.text}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-[11px] text-amber-300 shrink-0">
                                 {edictInfo.icon} {edictInfo.name}
                             </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-green-600 border border-green-300 inline-block"></span> Yours</span>
+                                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-700 border border-red-400 inline-block"></span> Neutral</span>
+                                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-700 border border-amber-300 inline-block"></span> Takeda</span>
+                                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-700 border border-cyan-300 inline-block"></span> Uesugi</span>
+                                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-700 border border-purple-300 inline-block"></span> Hojo</span>
+                                <span className="text-yellow-300 font-semibold">✨ Glow = Reachable</span>
+                            </div>
                             {conquest.coalitionActive && (
                                 <span className="px-2 py-0.5 rounded bg-red-900/70 border border-red-500 text-red-200 font-bold text-[11px]">
-                                    ⚠️ Coalition
+                                    ⚠️ Rivals Teamed Up!
                                 </span>
                             )}
                         </div>
@@ -576,6 +628,7 @@ const ConquestMapPhase = ({
                         const meta = FACTION_META[status] || FACTION_META.hostile;
                         const isAdjacent = !isSelectingStart && status !== 'owned' && isAdjacentToOwnedTerritory(node);
                         const isSelected = selectedNode?.id === node.id;
+                        const wasJustCapturedByRival = !isSelectingStart && lastCapturedSet.has(node.id);
                         const dev = conquest.provinceDev?.[node.id];
                         const devTotal = dev ? (dev.farms || 0) + (dev.markets || 0) + (dev.forts || 0) : 0;
 
@@ -583,13 +636,17 @@ const ConquestMapPhase = ({
                             <div key={node.id} style={{ left: `${getDisplayX(node.x)}%`, top: `${node.y}%` }} className="absolute -translate-x-1/2 -translate-y-1/2 z-10">
                                 <button
                                     onClick={() => handleNodeClick(node)}
-                                    className={`relative w-9 h-9 rounded-full border-2 ${meta.color} ${isSelected ? 'border-white scale-125 z-20 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isAdjacent ? 'ring-2 ring-yellow-300/90 animate-pulse' : (!isSelectingStart && status !== 'owned' ? 'opacity-70' : '')} hover:scale-115 transition-all duration-200 flex items-center justify-center`}
+                                    className={`relative w-9 h-9 rounded-full border-2 ${meta.color} ${isSelected ? 'border-white scale-125 z-20 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${wasJustCapturedByRival ? 'ring-4 ring-pink-400 animate-bounce' : isAdjacent ? 'ring-2 ring-yellow-300/90 animate-pulse' : (!isSelectingStart && status !== 'owned' ? 'opacity-70' : '')} hover:scale-115 transition-all duration-200 flex items-center justify-center`}
                                 >
                                     {status === 'owned' && <Flag size={15} className="text-white drop-shadow-md" />}
                                     {status === 'revolting' && <Activity size={15} className="text-black drop-shadow-md" />}
                                     {status !== 'owned' && status !== 'revolting' && <Sword size={14} className="text-white drop-shadow-md" />}
 
-                                    {status !== 'owned' ? (
+                                    {wasJustCapturedByRival ? (
+                                        <div className="absolute -top-2.5 -right-2 bg-pink-500 px-1.5 rounded-full border border-white text-[8px] font-black text-white shadow">
+                                            NEW!
+                                        </div>
+                                    ) : status !== 'owned' ? (
                                         <div className="absolute -top-1.5 -right-1.5 bg-slate-950/90 px-1 rounded-full border border-slate-600 text-[9px] font-bold text-amber-300">
                                             T{node.baseDifficulty}
                                         </div>
@@ -647,21 +704,21 @@ const ConquestMapPhase = ({
                         </div>
 
                         <div className="space-y-3">
-                            {/* Field Omyo Affinity Forecast */}
+                            {/* Kid-Friendly Region Weather Forecast */}
                             {regionOmyo && !isSelectingStart && (
                                 <div className="bg-indigo-950/60 p-3 rounded-lg border border-indigo-500/40 text-xs">
                                     <div className="flex items-center justify-between mb-1">
-                                        <span className="font-bold text-indigo-300">⚡ Field Omyo Affinity</span>
+                                        <span className="font-bold text-indigo-300">🌤️ Region Weather</span>
                                         {hasFullSquad && liveStatus !== 'owned' && (
                                             <span className={`font-bold ${fieldFit.color}`}>
-                                                {fieldFit.label} ({fieldFit.scorePct >= 0 ? '+' : ''}{fieldFit.scorePct}%)
+                                                {fieldFit.label}
                                             </span>
                                         )}
                                     </div>
-                                    <div className="text-slate-300 text-[11px]">{regionOmyo.desc}</div>
+                                    <div className="text-slate-200 text-[11px]">{KID_REGION_DESC[liveNode.region] || regionOmyo.desc}</div>
                                     {hasFullSquad && liveStatus !== 'owned' && fieldFit.rating === 'WEAK' && startRecruit && (
                                         <button onClick={startRecruit} className="mt-1.5 text-[11px] text-amber-300 underline hover:text-amber-200">
-                                            Swap squad in War Council to match field →
+                                            Swap squad to match weather →
                                         </button>
                                     )}
                                 </div>
@@ -669,29 +726,29 @@ const ConquestMapPhase = ({
 
                             {isSelectingStart ? (
                                 <div className="space-y-4">
-                                    <div className="text-amber-300 text-sm">
-                                        Select this province as your starting capital. Tier 1-2 provinces (Yamashiro, Yamato) offer a gentle opening.
+                                    <div className="text-amber-200 text-sm">
+                                        Make <b className="text-white">{liveNode.name}</b> your home castle! Tier 1–2 castles (like Yamashiro &amp; Yamato) have friendly starter neighbors.
                                     </div>
                                     <button
-                                        onClick={handleConfirmStart}
-                                        className="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors shadow-lg shadow-amber-900/50">
-                                        <Flag size={18} /> Confirm Capital
+                                        onClick={() => { triggerSound('click'); handleConfirmStart(); }}
+                                        className="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-3 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-amber-900/50">
+                                        <Flag size={18} /> Pick This Home Castle!
                                     </button>
                                 </div>
                             ) : liveStatus === 'owned' ? (
                                 <div className="space-y-3">
-                                    <div className="text-green-400 text-xs">Under your rule. Develop domestic infrastructure to compound income!</div>
+                                    <div className="text-green-400 text-xs">Your land! Upgrade farms, markets &amp; forts to earn more every turn.</div>
 
-                                    {/* Nobunaga's Ambition Province Domestic Development */}
+                                    {/* Upgrade Town */}
                                     <div className="bg-slate-800/90 p-3 rounded-lg border border-slate-700 space-y-2">
-                                        <div className="text-xs font-bold text-amber-300 uppercase">Province Development (内政)</div>
+                                        <div className="text-xs font-bold text-amber-300 uppercase">🏯 Upgrade Town</div>
                                         <button
                                             onClick={() => handleDevelopProvince(liveNode.id, 'farms')}
                                             disabled={dev.farms >= 3 || resources.gold < 35 * (dev.farms + 1)}
                                             className="w-full bg-emerald-900/50 hover:bg-emerald-800/60 disabled:opacity-45 border border-emerald-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
                                             <span className="flex items-center gap-1.5"><Wheat size={14} className="text-emerald-400" /> Farms Lv.{dev.farms}/3 <span className="text-slate-400">(+12🍚)</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.farms >= 3 ? 'MAX' : `${35 * (dev.farms + 1)}g`}</span>
+                                            <span className="text-yellow-300 font-mono">{dev.farms >= 3 ? 'MAX' : `${35 * (dev.farms + 1)}🪙`}</span>
                                         </button>
                                         <button
                                             onClick={() => handleDevelopProvince(liveNode.id, 'markets')}
@@ -699,26 +756,27 @@ const ConquestMapPhase = ({
                                             className="w-full bg-yellow-900/40 hover:bg-yellow-800/50 disabled:opacity-45 border border-yellow-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
                                             <span className="flex items-center gap-1.5"><Store size={14} className="text-yellow-400" /> Markets Lv.{dev.markets}/3 <span className="text-slate-400">(+10🪙)</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? 'MAX' : `${35 * (dev.markets + 1)}g`}</span>
+                                            <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? 'MAX' : `${35 * (dev.markets + 1)}🪙`}</span>
                                         </button>
                                         <button
                                             onClick={() => handleDevelopProvince(liveNode.id, 'forts')}
                                             disabled={dev.forts >= 3 || resources.gold < 45 * (dev.forts + 1)}
                                             className="w-full bg-purple-900/40 hover:bg-purple-800/50 disabled:opacity-45 border border-purple-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
-                                            <span className="flex items-center gap-1.5"><Castle size={14} className="text-purple-400" /> Fortress Lv.{dev.forts}/3 <span className="text-slate-400">(Def & ✨)</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.forts >= 3 ? 'MAX' : `${45 * (dev.forts + 1)}g`}</span>
+                                            <span className="flex items-center gap-1.5"><Castle size={14} className="text-purple-400" /> Fortress Lv.{dev.forts}/3 <span className="text-slate-400">(Def &amp; +2✨)</span></span>
+                                            <span className="text-yellow-300 font-mono">{dev.forts >= 3 ? 'MAX' : `${45 * (dev.forts + 1)}🪙`}</span>
                                         </button>
                                     </div>
 
-                                    {/* Captain Training */}
+                                    {/* Castle Guard Captain Training */}
                                     <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 text-xs text-slate-300 space-y-2">
-                                        <div className="font-bold text-purple-300">Captain Lv.{conquest.captainLevel || 1} / 10 (+{((conquest.captainLevel || 1) - 1) * 5}% Power)</div>
+                                        <div className="font-bold text-purple-300">🛡️ Guard Captain Lv.{conquest.captainLevel || 1} / 10 (+{((conquest.captainLevel || 1) - 1) * 5}% Power)</div>
+                                        <div className="text-[11px] text-slate-400">Your Guard Captain defends your castles from rival raids and powers up your whole team!</div>
                                         <button
                                             onClick={handleTrainCaptain}
                                             disabled={(conquest.captainLevel || 1) >= 10 || resources.gold < trainCost}
                                             className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors">
-                                            <Shield size={16} /> {(conquest.captainLevel || 1) >= 10 ? 'Captain Max Level' : `Train Captain (${trainCost}g)`}
+                                            <Shield size={16} /> {(conquest.captainLevel || 1) >= 10 ? 'Captain Max Level!' : resources.gold < trainCost ? `Need ${trainCost - resources.gold} more 🪙` : `Train Guard Captain (${trainCost}🪙)`}
                                         </button>
                                     </div>
                                 </div>
@@ -757,58 +815,89 @@ const ConquestMapPhase = ({
                                         </div>
                                     )}
 
-                                    {/* 3 Crisp, Non-Redundant Province Actions */}
-                                    <div className="flex flex-col gap-2.5 w-full">
-                                        {/* 1. March to Battle (with clean Manual / Auto-General toggle) */}
-                                        <div className="bg-slate-800/90 p-2 rounded-xl border border-slate-700 space-y-2">
-                                            <div className="flex items-center gap-1 text-[11px]">
+                                    {/* 3 Crisp, Non-Redundant Province Actions with Explicit Missing-Resource Reasons! */}
+                                    {(() => {
+                                        const missingGold = Math.max(0, invasionCosts.gold - resources.gold);
+                                        const missingRice = Math.max(0, invasionCosts.koku - resources.koku);
+                                        const marchDisabledReason = !isAdjacent
+                                            ? 'Must touch your land first'
+                                            : !hasFullSquad
+                                                ? 'Pick 5 heroes in Squad first'
+                                                : missingGold > 0 && missingRice > 0
+                                                    ? `Need +${missingGold}🪙 & +${missingRice}🍚`
+                                                    : missingGold > 0
+                                                        ? `Need ${missingGold} more 🪙 Gold`
+                                                        : missingRice > 0
+                                                            ? `Need ${missingRice} more 🍚 Rice`
+                                                            : null;
+
+                                        const missingSparkles = Math.max(0, peacefulCosts.prestige - (resources.socialCapital || 0));
+                                        const missingPeaceGold = Math.max(0, peacefulCosts.gold - resources.gold);
+                                        const missingTea = Math.max(0, peacefulCosts.tea - (resources.teaLeaves || 0));
+                                        const peaceDisabledReason = !isAdjacent
+                                            ? 'Must touch your land first'
+                                            : missingSparkles > 0
+                                                ? `Need ${missingSparkles} more ✨ Sparkles`
+                                                : missingPeaceGold > 0
+                                                    ? `Need ${missingPeaceGold} more 🪙 Gold`
+                                                    : missingTea > 0
+                                                        ? `Need ${missingTea} more 🍵 Tea`
+                                                        : null;
+
+                                        return (
+                                            <div className="flex flex-col gap-2.5 w-full">
+                                                {/* 1. March to Battle (with clean Manual / Auto-General toggle) */}
+                                                <div className="bg-slate-800/90 p-2 rounded-xl border border-slate-700 space-y-2">
+                                                    <div className="flex items-center gap-1 text-[11px]">
+                                                        <button
+                                                            onClick={() => setBattleMode('manual')}
+                                                            className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'manual' ? 'bg-orange-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+                                                        >
+                                                            ⚔️ Manual Control
+                                                        </button>
+                                                        <button
+                                                            onClick={() => setBattleMode('auto')}
+                                                            className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+                                                        >
+                                                            🤖 Auto-General
+                                                        </button>
+                                                    </div>
+                                                    <button
+                                                        disabled={Boolean(marchDisabledReason)}
+                                                        onClick={() => { triggerSound('click'); handleManualInvasion(liveNode, battleMode === 'auto'); }}
+                                                        className={`w-full font-black py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${!marchDisabledReason
+                                                            ? (battleMode === 'auto' ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg' : 'bg-orange-500 hover:bg-orange-400 text-black shadow-lg')
+                                                            : 'bg-slate-700 text-slate-300 cursor-not-allowed opacity-70'
+                                                            }`}>
+                                                        {battleMode === 'auto' ? <Bot size={16} /> : <Sword size={16} />}
+                                                        {marchDisabledReason || (battleMode === 'auto' ? 'Watch Auto-Battle!' : 'March to Battle!')}
+                                                    </button>
+                                                </div>
+
+                                                {/* 2. Quick Resolve */}
                                                 <button
-                                                    onClick={() => setBattleMode('manual')}
-                                                    className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'manual' ? 'bg-orange-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
-                                                >
-                                                    ⚔️ Manual Command
+                                                    disabled={Boolean(marchDisabledReason)}
+                                                    onClick={() => { triggerSound('click'); handleInvasion(liveNode); }}
+                                                    className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors text-xs ${!marchDisabledReason
+                                                        ? 'bg-red-700 hover:bg-red-600 text-white'
+                                                        : 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-65'
+                                                        }`}>
+                                                    <Zap size={14} /> {marchDisabledReason ? `Quick Battle (${marchDisabledReason})` : `Quick Battle (${(winChance * 100).toFixed(0)}% Win Chance)`}
                                                 </button>
+
+                                                {/* 3. Peaceful Invite (Zero-Battle Cozy Path!) */}
                                                 <button
-                                                    onClick={() => setBattleMode('auto')}
-                                                    className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
-                                                >
-                                                    🤖 Auto-General
+                                                    disabled={Boolean(peaceDisabledReason)}
+                                                    onClick={() => handlePeacefulInvite(liveNode)}
+                                                    className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors text-xs border ${!peaceDisabledReason
+                                                        ? 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white border-pink-300/60 shadow-lg'
+                                                        : 'bg-slate-800 cursor-not-allowed text-slate-400 border-slate-700'
+                                                        }`}>
+                                                    <HeartHandshake size={15} /> {peaceDisabledReason ? `Peaceful Invite (${peaceDisabledReason})` : `Peaceful Invite (${peacefulCosts.prestige}✨ · ${peacefulCosts.gold}🪙${peacefulCosts.tea ? ` · ${peacefulCosts.tea}🍵` : ''})`}
                                                 </button>
                                             </div>
-                                            <button
-                                                disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
-                                                onClick={() => handleManualInvasion(liveNode, battleMode === 'auto')}
-                                                className={`w-full font-black py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                    ? (battleMode === 'auto' ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg' : 'bg-orange-600 hover:bg-orange-500 text-white shadow-lg')
-                                                    : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
-                                                    }`}>
-                                                {battleMode === 'auto' ? <Bot size={16} /> : <Sword size={16} />}
-                                                {battleMode === 'auto' ? 'Delegate Auto-Battle' : 'March to Battle'}
-                                            </button>
-                                        </div>
-
-                                        {/* 2. Quick Resolve */}
-                                        <button
-                                            disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
-                                            onClick={() => handleInvasion(liveNode)}
-                                            className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                ? 'bg-red-700 hover:bg-red-600 text-white'
-                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
-                                                }`}>
-                                            <Zap size={14} /> Quick Resolve ({(winChance * 100).toFixed(0)}% Win Est.)
-                                        </button>
-
-                                        {/* 3. Peaceful Cultural Invitation (Zero-Battle Cozy Path!) */}
-                                        <button
-                                            disabled={!isAdjacent || !canAffordPeaceful}
-                                            onClick={() => handlePeacefulInvite(liveNode)}
-                                            className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors text-xs border ${isAdjacent && canAffordPeaceful
-                                                ? 'bg-gradient-to-r from-pink-700 to-purple-700 hover:from-pink-600 hover:to-purple-600 text-white border-pink-400/60 shadow-lg'
-                                                : 'bg-slate-800 cursor-not-allowed text-slate-500 border-slate-700'
-                                                }`}>
-                                            <HeartHandshake size={15} /> Peaceful Invite ({peacefulCosts.prestige}✨ · {peacefulCosts.gold}🪙{peacefulCosts.tea ? ` · ${peacefulCosts.tea}🍵` : ''})
-                                        </button>
-                                    </div>
+                                        );
+                                    })()}
                                 </div>
                             )}
                         </div>

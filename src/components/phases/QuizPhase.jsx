@@ -1,63 +1,110 @@
-import React from 'react';
-import { LIKERT, AXIS_META } from '../../modules/quiz.js';
-import { t, getQuizQuestion } from '../../modules/translations.js';
+import React, { useState } from 'react';
+import { ArrowLeft, Sparkles } from 'lucide-react';
+import { KID_QUIZ_QUESTIONS, scoreKidQuiz } from '../../data/kidFriendly.js';
+import { triggerSound } from '../../utils/battleUtils.js';
 
 const QuizPhase = ({
   phase,
-  quizQuestions,
-  quizIndex,
-  quizAnswers,
-  language,
-  setQuizIndex,
-  handleQuizAnswer
+  setPhase,
+  setUserMBTI,
+  setFactorScores
 }) => {
-  if (phase !== 'quiz' || quizQuestions.length === 0) return null;
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState({});
+
+  if (phase !== 'quiz') return null;
+
+  const currentQ = KID_QUIZ_QUESTIONS[step] || KID_QUIZ_QUESTIONS[0];
+  const total = KID_QUIZ_QUESTIONS.length;
+
+  const handleChoose = (optIdx) => {
+    triggerSound('click');
+    const updated = { ...answers, [step]: optIdx };
+    setAnswers(updated);
+
+    if (step < total - 1) {
+      setTimeout(() => setStep(step + 1), 160);
+    } else {
+      const result = scoreKidQuiz(updated);
+      setFactorScores(result.factorScores);
+      setUserMBTI(result.mbti);
+      setStep(0);
+      setAnswers({});
+      triggerSound('cozy');
+      setPhase('quiz_result');
+    }
+  };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center max-w-2xl mx-auto w-full">
-      <div className="bg-slate-900 rounded-3xl shadow-lg p-6 sm:p-8 w-full">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-sm font-mono text-slate-400">{quizIndex + 1} / {quizQuestions.length}</span>
-          <span className="text-xs px-2 py-1 rounded-full bg-slate-800 text-slate-300">
-            {AXIS_META[quizQuestions[quizIndex]?.axis]?.label || quizQuestions[quizIndex]?.axis}
+    <div
+      className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center w-full bg-cover bg-center relative"
+      style={{ backgroundImage: `url('${import.meta.env.BASE_URL}castle_bg.png')` }}
+    >
+      <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm pointer-events-none" />
+
+      <div className="relative z-10 bg-slate-900/95 border-2 border-amber-500/40 rounded-3xl shadow-2xl p-6 sm:p-8 w-full max-w-2xl space-y-5">
+        {/* Top Row: Always-available Exit Button + Progress */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            onClick={() => {
+              triggerSound('click');
+              setStep(0);
+              setAnswers({});
+              setPhase('intro');
+            }}
+            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
+          >
+            <ArrowLeft size={14} /> Exit to Title
+          </button>
+          <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+            <Sparkles size={14} /> Question {step + 1} of {total}
+          </span>
+          <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-bold">
+            {currentQ.title}
           </span>
         </div>
-        <h3 className="text-xl sm:text-2xl font-semibold leading-snug mb-6 text-white">
-          {getQuizQuestion(quizQuestions[quizIndex]?.id, language)}
+
+        {/* Question Prompt */}
+        <h3 className="text-xl sm:text-2xl font-black leading-snug text-white text-center py-2">
+          {currentQ.prompt}
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-          {LIKERT.map(opt => (
+
+        {/* 4 Fun Adventure Answer Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {currentQ.options.map((opt, idx) => (
             <button
-              key={opt.value}
-              onClick={() => handleQuizAnswer(opt.value)}
-              className={`px-3 py-3 rounded-xl border text-sm sm:text-base transition-all ${
-                quizAnswers[quizQuestions[quizIndex]?.id] === opt.value
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-slate-800 border-slate-700 hover:border-emerald-400 text-white'
+              key={idx}
+              onClick={() => handleChoose(idx)}
+              className={`p-4 rounded-2xl border-2 text-left transition-all flex items-center gap-3 hover:scale-[1.02] ${
+                answers[step] === idx
+                  ? 'bg-emerald-700/80 border-emerald-300 text-white'
+                  : 'bg-slate-800/90 border-slate-700 hover:border-amber-400 text-white'
               }`}
             >
-              {t(opt.value === 1 ? 'stronglyDisagree' : opt.value === 2 ? 'disagree' : opt.value === 3 ? 'neutral' : opt.value === 4 ? 'agree' : 'stronglyAgree', language)}
+              <span className="text-3xl shrink-0">{opt.emoji}</span>
+              <span className="text-sm font-bold leading-snug">{opt.label}</span>
             </button>
           ))}
         </div>
-        <div className="mt-6">
+
+        {/* Bottom Controls + Progress Bar */}
+        <div className="flex items-center justify-between pt-2">
           <button
-            onClick={() => setQuizIndex(Math.max(0, quizIndex - 1))}
-            disabled={quizIndex === 0}
-            className={`px-4 py-2 rounded-xl border ${
-              quizIndex === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:border-slate-400'
+            onClick={() => setStep(Math.max(0, step - 1))}
+            disabled={step === 0}
+            className={`px-4 py-2 rounded-xl border text-xs font-bold ${
+              step === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:border-slate-400'
             } bg-slate-800 border-slate-700 text-white`}
           >
-            {t('back', language)}
+            ← Previous
           </button>
-        </div>
-        <div className="mt-4">
-          <div className="h-2 rounded bg-slate-800 overflow-hidden">
+          <div className="flex-1 mx-4 h-2.5 rounded-full bg-slate-800 overflow-hidden">
             <div
-              className="h-full bg-emerald-500 transition-all"
-              style={{ width: `${((quizIndex + 1) / quizQuestions.length) * 100}%` }}
+              className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-300"
+              style={{ width: `${((step + 1) / total) * 100}%` }}
             />
           </div>
+          <span className="text-xs font-mono text-slate-400">{Math.round(((step + 1) / total) * 100)}%</span>
         </div>
       </div>
     </div>

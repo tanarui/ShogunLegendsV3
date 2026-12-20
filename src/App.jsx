@@ -1094,8 +1094,11 @@ export default function ShogunLegendsV3() {
     };
 
     let aiNotifications = [];
+    let lastTurnCapturedIds = [];
     let raidGoldBonus = 0;
     let stabilityDelta = taxRate <= 1.0 ? 3 : (taxRate > 1.2 ? -3 : 0);
+    // Fair AI tier cap: prevent rivals from swallowing T6-T7 boss fortresses like Musashi on Turn 1!
+    const maxAiTier = Math.min(7, 3 + Math.floor((conquest.gameTime || 0) / 2));
 
     aiFactions.forEach(ai => {
       const clanName = ai.split('_')[1].toUpperCase();
@@ -1109,7 +1112,7 @@ export default function ShogunLegendsV3() {
       let validTargets = [];
       MAP_NODES.forEach(mapNode => {
         const currentStatus = currentNodes.find(n => n.id === mapNode.id)?.status || 'hostile';
-        if (currentStatus === 'hostile') {
+        if (currentStatus === 'hostile' && (mapNode.baseDifficulty || 1) <= maxAiTier) {
           const isAdj = aiOwned.some(aio => {
             const aioMap = MAP_NODES.find(n => n.id === aio.id);
             return aioMap && getDist(aioMap, mapNode) < 25;
@@ -1122,8 +1125,9 @@ export default function ShogunLegendsV3() {
         const targetId = validTargets[Math.floor(Math.random() * validTargets.length)];
         currentNodes = currentNodes.filter(n => n.id !== targetId);
         currentNodes.push({ id: targetId, status: ai });
+        lastTurnCapturedIds.push(targetId);
         const targetName = MAP_NODES.find(n => n.id === targetId)?.name || targetId;
-        aiNotifications.push(`⚔️ ${clanName} claimed ${targetName}.`);
+        aiNotifications.push(`⚔️ ${clanName} claimed ${targetName}`);
       } else if (!hasTruce && (dip.goodwill || 0) < 60) {
         let playerTargets = [];
         MAP_NODES.forEach(mapNode => {
@@ -1179,6 +1183,7 @@ export default function ShogunLegendsV3() {
       ...prev,
       nodes: currentNodes,
       diplomacy: nextDiplomacy,
+      lastTurnCapturedIds,
       gameTime: (prev.gameTime || 0) + 1,
       stability: Math.max(0, Math.min(100, (prev.stability ?? 100) + stabilityDelta)),
       coalitionActive: ownedCount >= 10 || prev.coalitionActive
@@ -1506,12 +1511,9 @@ export default function ShogunLegendsV3() {
 
       <QuizPhase
         phase={phase}
-        language={language}
-        quizQuestions={quizQuestions}
-        quizIndex={quizIndex}
-        quizAnswers={quizAnswers}
-        setQuizIndex={setQuizIndex}
-        handleQuizAnswer={handleQuizAnswer}
+        setPhase={setPhase}
+        setUserMBTI={setUserMBTI}
+        setFactorScores={setFactorScores}
       />
 
       <QuizResultPhase
@@ -1520,6 +1522,7 @@ export default function ShogunLegendsV3() {
         userMBTI={userMBTI}
         factorScores={factorScores}
         profileHashcode={profileHashcode}
+        setPhase={setPhase}
         startRecruit={startRecruit}
         handleSaveProfile={handleSaveProfile}
       />
@@ -1636,7 +1639,7 @@ export default function ShogunLegendsV3() {
                     </div>
                     <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
                         <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">Army Leader</div>
-                        <div className="text-3xl font-bold text-blue-400 drop-shadow-md">{userMBTI}</div>
+                        <div className="text-3xl font-bold text-blue-400 drop-shadow-md">{userMBTI ? getHeroName(userMBTI, language) : 'Shogun'}</div>
                     </div>
                 </div>
 
@@ -1717,6 +1720,7 @@ export default function ShogunLegendsV3() {
         phase={phase}
         battleStats={battleStats}
         units={units}
+        heroStats={heroStats}
         isChallengeMode={isChallengeMode}
         isHellMode={isHellMode}
         isPvPMode={isPvPMode}

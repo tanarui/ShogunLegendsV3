@@ -4,6 +4,8 @@ import { CHARACTERS, MBTI_TYPES } from '../../data/gameData.js';
 import { hasProfile, loadProfile } from '../../modules/profile.js';
 import { getRoleColor } from '../../utils/gameUtils.js';
 import { t, getHeroName, getHeroTitle, getSkillName } from '../../modules/translations.js';
+import { getPersonalityBadge, ROLE_EXPLAINER } from '../../data/kidFriendly.js';
+import { triggerSound } from '../../utils/battleUtils.js';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
 
 const IntroPhase = ({
@@ -37,11 +39,11 @@ const IntroPhase = ({
         const ownedCount = profile?.conquest?.nodes?.filter(n => n.status === 'owned').length || 0;
 
         return (
-          <div className="relative z-10 w-full max-w-4xl bg-slate-900/85 p-6 sm:p-10 rounded-3xl shadow-2xl border border-amber-500/30 space-y-6">
+          <div className="relative z-10 w-full max-w-4xl bg-slate-900/90 p-6 sm:p-8 rounded-3xl shadow-2xl border border-amber-500/35 space-y-5">
             {/* Top Bar: Language Toggle */}
             <div className="flex items-center justify-between">
               <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                ⚔️ Sengoku Strategy &amp; Cozy Castle RPG
+                ⚔️ Samurai Adventure &amp; Cozy Castle Game
               </div>
               <div className="flex items-center gap-1 bg-slate-950/90 rounded-full p-1 border border-slate-700/60">
                 <button
@@ -59,38 +61,66 @@ const IntroPhase = ({
               </div>
             </div>
 
-            {/* Hero Header */}
-            <div className="text-center py-2">
-              <div className="flex justify-center gap-4 mb-3">
-                <SamuraiSprite role="Warlord" isPlayer={true} size={56} />
-                <SamuraiSprite role="Guardian" isPlayer={true} size={56} />
-                <SamuraiSprite role="Duelist" isPlayer={true} size={56} />
-                <SamuraiSprite role="Tactician" isPlayer={true} size={56} />
+            {/* Hero Header with Iconic Unique Samurai Sprites! */}
+            <div className="text-center py-1">
+              <div className="flex justify-center gap-4 mb-2">
+                <SamuraiSprite role="Warlord" heroKey="ENTP" isPlayer={true} size={60} />
+                <SamuraiSprite role="Guardian" heroKey="ESTP" isPlayer={true} size={60} />
+                <SamuraiSprite role="Duelist" heroKey="ISTP" isPlayer={true} size={60} />
+                <SamuraiSprite role="Tactician" heroKey="ESFJ" isPlayer={true} size={60} />
               </div>
-              <h1 className="text-5xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-orange-400 to-red-500 tracking-tight mb-2">
+              <h1 className="text-5xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 tracking-tight mb-2">
                 {t('title', language)}
               </h1>
-              <p className="text-slate-300 text-base sm:text-lg max-w-xl mx-auto">
-                Unite 20 provinces through tactical battles, compounding Omyo elements, or cozy Tea House harmony.
+              <p className="text-slate-200 text-base sm:text-lg max-w-2xl mx-auto">
+                Build your dream squad of samurai heroes! Unite all 20 lands of Japan through awesome battles — or grow a cozy village &amp; win friends with tea!
               </p>
             </div>
 
-            {/* Main Action Grid — Side-by-side on desktop so NOTHING clips offscreen! */}
+            {/* 3-Panel Mini Comic Story Hook */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="bg-slate-800/80 border border-amber-500/25 rounded-xl p-3 flex items-center gap-2.5">
+                <span className="text-2xl shrink-0">🏯</span>
+                <div>
+                  <div className="font-black text-amber-300">1. Divided Land</div>
+                  <div className="text-slate-300">20 castles &amp; 3 rival clans are racing to rule Japan!</div>
+                </div>
+              </div>
+              <div className="bg-slate-800/80 border border-blue-500/25 rounded-xl p-3 flex items-center gap-2.5">
+                <span className="text-2xl shrink-0">⚔️</span>
+                <div>
+                  <div className="font-black text-sky-300">2. Epic Battles</div>
+                  <div className="text-slate-300">Unleash super moves, Team Combos &amp; Bonus Turns!</div>
+                </div>
+              </div>
+              <div className="bg-slate-800/80 border border-pink-500/25 rounded-xl p-3 flex items-center gap-2.5">
+                <span className="text-2xl shrink-0">🍵</span>
+                <div>
+                  <div className="font-black text-pink-300">3. Or Cozy Peace!</div>
+                  <div className="text-slate-300">Farm rice, share tea &amp; invite neighbors peacefully!</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Main Action Grid */}
             <div className={`grid grid-cols-1 ${savedExists ? 'md:grid-cols-2' : ''} gap-4 items-stretch`}>
               {/* Primary New Campaign Card */}
               <div className="bg-gradient-to-br from-amber-950/70 via-slate-900 to-red-950/50 border-2 border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between gap-4">
                 <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-1">Grand Campaign</div>
-                  <h2 className="text-2xl font-black text-white mb-1">WAR FOR JAPAN</h2>
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-1">Grand Adventure</div>
+                  <h2 className="text-2xl font-black text-white mb-1">UNITE JAPAN!</h2>
                   <p className="text-xs text-slate-300">
-                    Pick your capital, lead 32 Sengoku warlords &amp; retainers, play tactical battles or build a cozy Castle Town to unify Japan peacefully.
+                    Pick your home castle, choose your hero leader, and play your way — fight tactical battles, let Auto-General battle for you, or run a cozy village!
                   </p>
                 </div>
                 <button
-                  onClick={startNewConquest || (() => setPhase('conquest_start_select'))}
-                  className="w-full bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-black font-black text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+                  onClick={() => {
+                    triggerSound('click');
+                    (startNewConquest || (() => setPhase('conquest_start_select')))();
+                  }}
+                  className="w-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black font-black text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
                 >
-                  <Sword size={20} /> Start Campaign
+                  <Sword size={20} /> Start Adventure
                 </button>
               </div>
 
@@ -102,25 +132,26 @@ const IntroPhase = ({
                       <span className="text-xs font-bold uppercase tracking-wider text-blue-300">{t('savedProfile', language)}</span>
                       <span className="text-xs font-mono text-yellow-400">#{profile?.hashcode || 'N/A'}</span>
                     </div>
-                    <div className="text-lg font-bold text-white">
-                      {profile?.mbti ? `${getHeroName(profile.mbti, language)} (${profile.mbti})` : 'Saved Campaign'}
+                    <div className="text-lg font-bold text-white flex items-center gap-2">
+                      {profile?.mbti && <SamuraiSprite role={CHARACTERS[profile.mbti]?.role} heroKey={profile.mbti} size={32} />}
+                      <span>{profile?.mbti ? getHeroName(profile.mbti, language) : 'Saved Adventure'}</span>
                     </div>
                     <div className="text-xs text-slate-300 mt-1 space-x-3">
-                      {ownedCount > 0 && <span className="text-emerald-400 font-bold">{ownedCount}/20 Provinces</span>}
+                      {ownedCount > 0 && <span className="text-emerald-400 font-bold">{ownedCount}/20 Lands United</span>}
                       {hasTeam && <span>{profile.placedUnits.length} Heroes Ready</span>}
                     </div>
                   </div>
                   <div className="flex gap-2">
                     <button
-                      onClick={handleLoadProfile}
+                      onClick={() => { triggerSound('click'); handleLoadProfile(); }}
                       className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <Play size={16} /> Continue Campaign
+                      <Play size={16} /> Continue Adventure
                     </button>
                     <button
                       onClick={handleClearProfile}
                       className="px-3 py-3 bg-slate-700 hover:bg-red-700 text-slate-300 hover:text-white rounded-xl transition-colors"
-                      title="Clear Saved Profile"
+                      title="Delete Saved Game"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -132,22 +163,22 @@ const IntroPhase = ({
             {/* Secondary Modes Strip */}
             <div className="flex flex-wrap justify-center gap-3 pt-1">
               <button
-                onClick={() => setPhase('quiz')}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
+                onClick={() => { triggerSound('click'); setPhase('quiz'); }}
+                className="px-4 py-2 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 text-xs font-bold text-emerald-100 flex items-center gap-1.5 transition-colors"
               >
-                <Sparkles size={14} className="text-amber-400" /> Personality Quiz (Find Your Warlord)
+                <Sparkles size={14} className="text-amber-300" /> 5-Question Hero Quiz!
               </button>
               <button
-                onClick={() => setPhase('select_mbti')}
+                onClick={() => { triggerSound('click'); setPhase('select_mbti'); }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
               >
-                <Compass size={14} className="text-purple-400" /> Quick Skirmish
+                <Compass size={14} className="text-purple-400" /> Quick Battle
               </button>
               <button
-                onClick={() => setPhase('pvp_entry')}
+                onClick={() => { triggerSound('click'); setPhase('pvp_entry'); }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
               >
-                <Bot size={14} className="text-pink-400" /> PvP Spectator
+                <Bot size={14} className="text-pink-400" /> Watch Team vs Team
               </button>
             </div>
           </div>
@@ -156,57 +187,69 @@ const IntroPhase = ({
 
       {phase === 'select_mbti' && (
         <div className="relative z-10 w-full max-w-5xl space-y-4">
-          <div className="bg-slate-900/90 border border-amber-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              {isConquestSetup && (
-                <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">
-                  Campaign Setup — Step 2 of 3
-                </div>
-              )}
-              <h2 className="text-2xl font-black text-white">Choose Your Shogun Leader</h2>
-              <p className="text-xs text-slate-400">Each warlord brings a unique role, signature skill, and natural Wa affinity.</p>
+          <div className="bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                {isConquestSetup && (
+                  <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">
+                    Adventure Setup — Step 2 of 3
+                  </div>
+                )}
+                <h2 className="text-2xl font-black text-white">Choose Your Hero Leader!</h2>
+                <p className="text-xs text-slate-300">Pick who leads your 5-hero squad! Every role plays differently — even low-ATK heroes cast super strong spells or protect the team.</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPhase(isConquestSetup ? 'conquest_start_select' : 'intro')}
+                  className="text-xs text-slate-300 hover:text-white px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 font-bold"
+                >
+                  ← Back
+                </button>
+                <button
+                  onClick={() => setPhase('quiz')}
+                  className="text-xs text-amber-200 hover:text-white px-3.5 py-2 rounded-lg bg-amber-900/60 border border-amber-500/50 font-bold"
+                >
+                  ✨ 5-Question Quiz
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setPhase(isConquestSetup ? 'conquest_start_select' : 'intro')}
-                className="text-xs text-slate-300 hover:text-white px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 font-bold"
-              >
-                ← Back
-              </button>
-              <button
-                onClick={() => setPhase('quiz')}
-                className="text-xs text-amber-200 hover:text-white px-3.5 py-2 rounded-lg bg-amber-900/50 border border-amber-500/50 font-bold"
-              >
-                ✨ Take Quiz Instead
-              </button>
+
+            {/* Crystal-Clear Role Guide explaining why ATK differs! */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+              {Object.entries(ROLE_EXPLAINER).map(([roleName, info]) => (
+                <div key={roleName} className="bg-slate-950/75 border border-slate-800 rounded-xl px-2.5 py-1.5">
+                  <div className="font-bold text-white">{info.icon} {roleName} <span className="text-amber-300">· {info.short}</span></div>
+                  <div className="text-slate-400 text-[10px] leading-snug">{info.tip}</div>
+                </div>
+              ))}
             </div>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {MBTI_TYPES.map(typeKey => {
               const char = CHARACTERS[typeKey];
+              const badge = getPersonalityBadge(typeKey);
               return (
                 <button
                   key={typeKey}
-                  onClick={() => handleMBTISelect(typeKey)}
-                  className="p-3 bg-slate-900/90 rounded-xl hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition-all text-left flex flex-col justify-between gap-2 group hover:scale-[1.02]"
+                  onClick={() => { triggerSound('click'); handleMBTISelect(typeKey); }}
+                  className="p-3 bg-slate-900/95 rounded-xl hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition-all text-left flex flex-col justify-between gap-2 group hover:scale-[1.02]"
                 >
                   <div className="flex items-center gap-2.5">
-                    <SamuraiSprite role={char.role} isPlayer={true} size={42} />
+                    <SamuraiSprite role={char.role} heroKey={typeKey} isPlayer={true} size={46} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1 flex-wrap">
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border border-current ${getRoleColor(char.role, false)}`}>
-                          {char.role}
+                          {ROLE_EXPLAINER[char.role]?.icon} {char.role}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-400">{typeKey}</span>
                       </div>
-                      <div className="font-bold text-sm text-white truncate group-hover:text-amber-300">
+                      <div className="font-bold text-sm text-white truncate group-hover:text-amber-300 mt-0.5">
                         {getHeroName(typeKey, language)}
                       </div>
-                      <div className="text-[10px] text-slate-400 truncate">{getHeroTitle(typeKey, language)}</div>
+                      <div className="text-[10px] text-amber-200/80 truncate">{badge.icon} {badge.label}</div>
                     </div>
                   </div>
-                  <div className="text-[11px] bg-black/35 rounded-lg p-2 border border-slate-800">
+                  <div className="text-[11px] bg-black/40 rounded-lg p-2 border border-slate-800">
                     <div className="text-amber-300 font-bold truncate">★ {getSkillName(typeKey, language)}</div>
                     <div className="text-slate-300 text-[10px] truncate">{char.desc}</div>
                   </div>

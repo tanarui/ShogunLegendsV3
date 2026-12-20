@@ -7,42 +7,46 @@ import { getRelationScore, getWaLevel } from './profile.js';
 
 // Buildable Castle Town structures
 export const BUILDING_COSTS = {
-    House: { gold: 0, koku: 0, label: 'Hero House', icon: '🏠', desc: 'Quarter a warrior. Adjacent friends gain Wa battle bonuses!' },
-    RicePaddy: { gold: 30, koku: 0, label: 'Rice Paddy', icon: '🌾', desc: 'Cozy farm! Harvest +25 Koku every turn.' },
-    TeaGarden: { gold: 45, koku: 0, label: 'Tea Garden', icon: '🍃', desc: 'Harvest +1 Tea Leaf & +6 Cultural Prestige every turn.' },
-    SakuraGarden: { gold: 60, koku: 0, label: 'Sakura Garden', icon: '🌸', desc: '+14 Cultural Prestige/turn & +5 Wa/turn to adjacent houses!' },
-    Shrine: { gold: 80, koku: 40, label: 'Omyo Shrine', icon: '⛩️', desc: '+10% Koku, +5% Gold, +1.2% Omyo Alpha & buffs adjacent heroes.' }
+    House: { gold: 0, koku: 0, label: 'Hero House', icon: '🏠', yieldBadge: '+Stats w/ Friends', desc: 'A cozy home for a hero! Neighbors become friends and gain battle buffs.' },
+    RicePaddy: { gold: 30, koku: 0, label: 'Rice Paddy', icon: '🌾', yieldBadge: '+25🍚 every turn', desc: 'Golden rice farm! Harvest +25 Rice every single turn.' },
+    TeaGarden: { gold: 45, koku: 0, label: 'Tea Garden', icon: '🍃', yieldBadge: '+1🍵 · +6✨/turn', desc: 'Pick +1 Tea Leaf & +6 Sparkles every turn for the Tea House!' },
+    SakuraGarden: { gold: 60, koku: 0, label: 'Sakura Tree', icon: '🌸', yieldBadge: '+14✨ · +Friends', desc: '+14 Sparkles/turn & boosts Friendship (+5) for nearby houses!' },
+    Shrine: { gold: 80, koku: 40, label: 'Magic Shrine', icon: '⛩️', yieldBadge: '+10% All +Buffs', desc: '+10% Rice, +5% Gold, faster Magic Season growth & buffs adjacent heroes!' }
 };
 
-// Nobunaga's Ambition-inspired Clan Edicts (National Policies)
+// Clan Rules (National Policies)
 export const CLAN_EDICTS = {
     balanced: {
         id: 'balanced',
         name: 'Balanced Rule',
+        jpSub: 'Steady Governance',
         icon: '⚖️',
-        short: '+5% All Yields & +3% Stability/turn',
-        desc: 'Steady governance that nurtures farms, trade, and morale evenly.'
+        short: '+5% All Income & +3% 😊 Happiness/turn',
+        desc: 'Keeps farms, gold, and townsfolk happy and growing steadily.'
     },
     free_markets: {
         id: 'free_markets',
-        name: 'Rakuichi Rakuza',
+        name: 'Open Markets',
+        jpSub: 'Rakuichi Rakuza',
         icon: '🪙',
-        short: '+30% Gold Income & Liquidity/Growth Omyo Tilt',
-        desc: 'Open free markets across your provinces to accelerate treasury growth.'
+        short: '+30% Gold Income & boosts 🔥 Fire / 🌊 River',
+        desc: 'Bustling town markets bring in tons of shiny Gold every turn!'
     },
     standing_army: {
         id: 'standing_army',
-        name: 'Heino Bunri',
+        name: 'Super Training',
+        jpSub: 'Heino Bunri',
         icon: '⚔️',
-        short: '+12% Army Combat Power & -15% Supply Cost',
-        desc: 'Professionalize your samurai corps for sharper military campaigns.'
+        short: '+12% Battle Power & -15% March Cost',
+        desc: 'Extra dojo training makes your 5-hero squad hit harder for less Rice & Gold!'
     },
     way_of_tea: {
         id: 'way_of_tea',
         name: 'Way of Tea',
+        jpSub: 'Peaceful Harmony',
         icon: '🍵',
-        short: '+50% Cultural Prestige, +1 Tea/turn & -20% Peaceful Invite Cost',
-        desc: 'Sponsor tea masters and artists to unite Japan through harmony and charm.'
+        short: '+50% ✨ Sparkles, +1🍵/turn & -20% Peaceful Invite Cost',
+        desc: 'Spread cozy charm across Japan so rival castles join you without fighting!'
     }
 };
 
