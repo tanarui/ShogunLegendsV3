@@ -38,9 +38,14 @@ const TeaHousePhase = ({
 
     const [selectedHeroes, setSelectedHeroes] = useState([]);
     const [selectedBlend, setSelectedBlend] = useState(TEA_BLENDS[0]);
+    const [showAllClan, setShowAllClan] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [result, setResult] = useState(null);
     const [errorMsg, setErrorMsg] = useState('');
+
+    const visibleGuests = showAllClan || placedUnits.length === 0
+        ? allGuests
+        : allGuests.filter(h => squadSet.has(h.mbti));
 
     const toggleHero = (hero) => {
         setErrorMsg('');
@@ -129,30 +134,44 @@ const TeaHousePhase = ({
                 <div className="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Selection Panel */}
                     <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                        <div className="flex justify-between items-center mb-3">
-                            <h3 className="font-bold text-gray-300 text-sm">1. Select 2 Guests</h3>
-                            <span className="text-xs text-pink-300 font-mono">✨ {resources.socialCapital || 0} Prestige · 🍵 {resources.teaLeaves} Tea</span>
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+                            <h3 className="font-bold text-gray-200 text-sm">1. Pick 2 Guests</h3>
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs text-pink-300 font-mono">✨ {resources.socialCapital || 0} · 🍵 {resources.teaLeaves}</span>
+                                {placedUnits.length > 0 && (
+                                    <button
+                                        onClick={() => setShowAllClan(!showAllClan)}
+                                        className="text-[10px] px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold"
+                                    >
+                                        {showAllClan ? 'Squad Only (5)' : `All Clan (${allGuests.length})`}
+                                    </button>
+                                )}
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">
-                            {allGuests.map(hero => {
+                            {visibleGuests.map(hero => {
                                 const isSelected = selectedHeroes.some(h => h.mbti === hero.mbti);
-                                const inSquad = squadSet.has(hero.mbti);
+                                const firstSel = selectedHeroes.length === 1 && !isSelected ? selectedHeroes[0] : null;
+                                const pairWa = firstSel ? getRelationScore(relations, firstSel.mbti, hero.mbti) : null;
+                                const pairLv = pairWa !== null ? getWaLevel(pairWa) : null;
                                 return (
                                     <button
                                         key={hero.mbti}
                                         onClick={() => toggleHero(hero)}
-                                        className={`p-2 rounded border text-left transition-all ${isSelected
-                                            ? 'bg-green-800 border-green-400 ring-2 ring-green-400/50'
-                                            : inSquad
-                                                ? 'bg-blue-950/60 border-blue-500/50 hover:bg-blue-900/60'
-                                                : 'bg-slate-700 border-slate-600 hover:bg-slate-600'
+                                        className={`p-2.5 rounded-xl border text-left transition-all ${isSelected
+                                            ? 'bg-emerald-800 border-emerald-400 ring-2 ring-emerald-400/50'
+                                            : 'bg-slate-700/90 border-slate-600 hover:border-emerald-400/60'
                                         }`}
                                     >
                                         <div className="flex items-center justify-between gap-1">
-                                            <span className="text-[10px] font-mono text-gray-400">{getPureMBTI(hero.mbti)}</span>
-                                            {inSquad && <span className="text-[8px] px-1 rounded bg-blue-600 text-white font-bold">SQUAD</span>}
+                                            <span className="text-[10px] text-slate-300">{hero.role}</span>
+                                            {pairWa !== null && (
+                                                <span className={`text-[10px] font-bold font-mono ${pairLv === 'GOOD' ? 'text-emerald-400' : pairLv === 'BAD' ? 'text-red-400' : 'text-amber-300'}`}>
+                                                    Wa {pairWa}
+                                                </span>
+                                            )}
                                         </div>
-                                        <div className="text-xs font-bold truncate mt-0.5">{hero.name}</div>
+                                        <div className="text-xs font-bold text-white truncate mt-0.5">{hero.name}</div>
                                     </button>
                                 );
                             })}

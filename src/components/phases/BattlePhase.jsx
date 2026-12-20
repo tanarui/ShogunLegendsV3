@@ -10,6 +10,7 @@ import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
 import { getSkillTargetMode } from '../../utils/battleUtils.js';
 import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
 import UnitCard from '../UnitCard.jsx';
+import { BattleClashStage, SamuraiSprite } from '../SamuraiArt.jsx';
 
 const BattlePhase = ({
   phase,
@@ -37,7 +38,8 @@ const BattlePhase = ({
   battleStats,
   isPvPMode,
   language,
-  processing
+  processing,
+  battleFx
 }) => {
   // Sequential aura animation - show each unit's aura one by one (one-time at battle start)
   const [auraSequence, setAuraSequence] = useState({});
@@ -558,239 +560,153 @@ const BattlePhase = ({
         </div>
       )}
 
-      {/* Factor Returns Impact Banner */}
-      {factorReturns && units.filter(u => u.isPlayer).length > 0 && (
-        <div className="bg-gradient-to-r from-yellow-900/50 to-orange-900/50 border-b border-yellow-700/50 px-4 py-2 shrink-0">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUp size={16} className="text-yellow-400" />
-              <span className="text-xs font-bold text-yellow-300">FACTOR RETURNS IMPACT:</span>
-              <button
-                onClick={() => setShowOmyoImpact(true)}
-                className="ml-2 px-2 py-0.5 rounded bg-purple-700/70 hover:bg-purple-600 text-[10px] font-bold text-white border border-purple-400/50 transition-colors"
+      {/* Compact Top Omyo Bar + Turn Order */}
+      <div className="bg-slate-950/95 border-b border-slate-800 px-4 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Turn Order:</span>
+          {turnQueue.slice(0, 6).map((id, i) => {
+            const u = units.find(x => x.id === id);
+            if (!u || u.isDead) return null;
+            return (
+              <span
+                key={`${id}-${i}`}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
               >
-                View Charts
-              </button>
-            </div>
-            <div className="flex gap-4 text-[10px]">
-              {Object.entries(factorReturns).map(([factor, returns]) => {
-                const ret = parseFloat(returns);
-                const isPositive = ret >= 0;
-                const impact = units.filter(u => u.isPlayer).some(u => u.factorMods && (
-                  (factor === 'Quality' && (u.factorMods.def !== 0 || u.factorMods.hp !== 0)) ||
-                  (factor === 'Momentum' && (u.factorMods.spd !== 0 || u.factorMods.atk !== 0)) ||
-                  (factor === 'Value' && (u.factorMods.hp !== 0 || u.factorMods.def !== 0)) ||
-                  (factor === 'Growth' && (u.factorMods.atk !== 0 || u.factorMods.mp !== 0)) ||
-                  (factor === 'LowVol' && (u.factorMods.def !== 0 || u.factorMods.hp !== 0)) ||
-                  (factor === 'Size' && (u.factorMods.spd !== 0 || u.factorMods.atk !== 0)) ||
-                  (factor === 'Yield' && (u.factorMods.mp !== 0 || u.factorMods.hp !== 0)) ||
-                  (factor === 'Liquidity' && (u.factorMods.spd !== 0 || u.factorMods.mp !== 0))
-                ));
-                if (!impact) return null;
-                return (
-                  <div key={factor} className={`${isPositive ? 'text-green-400' : 'text-red-400'}`}>
-                    {AXIS_META[factor]?.label || factor}: {isPositive ? '+' : ''}{(ret * 100).toFixed(1)}%
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="text-[9px] text-yellow-200/80 mt-1">
-            Check hero cards below for stat modifications. Green = boosted, Red = weakened.
-          </div>
+                {u.name.split(' ')[0]}
+              </span>
+            );
+          })}
         </div>
-      )}
+        <div className="flex items-center gap-2 shrink-0">
+          {factorReturns && (
+            <button
+              onClick={() => setShowOmyoImpact(true)}
+              className="px-2.5 py-1 rounded-lg bg-purple-700/80 hover:bg-purple-600 text-[11px] font-bold text-white border border-purple-400/50 transition-colors flex items-center gap-1"
+            >
+              <TrendingUp size={13} /> Omyo Charts
+            </button>
+          )}
+          <button
+            onClick={() => setShowHelp(!showHelp)}
+            className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
+            title="Battle Key"
+          >
+            <HelpCircle size={16} />
+          </button>
+        </div>
+      </div>
 
-      <div className="flex-1 bg-slate-900/50 p-2 flex items-center justify-center gap-2 border-b border-slate-800 relative">
-        {/* Help Icon */}
-        <div className="absolute top-2 right-2 cursor-pointer z-20 text-gray-500 hover:text-white" onClick={() => setShowHelp(!showHelp)}>
-          <HelpCircle size={20}/>
-        </div>
-        {units.filter(u => !u.isPlayer).map((u, i) => (
+      {/* Enemy Vanguard Row */}
+      <div className="flex-1 bg-gradient-to-b from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
+        {units.filter(u => !u.isPlayer).map((u) => (
           <UnitCard key={u.id} unit={u} onClick={() => { if(selectedAction && !processing && activeUnit?.isPlayer && !isAutoBattle) handleAction(selectedAction, u.id); }} currentActorId={currentActorId} selectedAction={selectedAction} processing={processing} units={units} showAura={auraSequence[u.id] || false} activeUnit={activeUnit} language={language} />
         ))}
       </div>
 
-      <div className="bg-black flex flex-col border-y border-slate-800 shrink-0">
-        <div className="h-20 px-4 py-1 flex flex-col justify-end gap-0.5 text-xs text-green-400 font-mono overflow-hidden bg-black/50 border-b border-white/10">
-          {battleLog.slice(-4).map((log, idx) => (
-            <div key={idx} className="truncate opacity-75" style={{ opacity: idx === 3 ? 1 : 0.5 + (idx * 0.15) }}>
-              {`> ${log}`}
-            </div>
-          ))}
-        </div>
-        <div className="h-10 px-4 flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-hide">
-          <span className="text-[10px] text-gray-500 font-bold uppercase sticky left-0 bg-black z-10 pr-2">NEXT:</span>
-          {turnQueue.slice(0, 10).map((id, i) => {
-            const u = units.find(x => x.id === id);
-            return u ? (
-              <div key={i} className={`w-6 h-6 rounded flex items-center justify-center text-[10px] font-bold border ${u.isPlayer?'bg-blue-900 border-blue-500':'bg-red-900 border-red-500'}`}>{u.role[0]}</div>
-            ) : null;
-          })}
-        </div>
-      </div>
+      {/* Center Gundam-Eternal-Style Icon Clash Arena! */}
+      <BattleClashStage battleFx={battleFx} battleLog={battleLog} />
 
-      <div className="flex-1 bg-slate-900/50 p-2 flex items-center justify-center gap-2 border-t border-slate-800 relative">
-        {units.filter(u => u.isPlayer).map((u, i) => (
+      {/* Player Vanguard Row */}
+      <div className="flex-1 bg-gradient-to-t from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
+        {units.filter(u => u.isPlayer).map((u) => (
           <UnitCard key={u.id} unit={u} onClick={() => { if(selectedAction && u.isPlayer && !processing && activeUnit?.isPlayer && !isAutoBattle) handleAction(selectedAction, u.id); }} currentActorId={currentActorId} selectedAction={selectedAction} processing={processing} units={units} showAura={auraSequence[u.id] || false} activeUnit={activeUnit} language={language} />
         ))}
-        
-        {/* Auto Battle Toggle Button - Always accessible during battle (hidden in PvP mode) */}
+
+        {/* Auto Battle Toggle Button */}
         {!isPlayerDemoralized && !isPvPMode && (
-          <div className="absolute bottom-2 right-2 z-30">
+          <div className="absolute bottom-2 right-3 z-30">
             <button
               onClick={() => setIsAutoBattle(!isAutoBattle)}
-              className={`px-3 py-1.5 rounded-lg font-bold text-xs flex items-center gap-2 transition-all ${
-                isAutoBattle 
-                  ? 'bg-green-600 hover:bg-green-700 text-white border-2 border-green-400 shadow-[0_0_10px_rgba(34,197,94,0.5)]' 
-                  : 'bg-slate-700 hover:bg-slate-600 text-gray-300 border-2 border-slate-600'
+              className={`px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 transition-all ${
+                isAutoBattle
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-2 border-emerald-300 shadow-[0_0_12px_rgba(34,197,94,0.5)]'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
               }`}
-              title={isAutoBattle ? 'Disable Auto Battle' : 'Enable Auto Battle'}
             >
-              {isAutoBattle ? <Pause size={14} /> : <Play size={14} />}
+              {isAutoBattle ? <Pause size={13} /> : <Play size={13} />}
               <span>{isAutoBattle ? 'AUTO: ON' : 'AUTO: OFF'}</span>
             </button>
           </div>
         )}
       </div>
 
-      <div className="h-36 bg-slate-900 border-t border-slate-800 p-2">
-
+      {/* Clean Command Tray */}
+      <div className="h-32 bg-slate-900/95 border-t border-slate-700 px-4 py-2.5 shrink-0">
         {isPvPMode ? (
-          <div className="h-full flex flex-col items-center justify-center text-purple-400 border border-purple-900 bg-black/50 rounded">
-            <Bot size={32} className="mb-2"/>
-            <div className="font-black text-xl">SPECTATOR MODE</div>
-            <div className="text-xs text-gray-400">PvP Auto Battle - Both teams controlled by AI</div>
+          <div className="h-full flex flex-col items-center justify-center text-purple-400 border border-purple-900 bg-black/50 rounded-xl">
+            <Bot size={28} className="mb-1" />
+            <div className="font-black text-lg">SPECTATOR MODE</div>
+            <div className="text-xs text-gray-400">PvP Auto Battle</div>
           </div>
         ) : isPlayerDemoralized && activeUnit?.isPlayer ? (
-          <div className="h-full flex flex-col items-center justify-center text-red-500 animate-pulse border border-red-900 bg-black/50 rounded">
-            <HeartCrack size={32} className="mb-2"/>
-            <div className="font-black text-xl">DEMORALIZED</div>
-            <div className="text-xs text-gray-400">AUTO BATTLE ACTIVE</div>
+          <div className="h-full flex flex-col items-center justify-center text-red-500 animate-pulse border border-red-900 bg-black/50 rounded-xl">
+            <HeartCrack size={28} className="mb-1" />
+            <div className="font-black text-lg">DEMORALIZED</div>
           </div>
         ) : isAutoBattle && activeUnit?.isPlayer ? (
-          <div className="h-full flex flex-col items-center justify-center text-green-400 animate-pulse border border-green-900 bg-black/50 rounded">
-            <Bot size={32} className="mb-2"/>
-            <div className="font-black text-xl">AUTO BATTLE</div>
-            <div className="text-xs text-gray-400">AI is controlling your units</div>
-            <button
-              onClick={() => setIsAutoBattle(false)}
-              className="mt-2 px-4 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded text-xs font-bold transition-all"
-            >
-              Disable Auto
+          <div className="h-full flex items-center justify-center gap-4 text-emerald-300 border border-emerald-800/70 bg-emerald-950/30 rounded-xl px-4">
+            <Bot size={28} className="animate-pulse" />
+            <div>
+              <div className="font-black text-base">AUTO-GENERAL IN COMMAND</div>
+              <div className="text-xs text-slate-300">Your vanguard is fighting automatically using your Castle Wa &amp; Omyo bonuses.</div>
+            </div>
+            <button onClick={() => setIsAutoBattle(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold border border-slate-600">
+              Take Control
             </button>
           </div>
         ) : activeUnit?.isPlayer ? (
-          <div className="h-full flex gap-2 max-w-lg mx-auto relative">
-            <div className="w-28 bg-slate-800 rounded p-2 flex flex-col justify-center items-center border border-slate-700">
-              <span className="font-bold text-sm text-center truncate w-full">{activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}</span>
-              <span className="text-xs text-blue-400 mt-1">{activeUnit.currentMp} MP</span>
-
-              {/* LIVE STATS DISPLAY */}
-              <div className="w-full mt-2 pt-2 border-t border-slate-600 text-[9px] space-y-1">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">ATK</span>
-                  <div className="flex items-center gap-1">
-                    <span className={activeEff.atk < activeUnit.atk ? 'text-red-400' : 'text-green-400'}>
-                      {activeEff.atk}
-                    </span>
-                    <span className="text-gray-500">/</span>
-                    <span className="text-gray-400">{activeUnit.atk}</span>
-                    {activeUnit.baseAtk !== undefined && activeUnit.baseAtk !== activeUnit.atk && (
-                      <>
-                        <span className="text-gray-600">/</span>
-                        <span className="text-blue-400" title="Base stat (before factor mods)">{activeUnit.baseAtk}</span>
-                      </>
-                    )}
-                  </div>
+          <div className="h-full flex gap-3 max-w-2xl mx-auto items-stretch">
+            {/* Active Hero Portrait & Clean Readable Stats */}
+            <div className="w-44 bg-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5 border border-amber-500/40 shrink-0">
+              <SamuraiSprite role={activeUnit.role} isPlayer={true} size={46} />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-xs text-white truncate">{activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}</div>
+                <div className="text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp} / {activeUnit.maxMp} MP</div>
+                <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300 mt-1">
+                  <span>ATK <b className="text-red-300">{activeEff.atk}</b></span>
+                  <span>DEF <b className="text-blue-300">{activeEff.def}</b></span>
+                  <span>SPD <b className="text-cyan-300">{activeUnit.spd}</b></span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">DEF</span>
-                  <div className="flex items-center gap-1">
-                    <span className={activeEff.def < activeUnit.def ? 'text-red-400' : 'text-green-400'}>
-                      {activeEff.def}
-                    </span>
-                    <span className="text-gray-500">/</span>
-                    <span className="text-gray-400">{activeUnit.def}</span>
-                    {activeUnit.baseDef !== undefined && activeUnit.baseDef !== activeUnit.def && (
-                      <>
-                        <span className="text-gray-600">/</span>
-                        <span className="text-blue-400" title="Base stat (before factor mods)">{activeUnit.baseDef}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">SPD</span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-gray-400">{activeUnit.spd}</span>
-                    {activeUnit.baseSpd !== undefined && activeUnit.baseSpd !== activeUnit.spd && (
-                      <>
-                        <span className="text-gray-600">/</span>
-                        <span className="text-blue-400" title="Base stat (before factor mods)">{activeUnit.baseSpd}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-400">HP</span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-gray-400">{activeUnit.maxHp}</span>
-                    {activeUnit.baseHp !== undefined && activeUnit.baseHp !== activeUnit.maxHp && (
-                      <>
-                        <span className="text-gray-600">/</span>
-                        <span className="text-blue-400" title="Base stat (before factor mods)">{activeUnit.baseHp}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="text-[8px] text-center text-yellow-500 mt-1">
-                  {Math.floor(activeEff.multiplier * 100)}% Effectiveness
-                </div>
-                {activeUnit.isPlayer && (activeUnit.baseAtk !== activeUnit.atk || activeUnit.baseDef !== activeUnit.def || activeUnit.baseSpd !== activeUnit.spd || activeUnit.baseHp !== activeUnit.maxHp) && (
-                  <div className="text-[8px] text-center text-blue-400 mt-1 border-t border-slate-600 pt-1">
-                    Blue = Base (pre-factor)
-                  </div>
-                )}
               </div>
             </div>
+
+            {/* Crisp Tactical Command Buttons */}
             <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2">
-              <button 
-                disabled={processing || !activeUnit?.isPlayer || isAutoBattle} 
-                onClick={() => handleAction('attack')} 
-                className={`rounded bg-red-700 font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${selectedAction==='attack'?'ring-2 ring-white':''}`}
+              <button
+                disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
+                onClick={() => handleAction('attack')}
+                className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
               >
-                <Sword size={16}/> {t('attack', language)}
-              </button>
-              <button 
-                disabled={processing || !activeUnit?.isPlayer || isAutoBattle} 
-                onClick={() => handleAction('defend')} 
-                className="rounded bg-blue-800 font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Shield size={16}/> {t('guard', language)}
+                <Sword size={16} /> {selectedAction === 'attack' ? '🎯 Click an Enemy!' : t('attack', language)}
               </button>
               <button
-                onClick={() => {
-                  if(activeUnit.currentMp >= activeUnit.skillCost) handleAction('skill');
-                }}
+                disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
+                onClick={() => handleAction('defend')}
+                className="rounded-xl bg-gradient-to-r from-blue-800 to-blue-700 hover:from-blue-700 hover:to-blue-600 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 transition-all"
+              >
+                <Shield size={16} /> {t('guard', language)} <span className="text-[10px] font-normal text-blue-200">(+15 MP)</span>
+              </button>
+              <button
+                onClick={() => { if (activeUnit.currentMp >= activeUnit.skillCost) handleAction('skill'); }}
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle || activeUnit.currentMp < activeUnit.skillCost || getSkillTargetMode(activeUnit.skillName) === 'passive'}
-                className={`col-span-2 rounded bg-purple-700 hover:bg-purple-600 font-bold text-sm flex flex-col items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed ${selectedAction==='skill'?'ring-2 ring-white':''}`}
+                className={`col-span-2 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 font-bold text-sm flex flex-col items-center justify-center disabled:opacity-40 transition-all ${selectedAction === 'skill' ? 'ring-2 ring-white scale-[1.01]' : ''}`}
               >
                 <div className="flex items-center gap-2">
-                  <Star size={16}/> {activeUnit.mbti ? getSkillName(activeUnit.mbti, language) : activeUnit.skillName}
-                  <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded text-blue-300">{activeUnit.skillCost} MP</span>
+                  <Star size={15} className="text-amber-300" />
+                  <span>{activeUnit.mbti ? getSkillName(activeUnit.mbti, language) : activeUnit.skillName}</span>
+                  <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded-full text-sky-300 font-mono">{activeUnit.skillCost} MP</span>
                 </div>
-                <span className="text-[10px] opacity-90 font-normal truncate max-w-full px-2">
+                <span className="text-[10px] text-purple-100/90 font-normal truncate max-w-full px-2">
                   {selectedAction === 'skill'
-                    ? (getSkillTargetMode(activeUnit.skillName) === 'ally' ? '👆 Click an ALLY to heal' : '👆 Click an ENEMY target')
+                    ? (getSkillTargetMode(activeUnit.skillName) === 'ally' ? '💚 Click a glowing ALLY card to heal' : '🎯 Click a glowing ENEMY card')
                     : (activeUnit.mbti ? getSkillDesc(activeUnit.mbti, language) : activeUnit.desc)}
                 </span>
               </button>
             </div>
           </div>
         ) : (
-          <div className="h-full flex items-center justify-center text-gray-500 animate-pulse">
-            {activeUnit ? <><Bot size={16} className="mr-2"/> Enemy Turn...</> : "Processing..."}
+          <div className="h-full flex items-center justify-center text-slate-400 text-sm font-semibold animate-pulse">
+            {activeUnit ? <><Bot size={16} className="mr-2 text-red-400" /> {activeUnit.name}'s Turn...</> : "Advancing Turn..."}
           </div>
         )}
       </div>

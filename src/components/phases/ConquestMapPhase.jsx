@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Flag, Sword, Shield, Activity, Zap, Coins, Crown, X, Users, Bot, Sparkles, HeartHandshake, Wheat, Store, Castle } from 'lucide-react';
+import { Flag, Sword, Shield, Activity, Zap, Coins, Crown, X, Users, Bot, Sparkles, HeartHandshake, Wheat, Store, Castle, ArrowRight } from 'lucide-react';
 import { MAP_NODES, REGION_OMYO_AFFINITY } from '../../data/mapData';
 import { getWaBonus } from '../../utils/gameUtils';
 import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS } from '../../modules/economy';
 import { evaluateSquadFieldFit } from '../../modules/factorReturns';
-import ResourcePanel from '../shared/ResourcePanel';
 
 const FACTION_META = {
     owned: { label: 'Your Clan', color: 'bg-green-600/95 border-green-300', badge: 'text-green-400' },
@@ -37,6 +36,7 @@ const ConquestMapPhase = ({
     onRecruitRegionalHero
 }) => {
     const [selectedNode, setSelectedNode] = useState(null);
+    const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
     const [toast, setToast] = useState(null);
 
     const showToast = (message, type = 'info') => {
@@ -437,109 +437,93 @@ const ConquestMapPhase = ({
 
             {/* HUD */}
             {isSelectingStart ? (
-                <div className="min-h-16 py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex items-center px-6 justify-between z-10 border-b border-amber-500/40 shrink-0">
+                <div className="min-h-16 py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex flex-wrap items-center px-6 justify-between gap-2 z-10 border-b border-amber-500/40 shrink-0">
                     <div>
                         <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Campaign Setup — Step 1 of 3</div>
-                        <h2 className="text-lg font-black text-white">Choose Your Starting Capital Province</h2>
+                        <h2 className="text-lg font-black text-white">Choose Your Starting Capital</h2>
+                        <p className="text-xs text-slate-300">Badges show province difficulty (<b className="text-amber-300">T1</b> = Easiest · <b className="text-red-400">T7</b> = Fortress). <b className="text-emerald-300">Yamashiro (Kyoto)</b> is recommended!</p>
                     </div>
                     <button
-                        className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded text-xs font-bold text-slate-200 border border-slate-600"
+                        className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-xs font-bold text-slate-200 border border-slate-600"
                         onClick={() => setPhase('intro')}
                     >
                         ← Title Screen
                     </button>
                 </div>
             ) : (
-                <>
-                    <div className="min-h-16 py-2 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 z-10 border-b border-white/10 shrink-0">
-                        <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
-                            <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded border border-emerald-500/40">
-                                <Crown size={14} /> {ownedCount}/{MAP_NODES.length}
-                            </div>
-                            <div className="text-xs text-slate-400">Turn {(conquest.gameTime || 0) + 1}</div>
-                            <div className="flex items-center gap-1 text-yellow-400" title="Gold">
-                                <Coins size={15} /> {resources.gold}g
-                            </div>
-                            <div className="flex items-center gap-1 text-blue-300" title="Koku (Rice)">
-                                <span>🍚</span> {resources.koku}
-                            </div>
-                            <div className="flex items-center gap-1 text-green-400" title="Tea Leaves">
-                                <span>🍵</span> {resources.teaLeaves}
-                            </div>
-                            <div className="flex items-center gap-1 text-pink-300 font-bold" title="Cultural Prestige (used for Peaceful Unification)">
-                                <Sparkles size={14} /> {resources.socialCapital || 0} Prestige
-                            </div>
-                            <div className="flex items-center gap-1 text-purple-300" title="Captain Level">
-                                <Shield size={14} /> Lv.{conquest.captainLevel || 1}
-                            </div>
-                            {omyoState?.currentRegime && (
-                                <div className="flex items-center gap-1.5 bg-indigo-950/80 border border-indigo-500/50 px-2.5 py-1 rounded text-xs" title={`Omyo Season: ${omyoState.currentRegime.desc}`}>
-                                    <span>{omyoState.currentRegime.icon}</span>
-                                    <span className="text-indigo-200 font-sans font-semibold">{omyoState.currentRegime.name}</span>
-                                    <span className={`font-bold ${portfolioIndex >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>
-                                        {portfolioIndex.toFixed(2)}x
-                                    </span>
-                                </div>
-                            )}
+                <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 z-10 border-b border-white/10 shrink-0">
+                    <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
+                        <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40">
+                            <Crown size={14} /> {ownedCount}/{MAP_NODES.length}
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                            {startRecruit && (
-                                <button
-                                    className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded text-xs font-bold text-white transition-colors flex items-center gap-1"
-                                    onClick={startRecruit}
-                                >
-                                    <Users size={14} /> War Council
-                                </button>
-                            )}
-                            <button
-                                className="bg-green-700 hover:bg-green-600 px-3 py-1.5 rounded text-xs font-bold text-white transition-colors"
-                                onClick={() => {
-                                    if (handleSaveProfile) {
-                                        handleSaveProfile(true);
-                                        showToast("Campaign progress saved!", 'success');
-                                    }
-                                }}
-                            >
-                                Save
-                            </button>
-                            <button
-                                className="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded text-xs font-bold text-white transition-colors"
-                                onClick={() => setPhase('economy')}
-                            >
-                                Go to Castle 🏯
-                            </button>
-                        </div>
+                        <span className="text-xs text-slate-400">Turn {(conquest.gameTime || 0) + 1}</span>
+                        <span className="text-yellow-400 font-bold" title="Gold">🪙 {resources.gold}</span>
+                        <span className="text-blue-300 font-bold" title="Rice (Koku)">🍚 {resources.koku}</span>
+                        <span className="text-green-400 font-bold" title="Tea Leaves">🍵 {resources.teaLeaves}</span>
+                        <span className="text-pink-300 font-bold" title="Cultural Prestige (Peaceful Unification)">✨ {resources.socialCapital || 0}</span>
+                        {omyoState?.currentRegime && (
+                            <span className="flex items-center gap-1 bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-0.5 rounded-full text-xs" title={omyoState.currentRegime.desc}>
+                                <span>{omyoState.currentRegime.icon}</span>
+                                <span className="font-sans font-bold text-indigo-200">{omyoState.currentRegime.name}</span>
+                                <span className="font-bold text-emerald-400">{portfolioIndex.toFixed(2)}x</span>
+                            </span>
+                        )}
                     </div>
-
-                    {/* Resource Management Ribbon */}
-                    <ResourcePanel
-                        resources={resources}
-                        setResources={setResources}
-                        conquest={conquest}
-                        setConquest={setConquest}
-                        setPhase={setPhase}
-                        showEndTurn={true}
-                        onEndTurn={onEndTurn}
-                    />
-                </>
+                    <div className="flex flex-wrap gap-2 items-center">
+                        {startRecruit && (
+                            <button className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded-lg text-xs font-bold text-white flex items-center gap-1" onClick={startRecruit}>
+                                <Users size={14} /> Squad
+                            </button>
+                        )}
+                        <button
+                            className="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg text-xs font-bold text-white"
+                            onClick={() => setPhase('economy')}
+                        >
+                            Castle Town 🏯
+                        </button>
+                        <button
+                            className="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold text-white"
+                            onClick={() => {
+                                if (handleSaveProfile) {
+                                    handleSaveProfile(true);
+                                    showToast("Campaign progress saved!", 'success');
+                                }
+                            }}
+                        >
+                            Save
+                        </button>
+                        <button
+                            onClick={() => {
+                                if (!onEndTurn) return;
+                                const { kokuIncome, goldIncome = 0, prestigeIncome = 0, aiNotifications } = onEndTurn();
+                                let msg = `Turn ${(conquest.gameTime || 0) + 1} Complete! +${kokuIncome}🍚, +${goldIncome}🪙, +${prestigeIncome}✨`;
+                                if (aiNotifications && aiNotifications.length > 0) msg += ` · ${aiNotifications[0]}`;
+                                showToast(msg, 'success');
+                            }}
+                            className="bg-green-600 hover:bg-green-500 px-4 py-1.5 rounded-lg text-xs font-black text-white flex items-center gap-1 shadow-lg"
+                        >
+                            End Turn <ArrowRight size={14} />
+                        </button>
+                    </div>
+                </div>
             )}
 
-            {/* MAP + SIDEBAR BODY (Sidebar sits beside map, never covering top HUD or End Turn!) */}
+            {/* MAP + SIDEBAR BODY (Responsive canvas — no horizontal clipping!) */}
             <div className="flex-1 flex min-h-0 overflow-hidden relative">
-            <div className="flex-1 bg-slate-900 relative overflow-auto p-5">
+            <div className="flex-1 bg-slate-900 relative overflow-auto p-4 flex flex-col items-center">
                 {!isSelectingStart && (
-                    <div className="max-w-[1000px] mx-auto mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                    <div className="w-full max-w-[920px] mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                         <div className="flex flex-wrap items-center gap-3">
                             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-green-600 border border-green-300 inline-block"></span> Yours</span>
-                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-700 border border-red-400 inline-block"></span> Independent</span>
+                            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-700 border border-red-400 inline-block"></span> Neutral</span>
                             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-700 border border-amber-300 inline-block"></span> Takeda</span>
                             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-cyan-700 border border-cyan-300 inline-block"></span> Uesugi</span>
                             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-700 border border-purple-300 inline-block"></span> Hojo</span>
-                            <span className="text-yellow-300 font-semibold">✨ Ring = Bordering</span>
+                            <span className="text-yellow-300 font-semibold">✨ Ring = Reachable</span>
                         </div>
                         <div className="flex items-center gap-2">
                             <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-[11px] text-amber-300">
-                                Edict: {edictInfo.icon} {edictInfo.name}
+                                {edictInfo.icon} {edictInfo.name}
                             </span>
                             {conquest.coalitionActive && (
                                 <span className="px-2 py-0.5 rounded bg-red-900/70 border border-red-500 text-red-200 font-bold text-[11px]">
@@ -550,7 +534,7 @@ const ConquestMapPhase = ({
                     </div>
                 )}
 
-                <div className="relative w-[1000px] h-[700px] bg-slate-900 rounded-xl border border-slate-700 shadow-2xl mx-auto overflow-hidden">
+                <div className="relative w-full max-w-[920px] aspect-[10/7] min-h-[460px] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0">
                     <div
                         className="absolute inset-0 bg-cover bg-center opacity-40 mix-blend-screen pointer-events-none"
                         style={{ backgroundImage: `url('${import.meta.env.BASE_URL}map_bg.png')` }}
@@ -773,60 +757,57 @@ const ConquestMapPhase = ({
                                         </div>
                                     )}
 
-                                    {/* 4 Playstyle Actions */}
-                                    <div className="flex flex-col gap-2 w-full">
-                                        <button
-                                            disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
-                                            onClick={() => handleManualInvasion(liveNode, false)}
-                                            className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                ? 'bg-orange-600 hover:bg-orange-500 text-white shadow-lg shadow-orange-900/40'
-                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
-                                                }`}>
-                                            <Sword size={16} /> Invade (Tactical Battle)
-                                        </button>
+                                    {/* 3 Crisp, Non-Redundant Province Actions */}
+                                    <div className="flex flex-col gap-2.5 w-full">
+                                        {/* 1. March to Battle (with clean Manual / Auto-General toggle) */}
+                                        <div className="bg-slate-800/90 p-2 rounded-xl border border-slate-700 space-y-2">
+                                            <div className="flex items-center gap-1 text-[11px]">
+                                                <button
+                                                    onClick={() => setBattleMode('manual')}
+                                                    className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'manual' ? 'bg-orange-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+                                                >
+                                                    ⚔️ Manual Command
+                                                </button>
+                                                <button
+                                                    onClick={() => setBattleMode('auto')}
+                                                    className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
+                                                >
+                                                    🤖 Auto-General
+                                                </button>
+                                            </div>
+                                            <button
+                                                disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
+                                                onClick={() => handleManualInvasion(liveNode, battleMode === 'auto')}
+                                                className={`w-full font-black py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${isAdjacent && canAffordInvasion && hasFullSquad
+                                                    ? (battleMode === 'auto' ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg' : 'bg-orange-600 hover:bg-orange-500 text-white shadow-lg')
+                                                    : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
+                                                    }`}>
+                                                {battleMode === 'auto' ? <Bot size={16} /> : <Sword size={16} />}
+                                                {battleMode === 'auto' ? 'Delegate Auto-Battle' : 'March to Battle'}
+                                            </button>
+                                        </div>
 
-                                        <button
-                                            disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
-                                            onClick={() => handleManualInvasion(liveNode, true)}
-                                            className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
-                                                ? 'bg-emerald-700 hover:bg-emerald-600 text-white'
-                                                : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
-                                                }`}>
-                                            <Bot size={15} /> Delegate to General (Auto-Battle)
-                                        </button>
-
+                                        {/* 2. Quick Resolve */}
                                         <button
                                             disabled={!isAdjacent || !canAffordInvasion || !hasFullSquad}
                                             onClick={() => handleInvasion(liveNode)}
-                                            className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
+                                            className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && canAffordInvasion && hasFullSquad
                                                 ? 'bg-red-700 hover:bg-red-600 text-white'
                                                 : 'bg-gray-700 text-gray-400 cursor-not-allowed opacity-55'
                                                 }`}>
-                                            <Zap size={14} /> Quick Auto-Resolve ({(winChance * 100).toFixed(0)}%)
+                                            <Zap size={14} /> Quick Resolve ({(winChance * 100).toFixed(0)}% Win Est.)
                                         </button>
 
-                                        {/* Cozy / Social Peaceful Invitation Path! */}
+                                        {/* 3. Peaceful Cultural Invitation (Zero-Battle Cozy Path!) */}
                                         <button
                                             disabled={!isAdjacent || !canAffordPeaceful}
                                             onClick={() => handlePeacefulInvite(liveNode)}
-                                            className={`w-full font-bold py-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors text-xs border ${isAdjacent && canAffordPeaceful
+                                            className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors text-xs border ${isAdjacent && canAffordPeaceful
                                                 ? 'bg-gradient-to-r from-pink-700 to-purple-700 hover:from-pink-600 hover:to-purple-600 text-white border-pink-400/60 shadow-lg'
                                                 : 'bg-slate-800 cursor-not-allowed text-slate-500 border-slate-700'
                                                 }`}>
-                                            <HeartHandshake size={15} /> Peaceful Invite ({peacefulCosts.prestige}✨ / {peacefulCosts.gold}🪙{peacefulCosts.tea ? ` / ${peacefulCosts.tea}🍵` : ''})
+                                            <HeartHandshake size={15} /> Peaceful Invite ({peacefulCosts.prestige}✨ · {peacefulCosts.gold}🪙{peacefulCosts.tea ? ` · ${peacefulCosts.tea}🍵` : ''})
                                         </button>
-
-                                        {liveStatus.startsWith('ai_') && (
-                                            <button
-                                                disabled={!isAdjacent || resources.koku < bribeKoku || resources.gold < bribeGold}
-                                                onClick={() => handleBribeAnnex(liveNode)}
-                                                className={`w-full font-bold py-2 rounded-lg flex items-center justify-center gap-2 transition-colors text-xs ${isAdjacent && resources.koku >= bribeKoku && resources.gold >= bribeGold
-                                                    ? 'bg-yellow-600 hover:bg-yellow-500 text-white'
-                                                    : 'bg-gray-800 cursor-not-allowed text-gray-500 border border-gray-700'
-                                                    }`}>
-                                                <span>💰</span> Bribe &amp; Annex ({bribeKoku}🍚 / {bribeGold}🪙)
-                                            </button>
-                                        )}
                                     </div>
                                 </div>
                             )}

@@ -1,53 +1,87 @@
 import React from 'react';
+import { Sword } from 'lucide-react';
 import { AXIS_META } from '../../modules/quiz.js';
 import { t } from '../../modules/translations.js';
+import { SamuraiSprite } from '../SamuraiArt.jsx';
 
 const OmyoRevealPhase = ({
   phase,
   factorReturns,
   factorScores,
-  battleStats,
+  units = [],
   language,
   setShowOmyoReveal,
-  proceedToBattle,
-  proceedToRematch
+  proceedToBattle
 }) => {
   if (phase !== 'omyo_reveal' || !factorReturns) return null;
 
+  const sortedFactors = Object.entries(factorReturns)
+    .map(([factor, val]) => ({ factor, ret: parseFloat(val) * 100 }))
+    .sort((a, b) => b.ret - a.ret);
+
+  const playerUnits = units.filter(u => u.isPlayer);
+  const enemyUnits = units.filter(u => !u.isPlayer);
+
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col items-center max-w-4xl mx-auto w-full relative">
-      <div className="absolute inset-0 bg-gradient-to-b from-purple-900/20 via-slate-900 to-emerald-900/20 animate-pulse"></div>
-      
-      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-4 sm:p-6 border border-purple-500/30 w-full">
-        {/* Omyo Header */}
-        <div className="text-center mb-3 sm:mb-4">
-          <div className="text-3xl sm:text-4xl mb-1">⚡</div>
-          <h1 className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-blue-400 to-emerald-400 mb-1">
-            {t('omyoRevelation', language)}
-          </h1>
-          <p className="text-slate-400 italic text-xs sm:text-sm">{t('omyoSubtitle', language)}</p>
+    <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center max-w-4xl mx-auto w-full relative">
+      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-5 sm:p-6 border border-purple-500/40 w-full space-y-4">
+        {/* Compact Omyo Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <div className="text-xs uppercase tracking-widest text-purple-300 font-bold">⚡ Battlefield Forecast</div>
+            <h1 className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-blue-400 to-emerald-400">
+              {t('omyoRevelation', language)}
+            </h1>
+          </div>
+          <button
+            onClick={() => {
+              setShowOmyoReveal(false);
+              proceedToBattle();
+            }}
+            className="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-black px-7 py-3 rounded-full font-black text-base shadow-lg shadow-amber-900/40 transform hover:scale-105 transition-all flex items-center gap-2"
+          >
+            <Sword size={18} /> {t('enterBattlefield', language)}
+          </button>
         </div>
 
-        {/* Story Text */}
-        <div className="bg-slate-800/50 rounded-xl p-3.5 mb-4 border border-slate-700 text-sm">
-          <p className="text-slate-300 leading-relaxed mb-1.5">
-            {t('omyoStory1', language)}
-          </p>
-          <p className="text-slate-300 leading-relaxed">
-            {t('omyoStory2', language)}
-          </p>
-        </div>
+        {/* Squad Matchup Preview (SD Samurai Icons!) */}
+        {playerUnits.length > 0 && enemyUnits.length > 0 && (
+          <div className="bg-slate-950/70 rounded-2xl p-3.5 border border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <div className="text-[11px] font-bold uppercase text-blue-400 mb-2">Your Vanguard</div>
+              <div className="flex justify-between gap-1">
+                {playerUnits.map(u => (
+                  <div key={u.id} className="flex flex-col items-center w-1/5 text-center">
+                    <SamuraiSprite role={u.role} isPlayer={true} size={38} />
+                    <span className="text-[10px] font-bold text-white truncate w-full mt-0.5">{u.name.split(' ')[0]}</span>
+                    {u.level > 1 && <span className="text-[9px] text-amber-300 font-mono">Lv.{u.level}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="border-t md:border-t-0 md:border-l border-slate-800 pt-2 md:pt-0 md:pl-3">
+              <div className="text-[11px] font-bold uppercase text-red-400 mb-2">Opposing Garrison</div>
+              <div className="flex justify-between gap-1">
+                {enemyUnits.map(u => (
+                  <div key={u.id} className="flex flex-col items-center w-1/5 text-center">
+                    <SamuraiSprite role={u.role} isPlayer={false} size={38} flip={true} />
+                    <span className="text-[10px] font-bold text-red-200 truncate w-full mt-0.5">{u.name.split(' ')[0]}</span>
+                    {u.level > 1 && <span className="text-[9px] text-orange-300 font-mono">Lv.{u.level}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
-        {/* Factor Returns Display */}
-        <div className="bg-gradient-to-br from-purple-900/30 to-emerald-900/30 rounded-xl p-4 mb-4 border border-purple-500/20">
-          <h2 className="text-lg font-bold text-center mb-3 text-yellow-300">{t('environmentalForcesManifest', language)}</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {Object.entries(factorReturns).map(([factor, returns]) => {
-              const ret = parseFloat(returns);
+        {/* Compact 8-Element Grid — fits comfortably above the fold! */}
+        <div className="bg-gradient-to-br from-purple-900/25 to-emerald-900/20 rounded-2xl p-4 border border-purple-500/25">
+          <div className="text-xs font-bold uppercase tracking-wider text-yellow-300 mb-2.5 text-center">
+            Active Field Omyo Winds (Green boosts aligned heroes · Red weakens)
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {sortedFactors.map(({ factor, ret }) => {
               const isPositive = ret >= 0;
-              const absRet = Math.abs(ret * 100);
-              
-              // Get environmental element description
               const elementDesc = {
                 Quality: t('earthStability', language),
                 Momentum: t('windSwiftness', language),
@@ -60,70 +94,21 @@ const OmyoRevealPhase = ({
               }[factor] || factor;
 
               return (
-                <div 
-                  key={factor} 
-                  className={`bg-slate-800/80 p-4 rounded-lg border-2 ${
-                    isPositive ? 'border-green-500/50 bg-green-900/20' : 'border-red-500/50 bg-red-900/20'
-                  } transition-all hover:scale-105`}
+                <div
+                  key={factor}
+                  className={`p-2.5 rounded-xl border ${isPositive ? 'border-emerald-500/50 bg-emerald-950/35' : 'border-red-500/50 bg-red-950/35'}`}
                 >
-                  <div className="text-xs text-slate-400 mb-1">{elementDesc}</div>
-                  <div className="font-bold text-sm text-slate-300 mb-1">{AXIS_META[factor]?.label || factor}</div>
-                  <div className={`text-2xl font-black ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
-                    {isPositive ? '+' : '−'}{absRet.toFixed(1)}%
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-1">
-                    {isPositive ? t('favorable', language) : t('challenging', language)}
+                  <div className="text-[10px] text-slate-400 truncate">{elementDesc}</div>
+                  <div className="flex items-baseline justify-between mt-0.5">
+                    <span className="font-bold text-xs text-slate-200 truncate">{AXIS_META[factor]?.label || factor}</span>
+                    <span className={`text-base font-black font-mono ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {isPositive ? '+' : ''}{ret.toFixed(1)}%
+                    </span>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
-
-        {/* Impact Preview */}
-        <div className="bg-slate-800/50 rounded-xl p-6 mb-6 border border-slate-700">
-          <h3 className="text-xl font-bold mb-3 text-yellow-300">{t('impactOnFormation', language)}</h3>
-          <div className="space-y-2 text-sm text-slate-300">
-            {Object.entries(factorReturns).some(([factor]) => {
-              const ret = parseFloat(factorReturns[factor]);
-              return ret !== 0 && factorScores[factor] > 0;
-            }) ? (
-              <div>
-                {Object.entries(factorReturns).map(([factor, returns]) => {
-                  const ret = parseFloat(returns);
-                  const score = factorScores[factor] || 0;
-                  if (ret === 0 || score === 0) return null;
-                  
-                  const isPositive = ret >= 0;
-                  const impact = (score / 10) * ret * 100;
-                  
-                  return (
-                    <div key={factor} className="flex items-center justify-between py-1">
-                      <span className="text-slate-400">{AXIS_META[factor]?.label || factor}</span>
-                      <span className={`font-bold ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
-                        {isPositive ? '+' : ''}{impact.toFixed(1)}% {t('statImpact', language)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-slate-400 italic">{t('elementsNeutral', language)}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Continue Button */}
-        <div className="border-t border-purple-500/30 pt-5 mt-4 text-center">
-          <button
-            onClick={() => {
-              setShowOmyoReveal(false);
-              proceedToBattle();
-            }}
-            className="bg-gradient-to-r from-purple-600 to-emerald-600 hover:from-purple-700 hover:to-emerald-700 text-white px-8 sm:px-12 py-3 sm:py-4 rounded-full font-bold text-base sm:text-lg shadow-lg transform hover:scale-105 transition-all w-full sm:w-auto"
-          >
-            {t('enterBattlefield', language)}
-          </button>
         </div>
       </div>
     </div>

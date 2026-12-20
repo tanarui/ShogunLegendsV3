@@ -109,8 +109,9 @@ export default function ShogunLegendsV3() {
   const [selectedRecruit, setSelectedRecruit] = useState(null);
   const [rotation, setRotation] = useState(0);
   const [hoverCell, setHoverCell] = useState(null);
-  const [showRecruitExplanation, setShowRecruitExplanation] = useState(true);
+  const [showRecruitExplanation, setShowRecruitExplanation] = useState(false);
   const [showOmyoReveal, setShowOmyoReveal] = useState(false);
+  const [battleFx, setBattleFx] = useState(null);
 
   // Battle State
   const [units, setUnits] = useState([]);
@@ -374,6 +375,7 @@ export default function ShogunLegendsV3() {
     setProcessing,
     setBattleStats,
     setTurnToken,
+    setBattleFx,
     processing,
     isAutoBattle
   });
@@ -395,27 +397,9 @@ export default function ShogunLegendsV3() {
     }
   };
 
-  const handleMBTISelect = (type) => {
-    setUserMBTI(type);
-    // Set neutral factor scores when bypassing quiz (5.0 for all factors)
-    const neutralFactorScores = {
-      Quality: 5.0,
-      Momentum: 5.0,
-      Value: 5.0,
-      Growth: 5.0,
-      LowVol: 5.0,
-      Size: 5.0,
-      Yield: 5.0,
-      Liquidity: 5.0
-    };
-    setFactorScores(neutralFactorScores);
-    setPhase('quiz_result');
-  };
-
-  const startRecruit = () => {
-    const leaderKey = userMBTI;
+  const startRecruitFor = (leaderKeyOverride = null) => {
+    const leaderKey = leaderKeyOverride || userMBTI;
     const placedSet = new Set(placedUnits.map(u => u.mbti));
-    // Include all 32 playable Sengoku Legends + lesser-known Daimyos & Warriors (excluding already-placed units)
     const pool = shuffleArray(
       PLAYABLE_HERO_KEYS.filter(k => k !== leaderKey && !placedSet.has(k))
     ).map(k => ({ ...CHARACTERS[k], mbti: k }));
@@ -435,6 +419,16 @@ export default function ShogunLegendsV3() {
 
     setPhase('recruit');
   };
+
+  const handleMBTISelect = (type) => {
+    setUserMBTI(type);
+    const derivedScores = getFactorScoresFromMBTI(type);
+    setFactorScores(derivedScores);
+    // Streamlined UX: go straight to War Council (skip redundant flat Profile Result screen!)
+    startRecruitFor(type);
+  };
+
+  const startRecruit = () => startRecruitFor(userMBTI);
 
   // --- RECRUIT LOGIC ---
   const handleGridClick = (gx, gy) => {
@@ -477,45 +471,84 @@ export default function ShogunLegendsV3() {
 
   const hasLeader = placedUnits.some(u => u.mbti === userMBTI);
 
-  const autoFillTeam = () => {
+  const autoFillTeam = (preset = 'balanced') => {
     let grid = Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null));
-    let units = [];
-    let pool = [...availablePool];
+    let unitsList = [];
+    const allPlayable = PLAYABLE_HERO_KEYS.map(k => ({ ...CHARACTERS[k], mbti: k, isLeader: k === userMBTI }));
+    const leader = allPlayable.find(u => u.mbti === userMBTI) || allPlayable[0];
 
-    // Priority 1: Leader unit at center (2, 2)
-    const leader = pool.find(u => u.mbti === userMBTI) || pool[0];
-    if (leader) {
-      const pts = getRotatedPoints(leader, 0, SHAPES);
-      if (canPlace(grid, pts, 2, 2, GRID_SIZE)) {
-        pts.forEach(([dx, dy]) => { grid[2 + dy][2 + dx] = leader.mbti; });
-        units.push({ ...leader, coreX: 2, coreY: 2, points: pts, rotation: 0 });
-        pool = pool.filter(c => c.mbti !== leader.mbti);
+    // Place Leader first (center 2,2 or first valid spot)
+    const placeHeroOnGrid = (hero) => {
+      if (!hero) return false;
+      const tryCoords = hero.isLeader ? [[2, 2], [2, 1], [1, 2], [2, 3], [3, 2]] : [];
+      for (const [cx, cy] of tryCoords) {
+        for (let rot = 0; rot < 4; rot++) {
+          const pts = getRotatedPoints(hero, rot, SHAPES);
+          if (canPlace(grid, pts, cx, cy, GRID_SIZE)) {
+            pts.forEach(([dx, dy]) => { grid[cy + dy][cx + dx] = hero.mbti; });
+            unitsList.push({ ...hero, coreX: cx, coreY: cy, points: pts, rotation: rot });
+            return true;
+          }
+        }
       }
-    }
-
-    // Scan all grid coordinates (x, y) and rotations for remaining pool candidates
-    for (let cIdx = 0; cIdx < pool.length && units.length < 5; cIdx++) {
-      const candidate = pool[cIdx];
-      let placed = false;
-      for (let y = 0; y < GRID_SIZE && !placed; y++) {
-        for (let x = 0; x < GRID_SIZE && !placed; x++) {
+      for (let y = 0; y < GRID_SIZE; y++) {
+        for (let x = 0; x < GRID_SIZE; x++) {
           for (let rot = 0; rot < 4; rot++) {
-            const pts = getRotatedPoints(candidate, rot, SHAPES);
+            const pts = getRotatedPoints(hero, rot, SHAPES);
             if (canPlace(grid, pts, x, y, GRID_SIZE)) {
-              pts.forEach(([dx, dy]) => { grid[y + dy][x + dx] = candidate.mbti; });
-              units.push({ ...candidate, coreX: x, coreY: y, points: pts, rotation: rot });
-              placed = true;
-              break;
+              pts.forEach(([dx, dy]) => { grid[y + dy][x + dx] = hero.mbti; });
+              unitsList.push({ ...hero, coreX: x, coreY: y, points: pts, rotation: rot });
+              return true;
             }
           }
         }
       }
+      return false;
+    };
+
+    placeHeroOnGrid(leader);
+    let candidates = allPlayable.filter(c => c.mbti !== leader.mbti);
+
+    if (preset === 'omyo' && omyoState?.currentReturns) {
+      // Score each hero by fit with current Omyo Season
+      candidates = [...candidates].sort((a, b) => {
+        const scoreHero = (h) => {
+          const fs = getFactorScoresFromMBTI(h.mbti);
+          return Object.entries(omyoState.currentReturns).reduce((acc, [f, r]) => acc + (fs[f] || 0) * parseFloat(r || 0), 0);
+        };
+        return scoreHero(b) - scoreHero(a);
+      });
+    } else if (preset === 'wa') {
+      // Sort by highest Wa compatibility with Leader
+      candidates = [...candidates].sort((a, b) => {
+        const waA = getWaBonus(userMBTI, a.mbti);
+        const waB = getWaBonus(userMBTI, b.mbti);
+        const val = (w) => (w.stats.hp || 0) + (w.stats.atk || 0) * 3;
+        return val(waB) - val(waA);
+      });
+    } else {
+      // Balanced preset: prefer 1 of each missing role (Guardian, Warlord, Duelist, Tactician) so we never get 3 healers!
+      const desiredRoles = ['Guardian', 'Warlord', 'Duelist', 'Tactician'];
+      const prioritized = [];
+      const shuffled = shuffleArray(candidates);
+      desiredRoles.forEach(role => {
+        if (role !== leader.role) {
+          const match = shuffled.find(c => c.role === role && !prioritized.includes(c));
+          if (match) prioritized.push(match);
+        }
+      });
+      candidates = [...prioritized, ...shuffled.filter(c => !prioritized.includes(c))];
+    }
+
+    for (let i = 0; i < candidates.length && unitsList.length < 5; i++) {
+      placeHeroOnGrid(candidates[i]);
     }
 
     setRecruitGrid(grid);
-    setPlacedUnits(units);
-    const placedSet = new Set(units.map(u => u.mbti));
-    setAvailablePool(availablePool.filter(c => !placedSet.has(c.mbti)));
+    setPlacedUnits(unitsList);
+    const placedSet = new Set(unitsList.map(u => u.mbti));
+    setAvailablePool(allPlayable.filter(c => !placedSet.has(c.mbti)));
+    setSelectedRecruit(null);
   };
 
   // --- BATTLE LOGIC ---
@@ -523,12 +556,19 @@ export default function ShogunLegendsV3() {
     // CAMPAIGN FLOW CHECK: If in Conquest Mode (player owns at least 1 province) and not attacking a specific target node
     const ownedCount = (conquest?.nodes || []).filter(n => n.status === 'owned').length;
     if (ownedCount > 0 && !conquest.targetNodeId) {
-      // First recruitment goes to Castle for initial housing/economy setup; mid-campaign goes back to Map
-      if ((!conquest.gameTime || conquest.gameTime === 0) && (castle.buildings || []).length === 0) {
-        setPhase('economy');
-      } else {
-        setPhase('conquest_map');
+      // Auto-build a cozy starter Castle courtyard if Castle is empty so the player has immediate Wa & Farm bonuses and can jump straight to the Map!
+      if ((castle.buildings || []).length === 0 && placedUnits.length > 0) {
+        const starterSpots = [[4, 4], [5, 4], [4, 5], [5, 5], [3, 4]];
+        const starterHouses = placedUnits.slice(0, 5).map((u, idx) => ({
+          type: 'House',
+          id: u.mbti,
+          x: starterSpots[idx][0],
+          y: starterSpots[idx][1]
+        }));
+        starterHouses.push({ type: 'RicePaddy', id: `RicePaddy_start`, x: 3, y: 5, readyToHarvest: true });
+        setCastle(prev => ({ ...prev, buildings: starterHouses }));
       }
+      setPhase('conquest_map');
       return;
     }
 
@@ -1431,6 +1471,7 @@ export default function ShogunLegendsV3() {
         setLanguage={setLanguage}
         setPhase={setPhase}
         userMBTI={userMBTI}
+        conquest={conquest}
         placedUnits={placedUnits}
         factorScores={factorScores}
         pvpHashcode={pvpHashcode}
@@ -1669,6 +1710,7 @@ export default function ShogunLegendsV3() {
         setShowHelp={setShowHelp}
         setIsAutoBattle={setIsAutoBattle}
         handleAction={handleAction}
+        battleFx={battleFx}
       />
 
       <VictoryDefeatPhase

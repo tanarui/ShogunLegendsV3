@@ -23,6 +23,7 @@ export const useBattleLogic = ({
   setProcessing,
   setBattleStats,
   setTurnToken,
+  setBattleFx,
   processing,
   isAutoBattle
 }) => {
@@ -30,9 +31,20 @@ export const useBattleLogic = ({
   const processingRef = useRef(processing);
   const isAutoBattleRef = useRef(isAutoBattle);
   const relationsRef = useRef(relations);
+  const fxTimerRef = useRef(null);
   useEffect(() => { processingRef.current = processing; }, [processing]);
   useEffect(() => { isAutoBattleRef.current = isAutoBattle; }, [isAutoBattle]);
   useEffect(() => { relationsRef.current = relations; }, [relations]);
+
+  // Emit Gundam-Eternal-style icon clash animation to BattleClashStage
+  const emitFx = useCallback((fxData, duration = 720) => {
+    if (!setBattleFx) return;
+    if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
+    setBattleFx({ ...fxData, id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}` });
+    fxTimerRef.current = setTimeout(() => {
+      setBattleFx(null);
+    }, duration);
+  }, [setBattleFx]);
 
   // Synchronously update both unitsRef and React state to avoid stale reads in multi-hit/AoE/win-check
   const updateUnitsSync = useCallback((updater) => {
@@ -49,12 +61,20 @@ export const useBattleLogic = ({
     return nextQueue;
   }, [turnQueueRef, setTurnQueue]);
 
-  // Visual effects trigger
+  // Visual effects trigger + floating damage/heal popup on unit cards
   const triggerAnim = useCallback((id, type) => {
     updateUnitsSync(prev => prev.map(u => u.id === id ? { ...u, anim: type } : u));
     setTimeout(() => {
       updateUnitsSync(prev => prev.map(u => u.id === id ? { ...u, anim: null } : u));
     }, 450);
+  }, [updateUnitsSync]);
+
+  const showFloatingText = useCallback((id, text, color = 'text-red-400') => {
+    const fid = `${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    updateUnitsSync(prev => prev.map(u => u.id === id ? { ...u, floatingText: { id: fid, text, color } } : u));
+    setTimeout(() => {
+      updateUnitsSync(prev => prev.map(u => u.id === id && u.floatingText?.id === fid ? { ...u, floatingText: null } : u));
+    }, 750);
   }, [updateUnitsSync]);
 
   // Apply damage logic (returns { damage, killed, actualTargetId })
@@ -148,12 +168,13 @@ export const useBattleLogic = ({
     }
 
     if (actualDamage > 0) {
+      showFloatingText(targetId, isCrit ? `CRIT -${actualDamage}!` : `-${actualDamage}`, isCrit ? 'text-yellow-300' : 'text-red-400');
       setScreenShake(true);
       setTimeout(() => setScreenShake(false), 250);
     }
 
     return { damage: actualDamage, killed: isDead, actualTargetId: targetId };
-  }, [unitsRef, updateUnitsSync, updateTurnQueueSync, setBattleLog, setScreenShake]);
+  }, [unitsRef, updateUnitsSync, updateTurnQueueSync, setBattleLog, setScreenShake, showFloatingText]);
 
   // Next turn logic (supports Gundam-Eternal-style Chance Step via bonusActorId!)
   const nextTurn = useCallback((bonusActorId = null) => {
@@ -252,7 +273,7 @@ export const useBattleLogic = ({
     setTurnToken(prev => prev + 1);
   }, [unitsRef, turnQueueRef, language, updateUnitsSync, updateTurnQueueSync, setPhase, setBattleStats, setCurrentActorId, setProcessing, setSelectedAction, setTurnToken, setBattleLog]);
 
-  // Helper: Trigger Wa Link-Up Support Attack from adjacent GOOD Wa ally!
+  // Helper: Trigger Wa Link-Up Support Attack from GOOD Wa ally!
   const tryWaSupportAttack = useCallback((liveAttacker, targetId) => {
     const liveTarget = unitsRef.current.find(u => u.id === targetId);
     if (!liveTarget || liveTarget.isDead || liveTarget.currentHp <= 0) return { killed: false };
@@ -266,9 +287,16 @@ export const useBattleLogic = ({
     triggerAnim(partner.id, 'buff');
     triggerAnim(liveTarget.id, 'slash');
     const supportRes = applyDamage(liveTarget.id, supportCalc.damage, supportCalc.isCrit, partner.id);
+    emitFx({
+      type: 'linkup',
+      attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
+      partner: { name: partnerName, role: partner.role },
+      target: { name: liveTarget.name, role: liveTarget.role, isPlayer: liveTarget.isPlayer },
+      label: `-${supportRes.damage}!`
+    }, 680);
     setBattleLog(prev => [...prev, `🤝 WA LINK-UP! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
     return { killed: supportRes.killed };
-  }, [language, unitsRef, triggerAnim, applyDamage, setBattleLog]);
+  }, [language, unitsRef, triggerAnim, applyDamage, emitFx, setBattleLog]);
 
   // Helper: Check if a killing blow triggers Gundam-Eternal-style CHANCE STEP!
   const resolvePostActionTurn = useCallback((attackerId, scoredKill) => {
@@ -284,14 +312,20 @@ export const useBattleLogic = ({
         hasHyped: true,
         chanceStepsThisTurn: (u.chanceStepsThisTurn || 0) + 1
       } : u));
+      emitFx({
+        type: 'chancestep',
+        attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
+        label: 'EXTRA ACTION!'
+      }, 750);
+      showFloatingText(attackerId, '🔥 CHANCE STEP!', 'text-amber-300');
       setBattleLog(prev => [...prev, `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
-      setTimeout(() => nextTurn(attackerId), 550);
+      setTimeout(() => nextTurn(attackerId), 680);
     } else {
-      setTimeout(() => nextTurn(), 500);
+      setTimeout(() => nextTurn(), 560);
     }
-  }, [unitsRef, language, updateUnitsSync, setBattleLog, nextTurn]);
+  }, [unitsRef, language, updateUnitsSync, emitFx, showFloatingText, setBattleLog, nextTurn]);
 
-  // Execute Basic Attack (with Wa Link-Up Support Attack & Chance Step!)
+  // Execute Basic Attack (with Gundam-style Clash Animation, Wa Link-Up & Chance Step!)
   const executeAttack = useCallback((attacker, target) => {
     setProcessing(true);
     const attackerName = attacker.mbti ? getHeroName(attacker.mbti, language) : attacker.name;
@@ -313,6 +347,15 @@ export const useBattleLogic = ({
         const res = applyDamage(liveTarget.id, calc.damage, calc.isCrit, liveAttacker.id);
         scoredKill = res.killed;
 
+        emitFx({
+          type: 'attack',
+          attacker: { name: attackerName, role: liveAttacker.role, isPlayer: liveAttacker.isPlayer },
+          target: { name: targetName, role: liveTarget.role, isPlayer: liveTarget.isPlayer },
+          skillName: 'Strike',
+          label: calc.isCrit ? `CRIT! -${res.damage}` : `-${res.damage}`,
+          isCrit: calc.isCrit
+        }, 620);
+
         const critTag = calc.isCrit ? ' CRIT!' : '';
         const guardTag = calc.protectedByGuard ? ' (Guarded)' : '';
         setBattleLog(prev => [...prev, `⚔️ ${attackerName} attacks ${targetName} for ${res.damage} DMG!${critTag}${guardTag}`]);
@@ -333,8 +376,8 @@ export const useBattleLogic = ({
       } finally {
         resolvePostActionTurn(attacker.id, scoredKill);
       }
-    }, 280);
-  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, updateUnitsSync, tryWaSupportAttack, resolvePostActionTurn]);
+    }, 240);
+  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, emitFx, updateUnitsSync, tryWaSupportAttack, resolvePostActionTurn]);
 
   // Execute Unique Hero Skill Effects (returns boolean scoredKill for Chance Step!)
   const executeSkillEffect = useCallback((attacker, skill, targets) => {
@@ -635,9 +678,17 @@ export const useBattleLogic = ({
     return scoredKill;
   }, [language, unitsRef, updateUnitsSync, updateTurnQueueSync, triggerAnim, applyDamage, tryWaSupportAttack, setBattleLog]);
 
-  // Execute Skill Wrapper (triggers Chance Step on kill!)
+  // Execute Skill Wrapper (emits Gundam-style Skill Clash / Heal / Buff FX & triggers Chance Step on kill!)
   const executeSkill = useCallback((attacker, skill, targets) => {
     setProcessing(true);
+    const skillName = skill.name || attacker.skillName;
+    const mode = getSkillTargetMode(skillName);
+    const actorName = attacker.mbti ? getHeroName(attacker.mbti, language) : attacker.name;
+    const translatedSkillName = attacker.mbti ? getSkillName(attacker.mbti, language) : skillName;
+    const firstTarget = targets && targets[0] ? targets[0] : null;
+    const isHeal = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow"].includes(skillName);
+    const isStun = ["Eight Gates", "Life-Giving Sword"].includes(skillName);
+
     try {
       triggerAnim(attacker.id, 'buff');
       triggerSound('skill');
@@ -649,13 +700,49 @@ export const useBattleLogic = ({
       let scoredKill = false;
       try {
         scoredKill = executeSkillEffect(attacker, skill, targets);
+
+        if (isHeal) {
+          emitFx({
+            type: 'heal',
+            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            skillName: translatedSkillName,
+            label: mode === 'ally' && firstTarget ? `💚 Healed ${firstTarget.name}!` : '💚 Party Restored!'
+          }, 700);
+          if (mode === 'ally' && firstTarget) showFloatingText(firstTarget.id, '+HP 💚', 'text-emerald-300');
+          else if (mode === 'self') showFloatingText(attacker.id, '+HP 💚', 'text-emerald-300');
+        } else if (mode === 'all_allies' || mode === 'self') {
+          emitFx({
+            type: 'buff',
+            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            skillName: translatedSkillName,
+            label: '⬆️ Stats Boosted!'
+          }, 680);
+          showFloatingText(attacker.id, 'BUFF ⬆️', 'text-cyan-300');
+        } else if (mode === 'all_enemies') {
+          emitFx({
+            type: 'aoe',
+            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            skillName: translatedSkillName,
+            label: '🔥 ALL ENEMIES!'
+          }, 720);
+        } else if (firstTarget) {
+          emitFx({
+            type: isStun ? 'stun' : 'skill',
+            attacker: { name: actorName, role: attacker.role, isPlayer: attacker.isPlayer },
+            target: { name: firstTarget.name, role: firstTarget.role, isPlayer: firstTarget.isPlayer },
+            skillName: translatedSkillName,
+            label: isStun ? '⚡ STUN!' : `★ ${translatedSkillName}!`,
+            isCrit: true
+          }, 700);
+          if (isStun) showFloatingText(firstTarget.id, '⚡ STUN!', 'text-yellow-300');
+        }
       } catch (err) {
         console.error("Error in executeSkill:", err);
       } finally {
         resolvePostActionTurn(attacker.id, scoredKill);
       }
-    }, 300);
-  }, [setProcessing, triggerAnim, executeSkillEffect, resolvePostActionTurn]);
+    }, 240);
+  }, [language, setProcessing, triggerAnim, executeSkillEffect, emitFx, showFloatingText, resolvePostActionTurn]);
 
   // Smart AI Logic (used for enemy team AND Delegated Auto-Battle)
   const runAI = useCallback((actor) => {
