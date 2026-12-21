@@ -71,7 +71,7 @@ const RecruitmentPhase = ({
 
       <div className="relative z-10 flex flex-col h-full min-h-0">
         {/* Top Action Bar */}
-        <div className="bg-slate-900/95 border-b border-slate-700 shrink-0 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-slate-900/95 border-b border-slate-700 shrink-0 px-2.5 sm:px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex flex-wrap items-center gap-3">
             {onBack && (
               <button
@@ -205,9 +205,9 @@ const RecruitmentPhase = ({
         )}
 
         {/* Main Content */}
-        <div className="flex-1 flex flex-col md:flex-row p-4 gap-4 overflow-hidden min-h-0">
+        <div className="flex-1 flex flex-col md:flex-row p-2.5 sm:p-4 gap-3 sm:gap-4 overflow-y-auto md:overflow-hidden min-h-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Left: Formation Grid + Active Hero Inspector */}
-          <div className="flex-1 flex flex-col items-center justify-center bg-slate-900/70 rounded-2xl border border-slate-800 p-4 gap-4 overflow-y-auto">
+          <div className="md:flex-1 flex flex-col items-center justify-center bg-slate-900/70 rounded-2xl border border-slate-800 p-3 sm:p-4 gap-3 sm:gap-4 md:overflow-y-auto shrink-0 md:shrink">
             {!hasLeader && (
               <div className="text-xs text-amber-200 bg-amber-950/80 border border-amber-400/60 px-4 py-1.5 rounded-full font-bold flex items-center gap-2">
                 <AlertCircle size={14} />
@@ -377,7 +377,7 @@ const RecruitmentPhase = ({
           </div>
 
           {/* Right: Clean Filterable Hero Roster */}
-          <div className="md:w-[420px] flex flex-col gap-2 h-full overflow-hidden bg-slate-900/75 rounded-2xl border border-slate-800 p-3">
+          <div className="md:w-[420px] flex flex-col gap-2 min-h-[280px] md:min-h-0 md:h-full md:overflow-hidden bg-slate-900/75 rounded-2xl border border-slate-800 p-2.5 sm:p-3 shrink-0 md:shrink">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold text-xs text-slate-300 uppercase tracking-wider">
                 {isJa ? `武将一覧 (${filteredPool.length})` : `Heroes (${filteredPool.length})`}

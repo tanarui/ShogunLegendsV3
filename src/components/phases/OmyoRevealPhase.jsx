@@ -115,8 +115,8 @@ const OmyoRevealPhase = ({
   })();
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center max-w-4xl mx-auto w-full relative">
-      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-5 sm:p-6 border border-purple-500/40 w-full space-y-3.5">
+    <div className="flex-1 overflow-y-auto p-3 sm:p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col items-center max-w-4xl mx-auto w-full relative">
+      <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-3.5 sm:p-6 border border-purple-500/40 w-full space-y-3 sm:space-y-3.5 my-auto">
         {/* Compact Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
           <div>

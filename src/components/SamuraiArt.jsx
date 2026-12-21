@@ -249,7 +249,7 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
   const isPlayerAttack = battleFx?.attacker?.isPlayer ?? true;
 
   return (
-    <div className="relative h-32 sm:h-36 bg-gradient-to-b from-slate-950 via-indigo-950/70 to-slate-950 border-y border-indigo-500/35 overflow-hidden shrink-0 flex items-center justify-center">
+    <div className="battle-clash-stage relative h-24 sm:h-32 md:h-36 bg-gradient-to-b from-slate-950 via-indigo-950/70 to-slate-950 border-y border-indigo-500/35 overflow-hidden shrink-0 flex items-center justify-center">
       {/* Subtle tactical battlefield grid & horizon glow */}
       <div
         className="absolute inset-0 opacity-20 pointer-events-none"
@@ -260,13 +260,13 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
       />
       <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
-      {/* Readable 4-line scrollable battle feed (hidden when empty, tucked away during active clash FX!) */}
+      {/* Readable scrollable battle feed (tucked away during active clash FX!) */}
       {battleLog.length > 0 && (
-        <div className={`absolute left-3 bottom-1.5 z-10 max-w-[46%] sm:max-w-[38%] space-y-0.5 bg-slate-950/80 px-2.5 py-1 rounded-lg border border-slate-800/90 transition-opacity duration-150 max-h-20 overflow-y-auto ${battleFx ? 'opacity-20 pointer-events-none' : 'opacity-95'}`}>
+        <div className={`absolute left-2 sm:left-3 bottom-1 sm:bottom-1.5 z-10 max-w-[94%] sm:max-w-[44%] space-y-0.5 bg-slate-950/85 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-slate-800/90 transition-opacity duration-150 max-h-16 sm:max-h-20 overflow-y-auto ${battleFx ? 'opacity-15 pointer-events-none' : 'opacity-95'}`}>
           {battleLog.slice(-4).map((line, idx, arr) => (
             <div
               key={`${idx}-${line.slice(0, 14)}`}
-              className={`text-[10px] sm:text-[11px] font-medium truncate ${idx === arr.length - 1 ? 'text-amber-200 font-bold' : 'text-slate-400/90'}`}
+              className={`text-[9px] sm:text-[11px] font-medium truncate ${idx === arr.length - 1 ? 'text-amber-200 font-bold' : 'text-slate-400/90'}`}
             >
               {line}
             </div>
@@ -283,7 +283,7 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
-            className="relative z-20 flex items-center justify-center w-full h-full px-6"
+            className="relative z-20 flex items-center justify-center w-full h-full px-2 sm:px-6 scale-[0.85] sm:scale-100"
           >
             {/* CHANCE STEP GOLDEN BANNER */}
             {battleFx.type === 'chancestep' && (

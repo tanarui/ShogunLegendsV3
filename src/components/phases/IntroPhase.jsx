@@ -28,10 +28,10 @@ const IntroPhase = ({
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center w-full bg-cover bg-center relative"
+      className="flex-1 overflow-y-auto p-3 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center w-full bg-cover bg-center relative"
       style={{ backgroundImage: `url('${import.meta.env.BASE_URL}castle_bg.png')` }}
     >
-      <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm pointer-events-none" />
+      <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm pointer-events-none" />
 
       {phase === 'intro' && (() => {
         const savedExists = hasProfile();
@@ -40,10 +40,10 @@ const IntroPhase = ({
         const ownedCount = profile?.conquest?.nodes?.filter(n => n.status === 'owned').length || 0;
 
         return (
-          <div className="relative z-10 w-full max-w-4xl bg-slate-900/90 p-6 sm:p-8 rounded-3xl shadow-2xl border border-amber-500/35 space-y-5">
+          <div className="relative z-10 w-full max-w-4xl bg-slate-900/90 p-4 sm:p-8 rounded-3xl shadow-2xl border border-amber-500/35 space-y-4 sm:space-y-5 my-auto">
             {/* Top Bar: Language Toggle */}
-            <div className="flex items-center justify-between">
-              <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-amber-400">
                 {isJa ? '⚔️ 戦国シミュレーションRPG ＆ 城下町育成' : '⚔️ Samurai Adventure & Cozy Castle Game'}
               </div>
               <div className="flex items-center gap-1 bg-slate-950/90 rounded-full p-1 border border-slate-700/60">
@@ -70,7 +70,7 @@ const IntroPhase = ({
                 <SamuraiSprite role="Duelist" heroKey="ISTP" isPlayer={true} size={60} />
                 <SamuraiSprite role="Tactician" heroKey="ESFJ" isPlayer={true} size={60} />
               </div>
-              <h1 className="text-5xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 tracking-tight mb-2">
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 tracking-tight mb-2">
                 {t('title', language)}
               </h1>
               <div className="flex flex-wrap justify-center gap-2 text-xs font-bold mt-2">
@@ -177,7 +177,7 @@ const IntroPhase = ({
       })()}
 
       {phase === 'select_mbti' && (
-        <div className="relative z-10 w-full max-w-5xl space-y-4">
+        <div className="relative z-10 w-full max-w-5xl space-y-3 sm:space-y-4 my-auto">
           <div className="bg-slate-900/95 border border-amber-500/40 rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>

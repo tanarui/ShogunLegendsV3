@@ -40,12 +40,12 @@ const QuizPhase = ({
 
   return (
     <div
-      className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center w-full bg-cover bg-center relative"
+      className="flex-1 overflow-y-auto p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center w-full bg-cover bg-center relative"
       style={{ backgroundImage: `url('${import.meta.env.BASE_URL}castle_bg.png')` }}
     >
-      <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm pointer-events-none" />
+      <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm pointer-events-none" />
 
-      <div className="relative z-10 bg-slate-900/95 border-2 border-amber-500/40 rounded-3xl shadow-2xl p-6 sm:p-8 w-full max-w-2xl space-y-5">
+      <div className="relative z-10 bg-slate-900/95 border-2 border-amber-500/40 rounded-3xl shadow-2xl p-4 sm:p-8 w-full max-w-2xl space-y-4 sm:space-y-5 my-auto">
         {/* Top Row: Always-available Exit Button + Progress */}
         <div className="flex items-center justify-between gap-2">
           <button

@@ -587,12 +587,12 @@ const BattlePhase = ({
       )}
 
       {/* Compact Top Bar + Turn Order */}
-      <div className="bg-slate-950/95 border-b border-slate-800 px-4 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">{isJa ? '行動順：' : 'Next Up:'}</span>
+      <div className="battle-top-bar bg-slate-950/95 border-b border-slate-800 px-2 sm:px-4 py-1.5 sm:py-2 shrink-0 flex items-center justify-between gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
+          <span className="hidden sm:inline text-[10px] text-slate-400 font-bold uppercase shrink-0">{isJa ? '行動順：' : 'Next Up:'}</span>
           {activeUnit && !activeUnit.isDead && (
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1">
-              {activeUnit.hasHyped ? (isJa ? '🔥 再行動：' : '🔥 BONUS:') : (isJa ? '▶ 行動中：' : '▶ NOW:')} {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
+            <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1 shrink-0">
+              {activeUnit.hasHyped ? (isJa ? '🔥 再行動：' : '🔥 BONUS:') : (isJa ? '▶' : '▶')} {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
             </span>
           )}
           {turnQueue
@@ -604,45 +604,58 @@ const BattlePhase = ({
               return (
                 <span
                   key={`${id}-${i}`}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border whitespace-nowrap shrink-0 ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
                 >
                   {getShortHeroName(u.mbti, u.name, language)}
                 </span>
               );
             })}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {!isPlayerDemoralized && !isPvPMode && (
+            <button
+              onClick={() => setIsAutoBattle(!isAutoBattle)}
+              className={`px-2 sm:px-3 py-1 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 transition-all border ${
+                isAutoBattle
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-300 shadow-[0_0_10px_rgba(34,197,94,0.45)]'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+              }`}
+            >
+              {isAutoBattle ? <Pause size={11} /> : <Play size={11} />}
+              <span>{isAutoBattle ? (isJa ? 'オートON' : 'AUTO') : (isJa ? 'オート' : 'AUTO')}</span>
+            </button>
+          )}
           {setBattleSpeed && (
             <button
               onClick={() => setBattleSpeed(battleSpeed === 1 ? 2 : 1)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors ${battleSpeed >= 2 ? 'bg-amber-400 text-black border-yellow-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'}`}
+              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-black border transition-colors ${battleSpeed >= 2 ? 'bg-amber-400 text-black border-yellow-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'}`}
               title={isJa ? '2倍速を切り替え' : 'Toggle 2x Battle Speed'}
             >
-              {battleSpeed >= 2 ? (isJa ? '⏩ 2倍速' : '⏩ 2x ON') : (isJa ? '⏩ 等速' : '⏩ 1x')}
+              {battleSpeed >= 2 ? (isJa ? '2倍' : '2x') : (isJa ? '等速' : '1x')}
             </button>
           )}
           <button
             onClick={() => setMuted(toggleSoundMuted())}
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+            className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
             title={muted ? (isJa ? '効果音をオン' : 'Unmute Sound Effects') : (isJa ? '効果音をミュート' : 'Mute Sound Effects')}
           >
-            {muted ? <VolumeX size={15} className="text-red-400" /> : <Volume2 size={15} className="text-emerald-400" />}
+            {muted ? <VolumeX size={14} className="text-red-400" /> : <Volume2 size={14} className="text-emerald-400" />}
           </button>
           {factorReturns && (
             <button
               onClick={() => setShowOmyoImpact(true)}
-              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-700 text-[11px] font-bold text-slate-200 border border-slate-600 transition-colors flex items-center gap-1"
+              className="p-1 sm:px-2.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-indigo-700 text-[11px] font-bold text-slate-200 border border-slate-600 transition-colors flex items-center gap-1"
               title={isJa ? '戦場の陰陽詳細を見る' : 'Open detailed Scholar Factor Charts'}
             >
-              <GraduationCap size={13} /> {isJa ? '陰陽分析' : 'Scholar Charts'}
+              <GraduationCap size={13} /> <span className="hidden md:inline">{isJa ? '陰陽分析' : 'Scholar Charts'}</span>
             </button>
           )}
           <button
             onClick={() => setShowHelp(!showHelp)}
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
+            className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
             title={isJa ? '合戦指南' : 'Battle Guide'}
           >
-            <HelpCircle size={15} />
+            <HelpCircle size={14} />
           </button>
           {onExitBattle && (
             <button
@@ -655,24 +668,24 @@ const BattlePhase = ({
                   setTimeout(() => setConfirmExit(false), 3000);
                 }
               }}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 transition-colors ${confirmExit ? 'bg-red-600 border-red-300 text-white animate-pulse' : 'bg-slate-800 hover:bg-red-900/70 text-slate-300 border-slate-700'}`}
+              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold border flex items-center gap-1 transition-colors ${confirmExit ? 'bg-red-600 border-red-300 text-white animate-pulse' : 'bg-slate-800 hover:bg-red-900/70 text-slate-300 border-slate-700'}`}
               title={isJa ? '撤退する' : 'Retreat / Exit Battle'}
             >
-              <LogOut size={13} /> {confirmExit ? (isJa ? '本当に撤退？' : 'Confirm Exit?') : (isJa ? '撤退' : 'Exit')}
+              <LogOut size={12} /> <span className={confirmExit ? '' : 'hidden sm:inline'}>{confirmExit ? (isJa ? '撤退確認' : 'Confirm?') : (isJa ? '撤退' : 'Exit')}</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Enemy Vanguard Row */}
-      <div className="flex-1 bg-gradient-to-b from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
+      <div className="flex-1 min-h-0 bg-gradient-to-b from-slate-950 via-slate-900/90 to-slate-950/80 px-1.5 sm:px-3 py-1 sm:py-2 flex items-center justify-center gap-1 sm:gap-2.5 relative">
         {activeUnit?.isPlayer && !isAutoBattle && !processing && !isPvPMode && !isPlayerDemoralized && (
-          <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-20 px-3 py-0.5 rounded-full bg-amber-950/85 border border-amber-400/50 text-[10px] font-bold text-amber-200 pointer-events-none">
+          <div className="battle-hint-pill absolute top-1 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/50 text-[9px] sm:text-[10px] font-bold text-amber-200 pointer-events-none whitespace-nowrap max-w-[95vw] truncate">
             {selectedAction === 'skill'
               ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
                   ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click an ALLY below to heal!')
                   : (isJa ? '⭐ 奥義の対象となる敵を選択してください' : '⭐ Click an ENEMY to unleash Skill!'))
-              : (isJa ? '👆 敵をクリックで攻撃（下のボタンで奥義・防御）' : '👆 Click any enemy to Attack — or pick Skill / Guard below')}
+              : (isJa ? '👆 敵をタップで攻撃（下で奥義・防御）' : '👆 Tap any enemy to Attack — or Skill / Guard below')}
           </div>
         )}
         {units.filter(u => !u.isPlayer).map((u) => (
@@ -699,31 +712,14 @@ const BattlePhase = ({
       <BattleClashStage battleFx={battleFx} battleLog={battleLog} language={language} />
 
       {/* Player Vanguard Row */}
-      <div className="flex-1 bg-gradient-to-t from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
+      <div className="flex-1 min-h-0 bg-gradient-to-t from-slate-950 via-slate-900/90 to-slate-950/80 px-1.5 sm:px-3 py-1 sm:py-2 flex items-center justify-center gap-1 sm:gap-2.5 relative">
         {units.filter(u => u.isPlayer).map((u) => (
           <UnitCard key={u.id} unit={u} onClick={() => { if(selectedAction && u.isPlayer && !processing && activeUnit?.isPlayer && !isAutoBattle) handleAction(selectedAction, u.id); }} currentActorId={currentActorId} selectedAction={selectedAction} processing={processing} units={units} showAura={auraSequence[u.id] || false} activeUnit={activeUnit} language={language} />
         ))}
-
-        {/* Auto Battle Toggle Button */}
-        {!isPlayerDemoralized && !isPvPMode && (
-          <div className="absolute bottom-2 right-3 z-30">
-            <button
-              onClick={() => setIsAutoBattle(!isAutoBattle)}
-              className={`px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 transition-all ${
-                isAutoBattle
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-2 border-emerald-300 shadow-[0_0_12px_rgba(34,197,94,0.5)]'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600'
-              }`}
-            >
-              {isAutoBattle ? <Pause size={13} /> : <Play size={13} />}
-              <span>{isAutoBattle ? (isJa ? 'オート：ON' : 'AUTO: ON') : (isJa ? 'オート：OFF' : 'AUTO: OFF')}</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Clean Command Tray */}
-      <div className="h-32 bg-slate-900/95 border-t border-slate-700 px-4 py-2.5 shrink-0">
+      <div className="battle-cmd-tray min-h-[108px] sm:h-32 bg-slate-900/95 border-t border-slate-700 px-2 sm:px-4 py-1.5 sm:py-2.5 shrink-0 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
         {isPvPMode ? (
           <div className="h-full flex flex-col items-center justify-center text-purple-400 border border-purple-900 bg-black/50 rounded-xl">
             <Bot size={28} className="mb-1" />
@@ -751,52 +747,54 @@ const BattlePhase = ({
             </div>
           </div>
         ) : activeUnit?.isPlayer ? (
-          <div className="h-full flex gap-3 max-w-2xl mx-auto items-stretch">
+          <div className="h-full flex gap-2 sm:gap-3 max-w-3xl mx-auto items-stretch">
             {/* Active Hero Portrait & Stats */}
-            <div className="w-44 bg-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5 border border-amber-500/40 shrink-0">
-              <SamuraiSprite role={activeUnit.role} heroKey={activeUnit.mbti} isPlayer={true} size={48} />
+            <div className="battle-cmd-hero w-24 sm:w-44 bg-slate-800/90 rounded-xl p-1.5 sm:p-2.5 flex items-center gap-1.5 sm:gap-2.5 border border-amber-500/40 shrink-0">
+              <div className="battle-cmd-hero-sprite hidden sm:block shrink-0">
+                <SamuraiSprite role={activeUnit.role} heroKey={activeUnit.mbti} isPlayer={true} size={48} />
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-xs text-white truncate" title={activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}>
+                <div className="font-bold text-[11px] sm:text-xs text-white truncate" title={activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}>
                   {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
                 </div>
-                <div className="text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp} / {activeUnit.maxMp} MP</div>
-                <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300 mt-1">
-                  <span>{isJa ? '攻' : 'ATK'} <b className="text-red-300">{activeEff.atk}</b></span>
-                  <span>{isJa ? '防' : 'DEF'} <b className="text-blue-300">{activeEff.def}</b></span>
-                  <span>{isJa ? '速' : 'SPD'} <b className="text-cyan-300">{activeUnit.spd}</b></span>
+                <div className="text-[10px] sm:text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp}/{activeUnit.maxMp} MP</div>
+                <div className="flex flex-wrap gap-x-1.5 sm:gap-x-2 text-[9px] sm:text-[10px] font-mono text-slate-300 mt-0.5 sm:mt-1">
+                  <span>{isJa ? '攻' : 'ATK'}<b className="text-red-300 ml-0.5">{activeEff.atk}</b></span>
+                  <span>{isJa ? '防' : 'DEF'}<b className="text-blue-300 ml-0.5">{activeEff.def}</b></span>
+                  <span className="hidden sm:inline">{isJa ? '速' : 'SPD'}<b className="text-cyan-300 ml-0.5">{activeUnit.spd}</b></span>
                 </div>
               </div>
             </div>
 
             {/* Crisp Tactical Command Buttons */}
-            <div className="flex-1 grid grid-cols-2 grid-rows-2 gap-2">
+            <div className="battle-cmd-grid flex-1 grid grid-cols-2 grid-rows-2 gap-1.5 sm:gap-2 min-w-0">
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
                 onClick={() => handleAction('attack')}
-                className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-sm flex items-center justify-center gap-1.5 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
+                className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-xs sm:text-sm py-1.5 sm:py-0 flex items-center justify-center gap-1 sm:gap-1.5 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
               >
-                <Sword size={16} /> {selectedAction === 'attack'
-                  ? (isJa ? '🎯 攻撃対象を選択' : '🎯 Click an Enemy!')
-                  : <>{t('attack', language)} <span className="text-[10px] font-normal text-red-200">(+15 MP)</span></>}
+                <Sword size={15} /> {selectedAction === 'attack'
+                  ? (isJa ? '🎯 対象選択' : '🎯 Enemy!')
+                  : <>{t('attack', language)} <span className="hidden sm:inline text-[10px] font-normal text-red-200">(+15 MP)</span></>}
               </button>
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
                 onClick={() => handleAction('defend')}
-                className="rounded-xl bg-gradient-to-r from-blue-800 to-blue-700 hover:from-blue-700 hover:to-blue-600 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 transition-all"
+                className="rounded-xl bg-gradient-to-r from-blue-800 to-blue-700 hover:from-blue-700 hover:to-blue-600 font-black text-xs sm:text-sm py-1.5 sm:py-0 flex items-center justify-center gap-1 sm:gap-2 disabled:opacity-45 transition-all"
               >
-                <Shield size={16} /> {t('guard', language)} <span className="text-[10px] font-normal text-blue-200">{isJa ? '(被ダメ40%減 +15MP)' : '(-40% DMG +15MP)'}</span>
+                <Shield size={15} /> {t('guard', language)} <span className="hidden sm:inline text-[10px] font-normal text-blue-200">{isJa ? '(被ダメ40%減 +15MP)' : '(-40% DMG +15MP)'}</span>
               </button>
               <button
                 onClick={() => { if (activeUnit.currentMp >= activeUnit.skillCost) handleAction('skill'); }}
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle || activeUnit.currentMp < activeUnit.skillCost || getSkillTargetMode(activeUnit.skillName) === 'passive'}
-                className={`col-span-2 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 font-bold text-sm flex flex-col items-center justify-center disabled:opacity-40 transition-all ${selectedAction === 'skill' ? 'ring-2 ring-white scale-[1.01]' : ''}`}
+                className={`battle-cmd-skill col-span-2 rounded-xl bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 font-bold text-xs sm:text-sm py-1 sm:py-0 flex flex-col items-center justify-center disabled:opacity-40 transition-all ${selectedAction === 'skill' ? 'ring-2 ring-white scale-[1.01]' : ''}`}
               >
-                <div className="flex items-center gap-2">
-                  <Star size={15} className="text-amber-300" />
-                  <span>{activeUnit.mbti ? getSkillName(activeUnit.mbti, language) : activeUnit.skillName}</span>
-                  <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded-full text-sky-300 font-mono">{activeUnit.skillCost} MP</span>
+                <div className="flex items-center gap-1.5 sm:gap-2 max-w-full px-2">
+                  <Star size={14} className="text-amber-300 shrink-0" />
+                  <span className="truncate">{activeUnit.mbti ? getSkillName(activeUnit.mbti, language) : activeUnit.skillName}</span>
+                  <span className="text-[10px] bg-black/40 px-1.5 py-0.5 rounded-full text-sky-300 font-mono shrink-0">{activeUnit.skillCost} MP</span>
                 </div>
-                <span className="text-[10px] text-purple-100/90 font-normal truncate max-w-full px-2">
+                <span className="text-[9px] sm:text-[10px] text-purple-100/90 font-normal truncate max-w-full px-2">
                   {selectedAction === 'skill'
                     ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
                         ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click a glowing ALLY card to heal')

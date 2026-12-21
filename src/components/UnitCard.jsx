@@ -6,7 +6,7 @@ import {
 import { getRoleColor } from '../utils/gameUtils';
 import { getHeroName } from '../modules/translations';
 import { getSkillTargetMode, calculateDamage, estimateSkillPreview } from '../utils/battleUtils';
-import { getRoleExplainer } from '../data/kidFriendly.js';
+import { getRoleExplainer, getShortHeroName } from '../data/kidFriendly.js';
 import { SamuraiSprite } from './SamuraiArt.jsx';
 
 const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, units, activeUnit = null, language = 'en' }) => {
@@ -90,6 +90,11 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         Tactician: '✨ Magic'
       }[unit.role] || unit.role);
 
+  const shortDisplayName = unit.mbti
+    ? getShortHeroName(unit.mbti, unit.name, language)
+    : unit.name;
+  const roleIconOnly = { Warlord: '⚔️', Duelist: '⚡', Guardian: '🛡️', Tactician: '✨' }[unit.role] || '⚔️';
+
   return (
     <motion.div
       onClick={isLocked ? undefined : onClick}
@@ -100,11 +105,11 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
             ? { y: unit.isPlayer ? [0, -16, 0] : [0, 16, 0] }
             : unit.anim === 'heal'
               ? { scale: [1, 1.1, 1] }
-              : { x: 0, y: 0, scale: isActor ? 1.05 : 1 }
+              : { x: 0, y: 0, scale: isActor ? 1.04 : 1 }
       }
       transition={{ duration: 0.28 }}
       className={`
-        relative w-1/5 min-w-[110px] max-w-[210px] h-36 sm:h-40 border-2 rounded-xl flex flex-col items-center justify-between p-2 transition-colors select-none
+        battle-unit-card relative flex-1 min-w-0 max-w-[210px] h-32 sm:h-36 md:h-40 border-2 rounded-xl flex flex-col items-center justify-between p-1 sm:p-2 transition-colors select-none
         ${unit.isPlayer ? 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-blue-700/80' : 'bg-gradient-to-b from-slate-800/95 to-red-950/55 border-red-800/80'}
         ${isActor ? 'ring-2 ring-amber-400 border-amber-300 z-10 shadow-[0_0_24px_rgba(251,191,36,0.55)]' : 'shadow-lg'}
         ${isTargetable ? (skillMode === 'ally' ? 'cursor-pointer ring-2 ring-emerald-400 border-emerald-300 bg-emerald-950/45 shadow-[0_0_18px_rgba(52,211,153,0.65)]' : 'cursor-pointer ring-2 ring-red-400 border-red-300 bg-red-950/45 shadow-[0_0_18px_rgba(248,113,113,0.65)]') : ''}
@@ -163,66 +168,81 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
       )}
 
       {/* Top Row: Role Badge, Level, Weather Boost */}
-      <div className="flex w-full justify-between items-center text-[9px] z-10">
+      <div className="flex w-full justify-between items-center text-[8px] sm:text-[9px] z-10 gap-0.5">
         <span
-          className={`px-1.5 py-0.5 rounded font-bold border border-current ${getRoleColor(unit.role, false)} bg-black/50`}
+          className={`px-1 sm:px-1.5 py-0.5 rounded font-bold border border-current ${getRoleColor(unit.role, false)} bg-black/50 leading-none`}
           title={getRoleExplainer(unit.role, language)?.tip}
         >
-          {roleShort}
+          <span className="sm:hidden">{roleIconOnly}</span>
+          <span className="hidden sm:inline">{roleShort}</span>
         </span>
-        <div className="flex items-center gap-1">
-          <span className="font-mono bg-amber-950 text-amber-300 px-1 rounded border border-amber-500/40">Lv.{unit.level || 1}</span>
-          {factorImpact > 5 && <span className="text-emerald-300 font-black bg-emerald-950/90 px-1 rounded border border-emerald-500/50" title={isJa ? '戦場の陰陽により強化中' : "Powered up by today's Battlefield Elements!"}>🔥</span>}
-          {factorImpact < -5 && <span className="text-sky-300 font-black bg-slate-900 px-1 rounded border border-sky-500/40" title={isJa ? '戦場の陰陽によりやや弱体' : "Slightly weakened by today's Battlefield Elements"}>❄️</span>}
-          {unit.hasHyped && <Flame size={12} className="text-amber-400 animate-pulse" title={isJa ? '再行動中！' : 'Bonus Turn!'} />}
+        <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+          <span className="font-mono bg-amber-950 text-amber-300 px-0.5 sm:px-1 rounded border border-amber-500/40 leading-tight">L{unit.level || 1}</span>
+          {factorImpact > 5 && <span className="text-emerald-300 font-black bg-emerald-950/90 px-0.5 sm:px-1 rounded border border-emerald-500/50 leading-tight" title={isJa ? '戦場の陰陽により強化中' : "Powered up by today's Battlefield Elements!"}>🔥</span>}
+          {factorImpact < -5 && <span className="text-sky-300 font-black bg-slate-900 px-0.5 sm:px-1 rounded border border-sky-500/40 leading-tight" title={isJa ? '戦場の陰陽によりやや弱体' : "Slightly weakened by today's Battlefield Elements"}>❄️</span>}
+          {unit.hasHyped && <Flame size={11} className="text-amber-400 animate-pulse" title={isJa ? '再行動中！' : 'Bonus Turn!'} />}
         </div>
       </div>
 
       {/* Center: JRPG Pixel Art Samurai Sprite */}
-      <div className="relative flex flex-col items-center justify-center my-0.5">
-        <SamuraiSprite
-          role={unit.role}
-          heroKey={unit.mbti}
-          isPlayer={unit.isPlayer}
-          size={52}
-          flip={!unit.isPlayer}
-          isDead={isDead}
-        />
-        <div className="flex items-center gap-1 -mt-1">
+      <div className="battle-unit-sprite relative flex flex-col items-center justify-center my-0 sm:my-0.5">
+        <div className="sm:hidden">
+          <SamuraiSprite
+            role={unit.role}
+            heroKey={unit.mbti}
+            isPlayer={unit.isPlayer}
+            size={40}
+            flip={!unit.isPlayer}
+            isDead={isDead}
+          />
+        </div>
+        <div className="hidden sm:block">
+          <SamuraiSprite
+            role={unit.role}
+            heroKey={unit.mbti}
+            isPlayer={unit.isPlayer}
+            size={52}
+            flip={!unit.isPlayer}
+            isDead={isDead}
+          />
+        </div>
+        <div className="battle-unit-status flex items-center gap-0.5 sm:gap-1 -mt-1">
           {unit.isGuarding && !isDead && (
-            <span className="text-[8px] bg-blue-900/95 text-blue-100 px-1.5 rounded border border-blue-400/60 font-bold" title={isJa ? '防御中：被ダメージ40%軽減' : 'Blocking! Takes 40% less damage.'}>
-              {isJa ? '🛡️ 防御中' : '🛡️ BLOCK'}
+            <span className="text-[7px] sm:text-[8px] bg-blue-900/95 text-blue-100 px-1 sm:px-1.5 rounded border border-blue-400/60 font-bold" title={isJa ? '防御中：被ダメージ40%軽減' : 'Blocking! Takes 40% less damage.'}>
+              <span className="sm:hidden">🛡️</span>
+              <span className="hidden sm:inline">{isJa ? '🛡️ 防御中' : '🛡️ BLOCK'}</span>
             </span>
           )}
           {protectedByGuard && !isDead && (
-            <span className="text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title={isJa ? '隣接する守護が通常攻撃の被ダメージを30%軽減' : 'Adjacent Guardian reduces basic attacks by 30%!'}>
-              {isJa ? 'かばう' : 'Protected'}
+            <span className="text-[7px] sm:text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title={isJa ? '隣接する守護が通常攻撃の被ダメージを30%軽減' : 'Adjacent Guardian reduces basic attacks by 30%!'}>
+              {isJa ? 'かばう' : 'Guard'}
             </span>
           )}
           {unit.status === 'stun' && !isDead && (
-            <span className="text-[8px] bg-yellow-400 text-black px-1.5 rounded font-black">
-              {isJa ? '⚡ 気絶' : '⚡ STUN'}
+            <span className="text-[7px] sm:text-[8px] bg-yellow-400 text-black px-1 sm:px-1.5 rounded font-black">
+              {isJa ? '⚡気絶' : '⚡STUN'}
             </span>
           )}
-          {unit.buffs?.length > 0 && !isDead && <TrendingUp size={11} className="text-emerald-400" />}
+          {unit.buffs?.length > 0 && !isDead && <TrendingUp size={10} className="text-emerald-400" />}
         </div>
       </div>
 
       {/* Bottom: Name + HP & MP Bars */}
-      <div className="w-full space-y-1">
-        <div className="text-[11px] font-bold text-white text-center truncate leading-tight">
-          {displayName}
+      <div className="w-full space-y-0.5 sm:space-y-1">
+        <div className="text-[10px] sm:text-[11px] font-bold text-white text-center truncate leading-tight">
+          <span className="sm:hidden">{shortDisplayName}</span>
+          <span className="hidden sm:inline">{displayName}</span>
         </div>
         <div className="space-y-0.5">
-          <div className="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-700/80 relative">
+          <div className="w-full bg-slate-900 h-1.5 sm:h-2 rounded-full overflow-hidden border border-slate-700/80 relative">
             <div
               className={`h-full transition-all duration-300 ${hpRatio < 0.3 ? 'bg-red-500' : (hpRatio < 0.6 ? 'bg-amber-400' : 'bg-emerald-500')}`}
               style={{ width: `${hpRatio * 100}%` }}
             />
           </div>
-          <div className="flex justify-between items-center text-[9px] font-mono px-0.5">
-            <span className="text-slate-200 font-bold">{unit.currentHp}/{unit.maxHp}</span>
-            <span className="text-sky-400">{unit.currentMp} MP</span>
+          <div className="flex justify-between items-center text-[8px] sm:text-[9px] font-mono px-0.5">
+            <span className="text-slate-200 font-bold">{unit.currentHp}<span className="hidden sm:inline">/{unit.maxHp}</span></span>
+            <span className="text-sky-400">{unit.currentMp}<span className="hidden sm:inline"> MP</span></span>
           </div>
           <div className="w-full bg-slate-900 h-1 rounded-full overflow-hidden">
             <div className="bg-sky-500 h-full transition-all duration-300" style={{ width: `${mpRatio * 100}%` }} />

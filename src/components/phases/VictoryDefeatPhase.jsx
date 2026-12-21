@@ -39,9 +39,10 @@ const VictoryDefeatPhase = ({
     : lastBattleReward?.nodeName;
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-6 bg-black/90 text-center animate-in zoom-in duration-300 overflow-y-auto">
-      {phase === 'victory' ? <Trophy size={68} className="text-yellow-400 mb-2 animate-bounce" /> : <Skull size={68} className="text-gray-500 mb-2" />}
-      <h2 className="text-5xl font-black mb-3 text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400">
+    <div className="flex-1 flex flex-col items-center p-4 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-black/90 text-center animate-in zoom-in duration-300 overflow-y-auto">
+      <div className="w-full max-w-lg flex flex-col items-center my-auto">
+      {phase === 'victory' ? <Trophy size={56} className="text-yellow-400 mb-2 animate-bounce" /> : <Skull size={56} className="text-gray-500 mb-2" />}
+      <h2 className="text-4xl sm:text-5xl font-black mb-3 text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400">
         {phase === 'victory' ? (isJa ? '大勝利！' : 'VICTORY!') : (isJa ? '敗北…' : 'DEFEAT')}
       </h2>
 
@@ -210,6 +211,7 @@ const VictoryDefeatPhase = ({
             )}
           </>
         )}
+      </div>
       </div>
     </div>
   );

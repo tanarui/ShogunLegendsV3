@@ -3,8 +3,13 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-gray-50 text-gray-900;
+  html, body, #root {
+    height: 100%;
+    height: 100dvh;
+    background-color: #020617;
+    color: #f8fafc;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -13,4 +18,77 @@
   image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Mobile landscape compact tweaks (e.g. 844x390) so Battle & Map fit cleanly without vertical clipping */
+@media (max-height: 500px) and (orientation: landscape) {
+  .battle-top-bar {
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+  .battle-hint-pill {
+    display: none !important;
+  }
+  .battle-clash-stage {
+    height: 2.75rem !important;
+  }
+  .battle-unit-card {
+    height: 6.75rem !important;
+    padding: 0.25rem 0.35rem !important;
+    justify-content: space-between !important;
+  }
+  .battle-unit-sprite {
+    height: 2.1rem !important;
+    margin: 0 !important;
+  }
+  .battle-unit-sprite > div:not(.battle-unit-status) {
+    transform: scale(0.65);
+    transform-origin: center center;
+  }
+  .battle-unit-status {
+    position: absolute;
+    right: -2.4rem;
+    top: 50%;
+    transform: translateY(-50%);
+    margin-top: 0 !important;
+  }
+  .battle-unit-footer {
+    gap: 0 !important;
+  }
+  .battle-cmd-tray {
+    height: auto !important;
+    min-height: 3.4rem !important;
+    padding-top: 0.3rem !important;
+    padding-bottom: 0.3rem !important;
+  }
+  .battle-cmd-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 0.4rem !important;
+  }
+  .battle-cmd-grid > button {
+    padding-top: 0.35rem !important;
+    padding-bottom: 0.35rem !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  .battle-cmd-skill {
+    flex: 1.5 !important;
+  }
+  .battle-cmd-hero {
+    width: auto !important;
+    padding: 0.25rem 0.5rem !important;
+  }
+  .battle-cmd-hero-sprite {
+    display: none !important;
+  }
 }

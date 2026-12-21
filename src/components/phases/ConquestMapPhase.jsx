@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flag, Sword, Shield, Activity, Zap, Crown, X, Users, Bot, HeartHandshake, Wheat, Store, Castle, ArrowRight, Skull } from 'lucide-react';
 import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers } from '../../data/mapData';
@@ -134,8 +134,11 @@ const ConquestMapPhase = ({
     const [selectedNode, setSelectedNode] = useState(null);
     const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
     const [showRuleMenu, setShowRuleMenu] = useState(false);
+    const [mapZoom, setMapZoom] = useState('pan'); // 'pan' | 'fit' on mobile portrait
+    const [showMobileGuide, setShowMobileGuide] = useState(false);
     const [toast, setToast] = useState(null);
     const [turnChronicle, setTurnChronicle] = useState(null);
+    const mapScrollRef = useRef(null);
 
     const isJa = language === 'ja';
     const getEffectiveTier = (node) => getNodeTier(node, conquest.nodeTiers);
@@ -167,6 +170,30 @@ const ConquestMapPhase = ({
     const hasOmyoji = Boolean(conquest.hasOmyoji);
     const omyojiUnlocked = ownedCount >= 4 || (conquest.gameTime || 0) >= 3;
     const canAffordOmyoji = (resources.gold || 0) >= 70 && (resources.teaLeaves || 0) >= 1;
+
+    // On mobile portrait pan mode, smoothly center map scroll on Main General (or Yamashiro during setup)
+    useEffect(() => {
+        const el = mapScrollRef.current;
+        if (!el || mapZoom !== 'pan') return;
+        const focusId = isSelectingStart ? 'yamashiro' : (generalNodeId || 'yamashiro');
+        const focusNode = MAP_NODES.find(n => n.id === focusId);
+        if (!focusNode) return;
+        const timer = setTimeout(() => {
+            if (!mapScrollRef.current) return;
+            const c = mapScrollRef.current;
+            const targetX = (4 + focusNode.x * 0.89) / 100;
+            const targetY = focusNode.y / 100;
+            const maxX = Math.max(0, c.scrollWidth - c.clientWidth);
+            const maxY = Math.max(0, c.scrollHeight - c.clientHeight);
+            if (maxX > 20) {
+                c.scrollLeft = Math.max(0, Math.min(maxX, targetX * c.scrollWidth - c.clientWidth * 0.5));
+            }
+            if (maxY > 20) {
+                c.scrollTop = Math.max(0, Math.min(maxY, targetY * c.scrollHeight - c.clientHeight * 0.5));
+            }
+        }, 60);
+        return () => clearTimeout(timer);
+    }, [isSelectingStart, generalNodeId, mapZoom]);
 
     const handleClickRecruitOmyoji = () => {
         if (!onRecruitOmyoji) return;
@@ -906,8 +933,8 @@ const ConquestMapPhase = ({
                     : null;
 
                 return (
-                    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                        <div className="w-full max-w-lg bg-gradient-to-b from-red-950/95 via-slate-900 to-slate-950 border-2 border-red-400 rounded-3xl p-6 shadow-[0_0_50px_rgba(239,68,68,0.45)] space-y-4">
+                    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                        <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-gradient-to-b from-red-950/95 via-slate-900 to-slate-950 border-2 border-red-400 rounded-3xl p-4 sm:p-6 shadow-[0_0_50px_rgba(239,68,68,0.45)] space-y-3 sm:space-y-4 my-auto">
                             <div className="flex items-center gap-4 border-b border-red-500/30 pb-3">
                                 <div className="p-2 rounded-2xl bg-red-900/50 border border-red-400/50 shrink-0">
                                     <SamuraiSprite role={leaderSprite.role} heroKey={leaderSprite.heroKey} isPlayer={false} size={60} flip={true} />
@@ -1020,15 +1047,15 @@ const ConquestMapPhase = ({
 
             {/* HUD */}
             {isSelectingStart ? (
-                <div className="min-h-16 py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex flex-wrap items-center px-6 justify-between gap-2 z-10 border-b border-amber-500/40 shrink-0">
+                <div className="py-2 sm:py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex flex-wrap items-center px-3 sm:px-6 justify-between gap-2 z-10 border-b border-amber-500/40 shrink-0">
                     <div>
-                        <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">
+                        <div className="text-[10px] sm:text-xs uppercase tracking-widest text-amber-400 font-bold">
                             {isJa ? '出陣準備（1 / 3）' : 'Adventure Setup — Step 1 of 3'}
                         </div>
-                        <h2 className="text-lg font-black text-white">
+                        <h2 className="text-base sm:text-lg font-black text-white leading-tight">
                             {isJa ? '🏯 本拠地を選択' : '🏯 Pick Your Home Castle!'}
                         </h2>
-                        <p className="text-xs text-slate-200">
+                        <p className="text-[11px] sm:text-xs text-slate-200 hidden sm:block">
                             {isJa ? (
                                 <>全国{MAP_NODES.length}領国（城格は毎回ランダム・円の大きさで表示）。<b className="text-amber-300">★1</b>＝安定開始・<b className="text-red-400">★7</b>＝大要塞（長く治めるほど増収）。</>
                             ) : (
@@ -1036,17 +1063,17 @@ const ConquestMapPhase = ({
                             )}
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                         {setLanguage && (
                             <button
                                 onClick={() => setLanguage(isJa ? 'en' : 'ja')}
-                                className="bg-slate-900 hover:bg-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600"
+                                className="bg-slate-900 hover:bg-slate-800 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600"
                             >
                                 {isJa ? 'EN' : '日本語'}
                             </button>
                         )}
                         <button
-                            className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-xs font-bold text-slate-200 border border-slate-600"
+                            className="bg-slate-800 hover:bg-slate-700 px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold text-slate-200 border border-slate-600"
                             onClick={() => setPhase('intro')}
                         >
                             {isJa ? '← タイトルへ' : '← Title Screen'}
@@ -1054,23 +1081,23 @@ const ConquestMapPhase = ({
                     </div>
                 </div>
             ) : (
-                <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 z-10 border-b border-white/10 shrink-0">
-                    <div className="flex flex-wrap gap-3 text-white font-mono text-xs sm:text-sm items-center">
-                        <div className="flex items-center gap-1.5 text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40" title={isJa ? '統一した城の数' : 'Castles United'}>
-                            <Crown size={14} /> {ownedCount}/{MAP_NODES.length}
+                <div className="py-1.5 sm:py-2.5 bg-black/90 flex flex-wrap items-center px-2.5 sm:px-5 justify-between gap-1.5 sm:gap-2 z-20 border-b border-white/10 shrink-0">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-3 text-white font-mono text-[11px] sm:text-sm items-center">
+                        <div className="flex items-center gap-1 text-emerald-400 font-bold bg-emerald-950/60 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-emerald-500/40" title={isJa ? '統一した城の数' : 'Castles United'}>
+                            <Crown size={13} /> {ownedCount}/{MAP_NODES.length}
                         </div>
-                        <span className="text-xs text-slate-300 font-bold">
-                            {isJa ? `${(conquest.gameTime || 0) + 1}ターン目` : `Turn ${(conquest.gameTime || 0) + 1}`}
+                        <span className="text-[11px] sm:text-xs text-slate-300 font-bold">
+                            {isJa ? `${(conquest.gameTime || 0) + 1}T目` : `T${(conquest.gameTime || 0) + 1}`}
                         </span>
-                        <span className="text-yellow-400 font-bold" title={isJa ? '小判（内政・建設・鍛錬に使用）' : 'Gold'}>🪙 {resources.gold}</span>
-                        <span className="text-blue-300 font-bold" title={isJa ? '兵糧（出陣に使用）' : 'Rice (Feeds armies on the march)'}>🍚 {resources.koku}</span>
-                        <span className="text-green-400 font-bold" title={isJa ? '茶葉（茶室・外交・陰陽師招聘に使用）' : 'Tea Leaves'}>🍵 {resources.teaLeaves}</span>
-                        <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告に使用）' : 'Sparkles (Used for Peaceful Invites!)'}>✨ {resources.socialCapital || 0}</span>
+                        <span className="text-yellow-400 font-bold" title={isJa ? '小判（内政・建設・鍛錬に使用）' : 'Gold'}>🪙{resources.gold}</span>
+                        <span className="text-blue-300 font-bold" title={isJa ? '兵糧（出陣に使用）' : 'Rice (Feeds armies on the march)'}>🍚{resources.koku}</span>
+                        <span className="text-green-400 font-bold" title={isJa ? '茶葉（茶室・外交・陰陽師招聘に使用）' : 'Tea Leaves'}>🍵{resources.teaLeaves}</span>
+                        <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告に使用）' : 'Sparkles (Used for Peaceful Invites!)'}>✨{resources.socialCapital || 0}</span>
                         <span
-                            className={`font-bold px-2 py-0.5 rounded-full text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
+                            className={`font-bold px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
                             title={isJa ? '民心（高く保つことで一揆や反乱を防止）' : "Town Happiness — Keep high so rivals can't cause unrest!"}
                         >
-                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
+                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'}{happiness}%
                         </span>
                         {omyoState?.currentRegime && (() => {
                             const turnsLeft = 2 - ((omyoState.seasonIndex || 0) % 2);
@@ -1078,7 +1105,7 @@ const ConquestMapPhase = ({
                                 return (
                                     <button
                                         onClick={() => setPhase('economy')}
-                                        className="flex items-center gap-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-400/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
+                                        className="hidden sm:flex items-center gap-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-400/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
                                         title={isJa ? '陰陽師を招聘すると戦場の陰陽と敵大名の動向を看破できます' : 'Recruit a Master Omyo-ji in Mid-Phase to foresee Battlefield Omyo!'}
                                     >
                                         <span>🔮</span>
@@ -1090,7 +1117,7 @@ const ConquestMapPhase = ({
                             return (
                                 <button
                                     onClick={() => setPhase('economy')}
-                                    className="flex items-center gap-1 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
+                                    className="hidden sm:flex items-center gap-1 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
                                     title={isJa ? `${getRegimeDesc(omyoState.currentRegime, 'ja')} · あと${turnsLeft}ターンで交代` : `${omyoState.currentRegime.desc} · Changes in ${turnsLeft} turn(s)`}
                                 >
                                     <span>🔮{omyoState.currentRegime.icon}</span>
@@ -1101,18 +1128,18 @@ const ConquestMapPhase = ({
                             );
                         })()}
                     </div>
-                    <div className="flex flex-wrap gap-2 items-center">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center w-full sm:w-auto justify-between sm:justify-end">
                         {/* Compact Clan Rule Switcher right inside Top HUD */}
                         <div className="relative">
                             <button
                                 onClick={() => setShowRuleMenu(!showRuleMenu)}
-                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-xs font-bold text-amber-300 flex items-center gap-1 transition-colors"
+                                className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-[11px] sm:text-xs font-bold text-amber-300 flex items-center gap-1 transition-colors"
                                 title={isJa ? '国策の切り替え（いつでも無料）' : 'Switch Clan Rule (Free)'}
                             >
-                                {edictInfo.icon} {edictInfo.name} ▾
+                                {edictInfo.icon} <span className="hidden xs:inline sm:inline">{edictInfo.name}</span> ▾
                             </button>
                             {showRuleMenu && (
-                                <div className="absolute right-0 top-9 z-40 w-64 bg-slate-900 border-2 border-amber-400/60 rounded-xl p-2 shadow-2xl space-y-1">
+                                <div className="absolute left-0 sm:left-auto sm:right-0 top-9 z-40 w-64 bg-slate-900 border-2 border-amber-400/60 rounded-xl p-2 shadow-2xl space-y-1">
                                     <div className="text-[10px] font-black uppercase text-amber-300 px-2 py-0.5">
                                         {isJa ? '国策の切り替え（無料）' : 'Clan Rule (Free Switch)'}
                                     </div>
@@ -1140,25 +1167,25 @@ const ConquestMapPhase = ({
                         {setLanguage && (
                             <button
                                 onClick={() => setLanguage(isJa ? 'en' : 'ja')}
-                                className="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600"
+                                className="bg-slate-800 hover:bg-slate-700 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-amber-200 border border-slate-600"
                                 title={isJa ? 'Switch to English' : '日本語に切り替え'}
                             >
                                 {isJa ? 'EN' : '日本語'}
                             </button>
                         )}
                         {startRecruit && (
-                            <button className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded-lg text-xs font-bold text-white flex items-center gap-1" onClick={startRecruit}>
-                                <Users size={14} /> {isJa ? '部隊編成' : 'Squad'}
+                            <button className="bg-amber-700 hover:bg-amber-600 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white flex items-center gap-1" onClick={startRecruit}>
+                                <Users size={13} /> {isJa ? '部隊' : 'Squad'}
                             </button>
                         )}
                         <button
-                            className="bg-blue-600 hover:bg-blue-500 px-3 py-1.5 rounded-lg text-xs font-bold text-white"
+                            className="bg-blue-600 hover:bg-blue-500 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
                             onClick={() => { triggerSound('click'); setPhase('economy'); }}
                         >
-                            {isJa ? '城下町 🏯' : 'Castle Town 🏯'}
+                            {isJa ? '城下町' : 'Town'} 🏯
                         </button>
                         <button
-                            className="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold text-white"
+                            className="bg-slate-700 hover:bg-slate-600 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
                             onClick={() => {
                                 if (handleSaveProfile) {
                                     handleSaveProfile(true);
@@ -1171,17 +1198,17 @@ const ConquestMapPhase = ({
                         <button
                             disabled={Boolean(pendingInvasion || turnChronicle)}
                             onClick={() => triggerTurnEnd()}
-                            className="bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:text-slate-400 px-4 py-1.5 rounded-lg text-xs font-black text-white flex items-center gap-1 shadow-lg"
+                            className="bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:text-slate-400 px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-black text-white flex items-center gap-1 shadow-lg"
                         >
-                            {isJa ? 'ターン終了' : 'End Turn'} <ArrowRight size={14} />
+                            {isJa ? 'ターン終了' : 'End Turn'} <ArrowRight size={13} />
                         </button>
                     </div>
                 </div>
             )}
 
             {/* MAP + SIDEBAR BODY */}
-            <div className="flex-1 flex min-h-0 overflow-hidden relative">
-            <div className="flex-1 bg-slate-900 relative overflow-auto px-4 py-2.5 flex flex-col items-center">
+            <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
+            <div ref={mapScrollRef} className="flex-1 bg-slate-900 relative overflow-auto no-scrollbar px-2 sm:px-4 py-2 sm:py-2.5 flex flex-col items-start sm:items-center">
                 {!isSelectingStart && (
                     <div className="w-full max-w-[920px] mb-2 space-y-1">
                         {/* Single Sleek Turn Omyo / Omyo-ji Strip (No cluttered legends above the map!) */}
@@ -1329,7 +1356,21 @@ const ConquestMapPhase = ({
                     </div>
                 )}
 
-                <div className="relative w-full max-w-[920px] aspect-[10/7] min-h-[480px] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0">
+                <div className={`relative w-full max-w-[920px] aspect-[10/7] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0 ${mapZoom === 'pan' ? 'min-w-[660px] sm:min-w-0 min-h-[450px] sm:min-h-[420px]' : 'min-w-0 min-h-[260px]'}`}>
+                    {/* Mobile Portrait Zoom / Fit Toggle + Drag Hint */}
+                    <div className="sm:hidden sticky top-2 left-2 z-20 inline-flex items-center gap-1.5 m-2 pointer-events-auto">
+                        <button
+                            onClick={() => setMapZoom(z => z === 'pan' ? 'fit' : 'pan')}
+                            className="px-2.5 py-1 rounded-full bg-slate-950/90 border border-amber-400/60 text-[10px] font-black text-amber-200 shadow-lg backdrop-blur-sm"
+                        >
+                            {mapZoom === 'pan' ? (isJa ? '🔍 全体表示' : '🔍 Fit Map') : (isJa ? '🔍 拡大操作' : '🔍 Zoom Pan')}
+                        </button>
+                        {mapZoom === 'pan' && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-600 text-[9px] text-slate-300">
+                                {isJa ? '↔ スワイプで移動' : '↔ Drag to pan'}
+                            </span>
+                        )}
+                    </div>
                     <div
                         className="absolute inset-0 bg-cover bg-center opacity-35 mix-blend-screen pointer-events-none"
                         style={{ backgroundImage: `url('${import.meta.env.BASE_URL}map_bg.png')` }}
@@ -1616,7 +1657,17 @@ const ConquestMapPhase = ({
                 const rName = getRegionName(liveNode.region, language);
 
                 return (
-                    <div className="w-80 sm:w-88 shrink-0 bg-slate-900/95 border-l border-white/15 p-5 shadow-2xl backdrop-blur-md z-20 overflow-y-auto">
+                    <>
+                    {/* Mobile tap-outside backdrop for bottom sheet */}
+                    <div
+                        className="fixed inset-0 bg-black/50 z-30 lg:hidden"
+                        onClick={() => setSelectedNode(null)}
+                    />
+                    <div className="fixed inset-x-0 bottom-0 max-h-[68dvh] rounded-t-2xl border-t-2 border-amber-400/70 z-40 lg:static lg:inset-auto lg:w-88 lg:max-h-none lg:rounded-none lg:border-t-0 lg:border-l lg:border-white/15 shrink-0 bg-slate-900/98 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-md overflow-y-auto">
+                        {/* Mobile Bottom-Sheet Drag Pill */}
+                        <div className="lg:hidden flex justify-center mb-2">
+                            <div className="w-10 h-1 rounded-full bg-slate-600" />
+                        </div>
                         <div className="flex items-center justify-between mb-1">
                             <h2 className="text-lg font-bold text-white">{pName}</h2>
                             <button
@@ -2165,10 +2216,11 @@ const ConquestMapPhase = ({
                             )}
                         </div>
                     </div>
+                    </>
                 );
             })()}
 
-            {/* COMPACT QUICK-START SIDEBAR WHEN NO CASTLE IS SELECTED (Eliminates "What do I do?" confusion!) */}
+            {/* COMPACT QUICK-START SIDEBAR (Desktop docked) + MOBILE BOTTOM BAR when no castle is selected */}
             {!isSelectingStart && !selectedNode && (() => {
                 const adjacentEnemies = MAP_NODES
                     .map(n => ({ ...n, status: getNodeStatus(n.id) }))
@@ -2178,6 +2230,46 @@ const ConquestMapPhase = ({
                 const easiest = adjacentEnemies[0] || null;
 
                 return (
+                    <>
+                    {/* Mobile Compact Bottom Action Bar (< lg) */}
+                    <div className="lg:hidden shrink-0 bg-slate-950/95 border-t border-slate-700/90 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-20 space-y-2">
+                        {showMobileGuide && (
+                            <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-2.5 text-[11px] text-slate-200 space-y-1">
+                                <div className="flex items-center justify-between font-black text-amber-300">
+                                    <span>{isJa ? '🗺️ ターンの進め方' : '🗺️ Turn Guide'}</span>
+                                    <button onClick={() => setShowMobileGuide(false)} className="text-slate-400 px-1">✕</button>
+                                </div>
+                                <div>1. {isJa ? '緑に光る道＝攻めやすい城。タップして戦力確認。' : 'Glowing green roads = easier castles. Tap to inspect.'}</div>
+                                <div>2. {isJa ? '合戦か帰順勧告で領土拡大。大将は制圧城へ進駐。' : 'Conquer by battle or Peaceful Invite. General moves in.'}</div>
+                                <div>3. {isJa ? '格の高い城ほど長く治めると増収。城代鍛錬で山賊防止。' : 'High-Tier castles grow richer over time. Train Captain.'}</div>
+                            </div>
+                        )}
+                        <div className="flex items-center gap-2">
+                            {easiest ? (
+                                <button
+                                    onClick={() => { triggerSound('click'); handleNodeClick(easiest.node); }}
+                                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-lg flex items-center justify-between gap-2"
+                                >
+                                    <span className="truncate">👉 {isJa ? 'おすすめ：' : 'Best Target: '}{getProvinceName(easiest.node, language)}</span>
+                                    <span className="bg-black/30 px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0">
+                                        {hasOmyoji ? `${Math.round(easiest.chance * 100)}%` : `~${Math.round(easiest.chance * 100)}%`}
+                                    </span>
+                                </button>
+                            ) : (
+                                <div className="flex-1 text-xs text-slate-300 font-bold truncate">
+                                    {isJa ? '城をタップして詳細を表示' : 'Tap any castle to inspect'}
+                                </div>
+                            )}
+                            <button
+                                onClick={() => setShowMobileGuide(!showMobileGuide)}
+                                className="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-amber-300 shrink-0"
+                            >
+                                {isJa ? '❓指南' : '❓Help'}
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Desktop Quick-Start Sidebar (lg+) */}
                     <div className="hidden lg:flex w-64 shrink-0 bg-slate-900/95 border-l border-white/10 p-4 flex-col justify-between gap-4 z-10 overflow-y-auto">
                         <div className="space-y-3">
                             <div className="text-xs font-black uppercase tracking-wider text-amber-300">
@@ -2228,6 +2320,7 @@ const ConquestMapPhase = ({
                             </div>
                         </div>
                     </div>
+                    </>
                 );
             })()}
             </div>

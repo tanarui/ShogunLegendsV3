@@ -31,8 +31,8 @@ const QuizResultPhase = ({
   const topElements = sortedElements.slice(0, 4);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center max-w-3xl mx-auto w-full">
-      <div className="bg-slate-900/95 border-2 border-amber-400/50 rounded-3xl p-6 sm:p-8 text-center space-y-5 w-full shadow-2xl">
+    <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center max-w-3xl mx-auto w-full">
+      <div className="bg-slate-900/95 border-2 border-amber-400/50 rounded-3xl p-4 sm:p-8 text-center space-y-4 sm:space-y-5 w-full shadow-2xl my-auto">
         <div className="flex items-center justify-between">
           <button
             onClick={() => setPhase('intro')}

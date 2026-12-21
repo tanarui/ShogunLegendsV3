@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, Coffee, Sparkles, Users, ScrollText, MessageCircle, Sprout, Home, GraduationCap } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -12,7 +12,18 @@ import { getElementInfo, getKidRegimeDesc, getHeroTownBubble, getVisitorChatRepl
 import { triggerSound } from '../../utils/battleUtils.js';
 import { CastleTileIcon, SamuraiSprite } from '../SamuraiArt.jsx';
 
-const TILE_SIZE = 44;
+const computeTileSize = () => {
+    if (typeof window === 'undefined') return 44;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w < 768) {
+        return Math.min(42, Math.max(30, Math.floor((w - 28) / 10)));
+    }
+    if (h < 520) {
+        return Math.min(36, Math.max(28, Math.floor((h - 170) / 10)));
+    }
+    return 44;
+};
 
 const EconomyPhase = ({
     language = 'en',
@@ -43,6 +54,13 @@ const EconomyPhase = ({
     const [tileBadges, setTileBadges] = useState({});
     const [chatterLines, setChatterLines] = useState([]);
     const [toastMsg, setToastMsg] = useState('');
+    const [TILE_SIZE, setTileSize] = useState(computeTileSize);
+
+    useEffect(() => {
+        const onResize = () => setTileSize(computeTileSize());
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
 
     const isJa = language === 'ja';
     const myHeroes = placedUnits.filter(hero => hero && hero.mbti);
@@ -373,8 +391,8 @@ const EconomyPhase = ({
 
             <div className="relative z-10 flex-1 flex flex-col h-full min-h-0">
                 {/* Clean Top HUD with Visible Happiness Meter! */}
-                <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 border-b border-white/10 shrink-0">
-                    <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
+                <div className="py-1.5 sm:py-2.5 bg-black/90 flex flex-wrap items-center px-2.5 sm:px-5 justify-between gap-1.5 sm:gap-2 border-b border-white/10 shrink-0">
+                    <div className="flex flex-wrap gap-2 sm:gap-3.5 text-white font-mono text-[11px] sm:text-sm items-center">
                         <span className="text-yellow-400 font-bold" title={isJa ? '小判（毎ターンの収入）' : 'Gold (income/turn)'}>🪙 {resources.gold} <span className="text-[11px] font-normal text-yellow-300/75">(+{incomePreview.goldIncome})</span></span>
                         <span className="text-blue-300 font-bold" title={isJa ? '兵糧・米（毎ターンの収入）' : 'Rice (income/turn)'}>🍚 {resources.koku} <span className="text-[11px] font-normal text-emerald-300">(+{incomePreview.kokuIncome})</span></span>
                         <span className="text-green-400 font-bold" title={isJa ? '茶葉' : 'Tea Leaves'}>🍵 {resources.teaLeaves}</span>
@@ -436,37 +454,37 @@ const EconomyPhase = ({
                 </div>
 
                 {/* Clean 3-Tab Bar + One-Click Cozy Controls */}
-                <div className="px-5 py-2 bg-slate-900/95 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2 shrink-0">
-                    <div className="flex gap-2">
-                        <button onClick={() => setActiveTab('village')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'village' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <Sprout size={14} /> {isJa ? '城下町' : 'Cozy Village'}
+                <div className="px-2.5 sm:px-5 py-1.5 sm:py-2 bg-slate-900/95 border-b border-slate-700 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+                    <div className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+                        <button onClick={() => setActiveTab('village')} className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 whitespace-nowrap ${activeTab === 'village' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+                            <Sprout size={13} /> {isJa ? '城下町' : 'Cozy Village'}
                         </button>
-                        <button onClick={() => setActiveTab('omyo')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'omyo' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <TrendingUp size={14} /> {isJa ? '陰陽の巡り' : 'Magic Seasons'}
+                        <button onClick={() => setActiveTab('omyo')} className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 whitespace-nowrap ${activeTab === 'omyo' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+                            <TrendingUp size={13} /> {isJa ? '陰陽の巡り' : 'Magic Seasons'}
                         </button>
-                        <button onClick={() => setActiveTab('edicts')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'edicts' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <ScrollText size={14} /> {isJa ? `国策：${activeEdict.name}` : `Clan Rules: ${activeEdict.name}`}
+                        <button onClick={() => setActiveTab('edicts')} className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 whitespace-nowrap ${activeTab === 'edicts' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+                            <ScrollText size={13} /> {isJa ? `国策：${activeEdict.name}` : `Clan Rules: ${activeEdict.name}`}
                         </button>
                     </div>
 
                     {activeTab === 'village' && (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                             {unhousedHeroes.length > 0 && (
                                 <button
                                     onClick={handleAutoArrangeHouses}
-                                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white flex items-center gap-1.5 shadow"
+                                    className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] sm:text-xs font-bold text-white flex items-center gap-1 shadow"
                                 >
-                                    <Home size={13} /> {isJa ? `屋敷を自動配置（${unhousedHeroes.length}軒）` : `Auto-Place ${unhousedHeroes.length} Houses`}
+                                    <Home size={12} /> {isJa ? `屋敷自動配置（${unhousedHeroes.length}）` : `Auto-Place ${unhousedHeroes.length}`}
                                 </button>
                             )}
                             <button
                                 onClick={handleHarvestAndGreetAll}
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${cozyReadyCount > 0
+                                className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-all ${cozyReadyCount > 0
                                     ? 'bg-gradient-to-r from-pink-600 to-amber-500 hover:from-pink-500 hover:to-amber-400 text-white shadow-lg'
                                     : 'bg-slate-800 text-slate-400 border border-slate-700'
                                 }`}
                             >
-                                <Sparkles size={13} /> {isJa ? '一括収穫＆巡回' : 'Harvest & Greet All'} {cozyReadyCount > 0 ? `(${cozyReadyCount})` : '✓'}
+                                <Sparkles size={12} /> {isJa ? '一括収穫＆巡回' : 'Harvest & Greet'} {cozyReadyCount > 0 ? `(${cozyReadyCount})` : '✓'}
                             </button>
                         </div>
                     )}
@@ -474,9 +492,9 @@ const EconomyPhase = ({
 
                 {/* TAB 1: COZY VILLAGE */}
                 {activeTab === 'village' && (
-                    <div className="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
-                        {/* Left Compact Cozy Palette */}
-                        <div className="md:w-76 bg-slate-900/95 border-r border-slate-700 p-3.5 overflow-y-auto shrink-0 space-y-4">
+                    <div className="flex-1 flex flex-col-reverse md:flex-row overflow-y-auto md:overflow-hidden min-h-0">
+                        {/* Left Compact Cozy Palette (Below grid on mobile portrait, Left sidebar on desktop/landscape) */}
+                        <div className="md:w-76 bg-slate-900/95 border-t md:border-t-0 md:border-r border-slate-700 p-3 sm:p-3.5 md:overflow-y-auto shrink-0 space-y-3.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
                             {/* Daily Visitor Card */}
                             {visitorChar && (
                                 <div className="bg-gradient-to-br from-pink-950/75 to-purple-950/75 border border-pink-400/45 rounded-xl p-3 space-y-2">
@@ -617,7 +635,7 @@ const EconomyPhase = ({
                         </div>
 
                         {/* Right: SUNNY COZY VILLAGE COURTYARD! */}
-                        <div className="flex-1 p-4 overflow-auto flex flex-col items-center justify-center gap-2.5">
+                        <div className="md:flex-1 p-2.5 sm:p-4 md:overflow-auto flex flex-col items-center justify-center gap-2 shrink-0 md:shrink">
                             {chatterLines.length > 0 && (
                                 <div className="bg-white/95 text-slate-900 border-2 border-pink-400 rounded-2xl px-4 py-1.5 shadow-xl flex flex-wrap items-center justify-center gap-3 text-xs font-semibold max-w-lg">
                                     {chatterLines.map((c, idx) => (

@@ -148,13 +148,21 @@ const TeaHousePhase = ({
     const currentWaLevel = selectedHeroes.length === 2 ? getWaLevel(currentRelScore) : null;
 
     return (
-        <div className="flex-1 flex flex-col bg-gradient-to-b from-stone-950 via-amber-950/35 to-slate-950 text-white items-center justify-center p-5 relative overflow-y-auto">
-            <h2 className="text-3xl font-black text-amber-200 mb-1 flex items-center gap-2.5">
-                <Coffee size={28} className="text-emerald-400" /> {isJa ? '茶室' : 'The Cozy Tea House'}
+        <div className="flex-1 flex flex-col bg-gradient-to-b from-stone-950 via-amber-950/35 to-slate-950 text-white items-center p-3 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] relative overflow-y-auto">
+            <div className="w-full max-w-4xl flex flex-col items-center my-auto">
+            {!isPlaying && !result && (
+                <div className="w-full flex justify-start mb-2">
+                    <button onClick={() => setPhase('economy')} className="px-3.5 py-1.5 bg-slate-800/90 rounded-full hover:bg-slate-700 transition-colors flex items-center gap-1.5 text-xs font-bold border border-slate-600">
+                        <ArrowLeft size={14} /> {isJa ? '城下町へ戻る' : 'Back to Village'}
+                    </button>
+                </div>
+            )}
+            <h2 className="text-2xl sm:text-3xl font-black text-amber-200 mb-1 flex items-center gap-2.5">
+                <Coffee size={24} className="text-emerald-400" /> {isJa ? '茶室' : 'The Cozy Tea House'}
             </h2>
-            <p className="text-xs sm:text-sm text-amber-100/80 mb-4 text-center max-w-2xl">
+            <p className="text-xs sm:text-sm text-amber-100/80 mb-3 sm:mb-4 text-center max-w-xl">
                 {isJa ? (
-                    <>2名の武将で茶を囲み <b className="text-emerald-300">絆 61以上</b> にすると、合戦で <b className="text-yellow-300">🤝 連携攻撃</b> が発動！さらに帰順勧告に使う <b className="text-pink-300">✨ 威信</b> も獲得できます。</>
+                    <>2名の武将で茶を囲み <b className="text-emerald-300">絆 61以上</b> にすると <b className="text-yellow-300">🤝 連携攻撃</b> が発動！帰順勧告用の <b className="text-pink-300">✨ 威信</b> も獲得できます。</>
                 ) : (
                     <>Share tea so two heroes reach <b className="text-emerald-300">61+ Friendship</b> and unlock <b className="text-yellow-300">🤝 Team Combo Attacks</b> in battle — plus earn <b className="text-pink-300">✨ Sparkles</b> to invite castles peacefully!</>
                 )}
@@ -340,11 +348,7 @@ const TeaHousePhase = ({
                 </div>
             )}
 
-            {!isPlaying && !result && (
-                <button onClick={() => setPhase('economy')} className="absolute top-4 left-4 px-4 py-2 bg-slate-800/90 rounded-full hover:bg-slate-700 transition-colors flex items-center gap-2 text-xs font-bold border border-slate-600">
-                    <ArrowLeft size={15} /> {isJa ? '城下町へ戻る' : 'Back to Village'}
-                </button>
-            )}
+            </div>
         </div>
     );
 };

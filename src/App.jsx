@@ -2203,7 +2203,7 @@ export default function ShogunLegendsV3() {
   const activeEff = activeUnit ? getEffectiveStats(activeUnit) : { atk: 0, def: 0, spd: 0, multiplier: 1 };
 
   return (
-    <div className="w-full h-screen bg-black text-white overflow-hidden flex flex-col font-sans select-none">
+    <div className="w-full h-[100dvh] bg-slate-950 text-white overflow-hidden flex flex-col font-sans select-none">
       <IntroPhase
         phase={phase}
         language={language}
