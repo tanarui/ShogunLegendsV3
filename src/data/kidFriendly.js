@@ -104,6 +104,43 @@ export const getPersonalityBadge = (heroKey) => {
   return PERSONALITY_BADGES[pure] || { label: 'Samurai Hero', icon: '⚔️' };
 };
 
+// Unique short given-name / nickname for every hero so "Maeda Toshiie" & "Maeda Keiji" never collide!
+const SHORT_NAME_OVERRIDES = {
+  ENTJ: 'Nobunaga', ENFP: 'Hideyoshi', ENTP: 'Masamune', ENFJ: 'Yukimura',
+  ISFP: 'Musashi', INFJ: 'Kenshin', ESFP: 'Keiji', ISTP: 'Hanzo',
+  INTJ: 'Ieyasu', ESTJ: 'Yoritomo', ESTP: 'Shingen',
+  ISTJ: 'Mitsuhide', INTP: 'Hanbei', ISFJ: 'Mitsunari', ESFJ: 'Nene', INFP: 'Rikyu',
+  ENTJ_2: 'Muneshige', ENFP_2: 'Motochika', ENTP_2: 'Hisahide', ENFJ_2: 'Naotora',
+  ISFP_2: 'Chiyome', INFJ_2: 'Yoshitsugu', ESFP_2: 'Toshiie', ISTP_2: 'Tadakatsu',
+  INTJ_2: 'Motonari', ESTJ_2: 'Ujiyasu', ESTP_2: 'Yoshihiro',
+  ISTJ_2: 'Munenori', INTP_2: 'Kanbei', ISFJ_2: 'Oichi', ESFJ_2: 'Kojuro', INFP_2: 'Gracia',
+  TRUMP: 'Boss', DROID: 'Droid'
+};
+
+export const getShortHeroName = (heroKey, fallbackName = '') => {
+  if (heroKey && SHORT_NAME_OVERRIDES[heroKey]) return SHORT_NAME_OVERRIDES[heroKey];
+  if (!fallbackName) return heroKey || 'Hero';
+  const parts = fallbackName.trim().split(/\s+/);
+  return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+};
+
+// Unique 2-letter initials for the 5x5 Team Puzzle grid (e.g. MT = Maeda Toshiie, MK = Maeda Keiji)
+export const getHeroInitials = (heroKey, fallbackName = '') => {
+  if (!fallbackName) return (heroKey || 'HR').slice(0, 2).toUpperCase();
+  const parts = fallbackName.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return parts[0].slice(0, 2).toUpperCase();
+};
+
+export const getKidRoleLabel = (role) => ({
+  Warlord: '⚔️ Warlord',
+  Duelist: '⚡ Duelist',
+  Guardian: '🛡️ Guardian',
+  Tactician: '✨ Magic'
+}[role] || role);
+
 export const ROLE_EXPLAINER = {
   Warlord: {
     icon: '⚔️',

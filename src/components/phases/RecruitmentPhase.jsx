@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2 } from 'lucide-react';
+import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2, ArrowLeft } from 'lucide-react';
 import { SHAPES } from '../../data/gameData.js';
 import { getRoleColor, getWaBonus } from '../../utils/gameUtils.js';
 import { canPlace, getRotatedPoints } from '../../utils/gridUtils.js';
 import { evaluateSquadFieldFit } from '../../modules/factorReturns.js';
 import { encodeTeamHashcode } from '../../modules/profile.js';
 import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
-import { getPersonalityBadge, getHeroVisual, ROLE_EXPLAINER } from '../../data/kidFriendly.js';
+import { getPersonalityBadge, getHeroVisual, ROLE_EXPLAINER, getHeroInitials, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import ShapePreview from '../ShapePreview.jsx';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
@@ -33,7 +33,10 @@ const RecruitmentPhase = ({
   setSelectedRecruit,
   handleSaveProfile,
   autoFillTeam,
-  omyoState
+  omyoState,
+  isMidCampaign = false,
+  isCampaignSetup = false,
+  onBack
 }) => {
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
   const [showShareCode, setShowShareCode] = useState(false);
@@ -67,9 +70,21 @@ const RecruitmentPhase = ({
         {/* Top Action Bar */}
         <div className="bg-slate-900/95 border-b border-slate-700 shrink-0 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
+            {onBack && (
+              <button
+                onClick={() => { triggerSound('click'); onBack(); }}
+                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200 border border-slate-600 font-bold flex items-center gap-1"
+              >
+                <ArrowLeft size={13} /> {isMidCampaign ? 'Map' : 'Back'}
+              </button>
+            )}
             <div>
-              <div className="text-[10px] uppercase tracking-widest text-amber-400 font-bold">Adventure Setup — Step 3 of 3</div>
-              <h2 className="font-black text-white text-base sm:text-lg leading-tight">Build Your 5-Hero Squad!</h2>
+              <div className="text-[10px] uppercase tracking-widest text-amber-400 font-bold">
+                {isMidCampaign ? 'War Council · Manage Team' : isCampaignSetup ? 'Adventure Setup — Step 3 of 3' : 'Quick Battle · Team Builder'}
+              </div>
+              <h2 className="font-black text-white text-base sm:text-lg leading-tight">
+                {isMidCampaign ? 'Manage Your 5-Hero Squad' : 'Build Your 5-Hero Squad!'}
+              </h2>
             </div>
             <div className="text-xs text-slate-300 flex flex-wrap gap-2 items-center">
               <span className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
@@ -138,7 +153,7 @@ const RecruitmentPhase = ({
               onClick={() => { triggerSound('click'); handleDeploy(); }}
               className="px-5 py-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 text-black rounded-xl font-black text-sm shadow-lg transition-all"
             >
-              Let&apos;s Go! →
+              {isMidCampaign ? 'Back to Map →' : "Let's Go! →"}
             </button>
           </div>
         </div>
@@ -206,7 +221,10 @@ const RecruitmentPhase = ({
 
               {/* 5x5 Formation Grid with UNIQUE Hero Tile Colors & Initials! */}
               <div className="flex flex-col items-center gap-2">
-                <div className="text-[11px] font-bold uppercase text-slate-400">5×5 Team Puzzle (Click to place or remove)</div>
+                <div className="text-center">
+                  <div className="text-[11px] font-bold uppercase text-slate-300">5×5 Team Puzzle (Click to place or remove)</div>
+                  <div className="text-[10px] text-emerald-300">Fit 5 hero shapes on the board — buddies with 💚 Friendship boost each other&apos;s HP &amp; ATK!</div>
+                </div>
                 <div
                   className="grid grid-cols-5 gap-1.5 bg-slate-950 p-2.5 rounded-xl border-2 border-slate-700 shadow-2xl"
                   onMouseLeave={() => setHoverCell(null)}
@@ -216,7 +234,7 @@ const RecruitmentPhase = ({
                     const isOccupied = !!unit;
                     const isCore = unit && unit.coreX === x && unit.coreY === y;
                     const heroVis = unit ? getHeroVisual(unit.mbti, unit.role) : null;
-                    const initials = unit ? unit.name.split(' ')[0].slice(0, 2).toUpperCase() : '';
+                    const initials = unit ? getHeroInitials(unit.mbti, unit.name) : '';
 
                     let isGhost = false;
                     let isGhostCore = false;
@@ -272,7 +290,7 @@ const RecruitmentPhase = ({
                           title="Click to remove from team"
                         >
                           <SamuraiSprite role={u.role} heroKey={u.mbti} isPlayer={true} size={24} />
-                          <span className="font-bold text-white drop-shadow">{u.name.split(' ')[0]}</span>
+                          <span className="font-bold text-white drop-shadow">{getShortHeroName(u.mbti, u.name)}</span>
                           <span className="text-white/80 text-[10px]">✕</span>
                         </button>
                       );
@@ -348,7 +366,12 @@ const RecruitmentPhase = ({
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${getRoleColor(c.role, false)} border border-current`}>
                           {ROLE_EXPLAINER[c.role]?.icon} {c.role}
                         </span>
-                        <span className={`text-[9px] font-bold ${wa.color}`}>{wa.text}</span>
+                        <span
+                          className={`text-[9px] font-bold ${wa.color}`}
+                          title="Friendship with your Leader — Best Buddies get bonus HP & ATK in battle!"
+                        >
+                          {wa.text.includes('Perfect') ? '💚 Best Buddy' : wa.text.includes('Great') ? '✨ Good Friend' : wa.text.includes('Bad') ? '💢 Rival' : '🙂 Neutral'}
+                        </span>
                       </div>
                       <div className="flex gap-2 items-center mb-1">
                         <SamuraiSprite role={c.role} heroKey={c.mbti} isPlayer={true} size={36} />

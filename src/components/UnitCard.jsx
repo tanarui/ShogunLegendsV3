@@ -108,16 +108,16 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         <div className="absolute inset-0 rounded-xl bg-emerald-400/30 pointer-events-none z-30" />
       )}
 
-      {/* High-Contrast Floating Damage / Heal / Chance Step Popup! */}
+      {/* High-Contrast Floating Damage / Heal / Chance Step Popup (auto-fades cleanly & never sticks on KO!) */}
       <AnimatePresence>
         {unit.floatingText && (
           <motion.div
             key={unit.floatingText.id}
-            initial={{ y: 6, opacity: 0, scale: 0.6 }}
-            animate={{ y: -26, opacity: 1, scale: 1.18 }}
-            exit={{ y: -42, opacity: 0 }}
-            transition={{ duration: 0.65 }}
-            className={`absolute -top-3 left-1/2 -translate-x-1/2 z-40 font-black text-base sm:text-xl px-2.5 py-0.5 rounded-full bg-slate-950/90 border border-white/30 whitespace-nowrap shadow-[0_4px_14px_rgba(0,0,0,0.95)] pointer-events-none ${unit.floatingText.color}`}
+            initial={{ y: 8, opacity: 0, scale: 0.6 }}
+            animate={{ y: -14, opacity: [0, 1, 1, 0], scale: [0.7, 1.15, 1.1, 0.95] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.72, times: [0, 0.15, 0.75, 1] }}
+            className={`absolute top-0 left-1/2 -translate-x-1/2 z-40 font-black text-base sm:text-lg px-2.5 py-0.5 rounded-full bg-slate-950/95 border border-white/35 whitespace-nowrap shadow-[0_4px_14px_rgba(0,0,0,0.95)] pointer-events-none ${unit.floatingText.color}`}
           >
             {unit.floatingText.text}
           </motion.div>
@@ -152,10 +152,10 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
           {roleShort}
         </span>
         <div className="flex items-center gap-1">
-          {unit.level > 1 && <span className="font-mono bg-amber-950 text-amber-300 px-1 rounded border border-amber-500/40">Lv.{unit.level}</span>}
+          <span className="font-mono bg-amber-950 text-amber-300 px-1 rounded border border-amber-500/40">Lv.{unit.level || 1}</span>
           {factorImpact > 5 && <span className="text-emerald-300 font-black bg-emerald-950/90 px-1 rounded border border-emerald-500/50" title="Powered up by today's Battlefield Elements!">🔥</span>}
           {factorImpact < -5 && <span className="text-sky-300 font-black bg-slate-900 px-1 rounded border border-sky-500/40" title="Slightly weakened by today's Battlefield Elements">❄️</span>}
-          {unit.hasHyped && <Flame size={12} className="text-amber-400 animate-pulse" title="Chance Step Bonus Turn!" />}
+          {unit.hasHyped && <Flame size={12} className="text-amber-400 animate-pulse" title="Bonus Turn!" />}
         </div>
       </div>
 
@@ -171,8 +171,8 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         />
         {/* Status Chips */}
         <div className="flex items-center gap-1 -mt-1">
-          {unit.isGuarding && !isDead && <span className="text-[8px] bg-blue-900/95 text-blue-100 px-1.5 rounded border border-blue-400/60 font-bold">🛡️ GUARD</span>}
-          {protectedByGuard && !isDead && <span className="text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30">Protected</span>}
+          {unit.isGuarding && !isDead && <span className="text-[8px] bg-blue-900/95 text-blue-100 px-1.5 rounded border border-blue-400/60 font-bold" title="Blocking! Takes 50% less damage.">🛡️ BLOCK</span>}
+          {protectedByGuard && !isDead && <span className="text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title="Adjacent Guardian reduces basic attacks by 40%!">Protected</span>}
           {unit.status === 'stun' && !isDead && <span className="text-[8px] bg-yellow-400 text-black px-1.5 rounded font-black">⚡ STUN</span>}
           {unit.buffs?.length > 0 && !isDead && <TrendingUp size={11} className="text-emerald-400" />}
         </div>

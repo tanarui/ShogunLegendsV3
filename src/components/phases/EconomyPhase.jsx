@@ -7,7 +7,7 @@ import { getRelationScore, getRelationKey, getWaLevel } from '../../modules/prof
 import { BUILDING_COSTS, CLAN_EDICTS, calculateTurnIncome, computeCastleAdjacencyBonuses } from '../../modules/economy';
 import { FACTORS, getSquadFactorExposure } from '../../modules/factorReturns';
 import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
-import { getElementInfo, KID_REGIME_DESC, getHeroTownBubble, getVisitorChatReply } from '../../data/kidFriendly.js';
+import { getElementInfo, KID_REGIME_DESC, getHeroTownBubble, getVisitorChatReply, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { CastleTileIcon, SamuraiSprite } from '../SamuraiArt.jsx';
 
@@ -35,7 +35,9 @@ const EconomyPhase = ({
     const [draggedHero, setDraggedHero] = useState(null);
     const [selectedPlacement, setSelectedPlacement] = useState(null);
     const [selectedBuilding, setSelectedBuilding] = useState(null);
-    const [speechBubbles, setSpeechBubbles] = useState({}); // { heroKey: "Ready for adventure!" }
+    const [hoveredTile, setHoveredTile] = useState(null);
+    const [tileBadges, setTileBadges] = useState({}); // { buildingId: '💖+8✨' } — tiny non-overlapping tile pops!
+    const [chatterLines, setChatterLines] = useState([]); // Clean readable hero quotes above the grid!
     const [toastMsg, setToastMsg] = useState('');
 
     const myHeroes = placedUnits.filter(hero => hero && hero.mbti);
@@ -58,30 +60,36 @@ const EconomyPhase = ({
         setTimeout(() => setToastMsg(prev => prev === msg ? '' : prev), 3800);
     };
 
-    const showBubbles = (bubbleMap) => {
-        setSpeechBubbles(bubbleMap);
-        setTimeout(() => setSpeechBubbles({}), 3600);
+    const showVillageReactions = (badgesMap, quotes = []) => {
+        setTileBadges(badgesMap);
+        if (quotes.length > 0) setChatterLines(quotes);
+        setTimeout(() => setTileBadges({}), 2200);
+        if (quotes.length > 0) setTimeout(() => setChatterLines([]), 4800);
     };
 
-    // 1-CLICK COZY ACTION: Harvest all ripe crops + greet every hero WITH cute cartoon speech bubbles!
+    // 1-CLICK COZY ACTION: Harvest all ripe crops + greet every hero WITH non-overlapping heart badges & readable Village Chatter!
     const handleHarvestAndGreetAll = () => {
         let gainedKoku = 0;
         let gainedTea = 0;
         let gainedPrestige = 0;
         let chatted = 0;
         let harvested = 0;
+        const newBadges = {};
+        const newChatter = [];
 
         const nextBuildings = (castle.buildings || []).map(b => {
             if (b.type === 'RicePaddy' && b.readyToHarvest) {
                 gainedKoku += 25;
                 gainedPrestige += 2;
                 harvested++;
+                newBadges[b.id] = '🌾+25';
                 return { ...b, readyToHarvest: false };
             }
             if (b.type === 'TeaGarden' && b.readyToHarvest) {
                 gainedTea += 1;
                 gainedPrestige += 6;
                 harvested++;
+                newBadges[b.id] = '🍃+1🍵';
                 return { ...b, readyToHarvest: false };
             }
             return b;
@@ -89,15 +97,17 @@ const EconomyPhase = ({
 
         const newTalked = [...talkedToday];
         const newScores = { ...(relations?.scores || {}) };
-        const newBubbles = {};
 
         nextBuildings.forEach((b, idx) => {
             if (b.type === 'House' && !newTalked.includes(b.id)) {
                 newTalked.push(b.id);
                 gainedPrestige += 8;
                 chatted++;
+                newBadges[b.id] = '💖+8✨';
                 const heroObj = CHARACTERS[b.id];
-                if (heroObj) newBubbles[b.id] = getHeroTownBubble(heroObj, idx + (conquest.gameTime || 0));
+                if (heroObj && newChatter.length < 2) {
+                    newChatter.push({ name: getShortHeroName(b.id, heroObj.name), text: getHeroTownBubble(heroObj, idx + (conquest.gameTime || 0)) });
+                }
                 nextBuildings.forEach(other => {
                     if (other.type === 'House' && other.id !== b.id && (Math.abs(b.x - other.x) + Math.abs(b.y - other.y) === 1)) {
                         const key = getRelationKey(b.id, other.id);
@@ -114,7 +124,7 @@ const EconomyPhase = ({
         }
 
         triggerSound('cozy');
-        if (Object.keys(newBubbles).length > 0) showBubbles(newBubbles);
+        showVillageReactions(newBadges, newChatter);
 
         setCastle(prev => ({ ...prev, buildings: nextBuildings, talkedToday: newTalked }));
         setRelations({ ...(relations || {}), scores: newScores });
@@ -274,7 +284,7 @@ const EconomyPhase = ({
 
         triggerSound('cozy');
         const bubbleText = getHeroTownBubble(hero, (conquest.gameTime || 0) + 1);
-        showBubbles({ [heroKey]: bubbleText });
+        showVillageReactions({ [heroKey]: '💖+8✨' }, [{ name: getShortHeroName(heroKey, hero.name), text: bubbleText }]);
 
         const newScores = { ...(relations?.scores || {}) };
         castle.buildings.forEach(other => {
@@ -302,7 +312,7 @@ const EconomyPhase = ({
             setResources(prev => ({ ...prev, teaLeaves: prev.teaLeaves - 1, socialCapital: (prev.socialCapital || 0) + 25 }));
             if (onRecruitVisitor) onRecruitVisitor(castle.visitorKey);
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(`🍵 Shared tea with ${visitorChar.name}! They joined your Heroes list & gave +25✨ Sparkles!`);
+            notify(`🍵 Shared warm matcha with ${visitorChar.name}! They loved your village! (+25✨ Sparkles)`);
         } else {
             triggerSound('cozy');
             setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 12 }));
@@ -548,31 +558,104 @@ const EconomyPhase = ({
                         </div>
 
                         {/* Right: SUNNY ANIMAL-CROSSING COZY VILLAGE COURTYARD! */}
-                        <div className="flex-1 p-4 overflow-auto flex flex-col items-center justify-center gap-3">
-                            {selectedBuilding && (
-                                <div className="bg-slate-800/95 border-2 border-amber-400/60 rounded-full px-4 py-1.5 flex items-center gap-3 text-xs shadow-xl">
-                                    {selectedBuilding.type === 'House' && (
-                                        <SamuraiSprite role={CHARACTERS[selectedBuilding.id]?.role} heroKey={selectedBuilding.id} size={24} />
-                                    )}
-                                    <span className="font-bold text-white">
-                                        {selectedBuilding.type === 'House' ? CHARACTERS[selectedBuilding.id]?.name : BUILDING_COSTS[selectedBuilding.type]?.label}
-                                    </span>
-                                    {selectedBuilding.type === 'House' && (
-                                        <button
-                                            onClick={() => handleChatWithHero(selectedBuilding)}
-                                            disabled={talkedToday.includes(selectedBuilding.id)}
-                                            className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 disabled:text-slate-400 px-3 py-1 rounded-full font-bold text-white flex items-center gap-1"
-                                        >
-                                            <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? 'Cheered ✓' : 'Say Hi (+8✨)'}
-                                        </button>
-                                    )}
-                                    <button onClick={() => handleRemoveBuilding(selectedBuilding)} className="text-red-400 hover:text-red-300 font-bold">Remove</button>
-                                    <button onClick={() => setSelectedBuilding(null)} className="text-slate-400 hover:text-white">✕</button>
+                        <div className="flex-1 p-4 overflow-auto flex flex-col items-center justify-center gap-2.5">
+                            {/* Readable Non-Overlapping Village Chatter Pill */}
+                            {chatterLines.length > 0 && (
+                                <div className="bg-white/95 text-slate-900 border-2 border-pink-400 rounded-2xl px-4 py-1.5 shadow-xl flex flex-wrap items-center justify-center gap-3 text-xs font-semibold max-w-lg">
+                                    {chatterLines.map((c, idx) => (
+                                        <span key={idx}><b className="text-pink-600">{c.name}:</b> &quot;{c.text}&quot;</span>
+                                    ))}
                                 </div>
                             )}
 
+                            {/* Live Hover Placement Preview Banner! */}
+                            {selectedPlacement && hoveredTile && (() => {
+                                const { x, y } = hoveredTile;
+                                const isPond = x >= 8 && y <= 1;
+                                const occupied = castle.buildings.some(b => b.x === x && b.y === y);
+                                const touchesKoi = (x === 7 && y <= 1) || (y === 2 && x >= 8);
+                                const adjBuildings = castle.buildings.filter(b =>
+                                    Math.abs(b.x - x) + Math.abs(b.y - y) === 1 &&
+                                    !(selectedPlacement.type === 'House' && b.type === 'House' && b.id === selectedPlacement.hero?.mbti)
+                                );
+                                const adjHouses = adjBuildings.filter(b => b.type === 'House');
+                                const adjNames = adjHouses.map(b => getShortHeroName(b.id, CHARACTERS[b.id]?.name)).join(', ');
+
+                                if (isPond) {
+                                    return <div className="bg-sky-950/90 border border-sky-400 text-sky-200 text-xs font-bold px-4 py-1 rounded-full">🐟 Koi Pond — place houses/gardens NEXT to it for +6✨ &amp; +8 HP!</div>;
+                                }
+                                if (occupied) {
+                                    return <div className="bg-red-950/90 border border-red-400 text-red-200 text-xs font-bold px-4 py-1 rounded-full">❌ Tile occupied — hover an empty sunny grass tile!</div>;
+                                }
+                                const perks = [];
+                                if (adjHouses.length > 0) perks.push(`Links with ${adjNames} (${selectedPlacement.type === 'SakuraGarden' ? '+10 HP & +5 ❤️' : selectedPlacement.type === 'Shrine' ? '+14 HP +4 DEF' : 'Buddy Buffs!'})`);
+                                if (touchesKoi && ['House', 'TeaGarden', 'SakuraGarden'].includes(selectedPlacement.type)) perks.push('🐟 Koi Pond View (+6✨/turn!)');
+                                return (
+                                    <div className="bg-emerald-950/95 border border-emerald-400 text-emerald-200 text-xs font-bold px-4 py-1 rounded-full shadow">
+                                        ✨ {perks.length > 0 ? perks.join(' · ') : 'Valid grass spot! (Place next to houses or Koi Pond for bonus buffs)'}
+                                    </div>
+                                );
+                            })()}
+
+                            {/* House / Building Inspector with Move House + Friendship Hearts! */}
+                            {selectedBuilding && (() => {
+                                const isHouse = selectedBuilding.type === 'House';
+                                const hero = isHouse ? CHARACTERS[selectedBuilding.id] : null;
+                                const bonus = isHouse ? adjacencyBonuses[selectedBuilding.id] : null;
+                                const bestFriendScore = isHouse && myHeroes.length > 1
+                                    ? Math.max(...myHeroes.filter(h => h.mbti !== selectedBuilding.id).map(h => getRelationScore(relations, selectedBuilding.id, h.mbti)), 0)
+                                    : null;
+                                return (
+                                    <div className="bg-slate-800/95 border-2 border-amber-400/60 rounded-2xl px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs shadow-xl max-w-xl">
+                                        {isHouse && (
+                                            <SamuraiSprite role={hero?.role} heroKey={selectedBuilding.id} size={28} />
+                                        )}
+                                        <div className="text-left">
+                                            <div className="font-bold text-white flex items-center gap-1.5">
+                                                {isHouse ? hero?.name : BUILDING_COSTS[selectedBuilding.type]?.label}
+                                                {bestFriendScore !== null && (
+                                                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${bestFriendScore >= 61 ? 'bg-emerald-900 text-emerald-300' : 'bg-slate-700 text-amber-200'}`}>
+                                                        ❤️ {bestFriendScore}/100 {bestFriendScore >= 61 ? '🤝 Combo!' : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {isHouse && bonus && (bonus.hp > 0 || bonus.atk > 0 || bonus.koiLink) && (
+                                                <div className="text-[10px] text-emerald-300 font-mono">
+                                                    Buffs: +{bonus.hp} HP · +{bonus.atk} ATK · +{bonus.def} DEF {bonus.koiLink ? '· 🐟 Koi View' : ''}
+                                                </div>
+                                            )}
+                                        </div>
+                                        {isHouse && (
+                                            <>
+                                                <button
+                                                    onClick={() => handleChatWithHero(selectedBuilding)}
+                                                    disabled={talkedToday.includes(selectedBuilding.id)}
+                                                    className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 disabled:text-slate-400 px-3 py-1 rounded-full font-bold text-white flex items-center gap-1"
+                                                >
+                                                    <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? 'Cheered ✓' : 'Say Hi (+8✨)'}
+                                                </button>
+                                                <button
+                                                    onClick={() => {
+                                                        const heroUnit = myHeroes.find(h => h.mbti === selectedBuilding.id) || { ...hero, mbti: selectedBuilding.id };
+                                                        setSelectedPlacement({ type: 'House', hero: heroUnit });
+                                                        setSelectedBuilding(null);
+                                                        notify(`Tap any sunny grass tile to move ${getShortHeroName(selectedBuilding.id, hero?.name)}'s house!`);
+                                                    }}
+                                                    className="bg-blue-600 hover:bg-blue-500 px-3 py-1 rounded-full font-bold text-white"
+                                                >
+                                                    📦 Move
+                                                </button>
+                                            </>
+                                        )}
+                                        <button onClick={() => handleRemoveBuilding(selectedBuilding)} className="text-red-400 hover:text-red-300 font-bold">Remove</button>
+                                        <button onClick={() => setSelectedBuilding(null)} className="text-slate-400 hover:text-white">✕</button>
+                                    </div>
+                                );
+                            })()}
+
                             <div
                                 className="relative rounded-3xl border-4 border-amber-500/70 shadow-2xl shrink-0 overflow-hidden"
+                                onMouseLeave={() => setHoveredTile(null)}
                                 style={{
                                     width: 10 * TILE_SIZE,
                                     height: 10 * TILE_SIZE,
@@ -586,22 +669,25 @@ const EconomyPhase = ({
                                         const ty = Math.floor(i / 10);
                                         const isPath = (tx === 4 || tx === 5) && (ty >= 2 && ty <= 7) || (ty === 4 || ty === 5) && (tx >= 2 && tx <= 7);
                                         const isPond = tx >= 8 && ty <= 1;
+                                        const isHoveredCenter = selectedPlacement && hoveredTile && hoveredTile.x === tx && hoveredTile.y === ty;
+                                        const isAdjPreview = selectedPlacement && hoveredTile && (Math.abs(hoveredTile.x - tx) + Math.abs(hoveredTile.y - ty) === 1);
                                         return (
                                             <div
                                                 key={i}
-                                                className={`border border-emerald-950/10 ${isPond ? 'bg-sky-400/80' : isPath ? 'bg-amber-200/25' : ''}`}
+                                                className={`border border-emerald-950/15 transition-colors ${isPond ? 'bg-sky-400/80' : isHoveredCenter ? 'bg-amber-300/75 ring-2 ring-inset ring-white' : isAdjPreview ? 'bg-yellow-300/55 ring-2 ring-inset ring-yellow-100' : isPath ? 'bg-amber-200/25' : ''}`}
                                             />
                                         );
                                     })}
                                 </div>
 
-                                {/* Decorative Koi Pond in Top-Right Corner */}
+                                {/* Decorative Koi Pond in Top-Right Corner (+6✨ & +8 HP to adjacent tiles!) */}
                                 <div
                                     className="absolute rounded-bl-3xl bg-gradient-to-br from-sky-300/90 to-cyan-600/90 border-2 border-amber-200/70 pointer-events-none flex flex-col items-center justify-center shadow-inner z-10"
                                     style={{ left: 8 * TILE_SIZE, top: 0, width: 2 * TILE_SIZE, height: 2 * TILE_SIZE }}
+                                    title="Koi Pond — Place houses or gardens right next to it for +6✨ Sparkles/turn!"
                                 >
                                     <span className="text-lg animate-bounce" style={{ animationDuration: '2.8s' }}>🐟</span>
-                                    <span className="text-[9px] font-black text-sky-950 bg-white/70 px-1.5 rounded-full">Koi Pond</span>
+                                    <span className="text-[9px] font-black text-sky-950 bg-white/80 px-1.5 rounded-full">Koi +6✨</span>
                                 </div>
 
                                 {/* Ambient Wildflowers on grass corners */}
@@ -618,8 +704,9 @@ const EconomyPhase = ({
                                             key={i}
                                             onDragOver={(e) => e.preventDefault()}
                                             onDrop={() => draggedHero && placeOnGrid(x, y, { type: 'House', hero: draggedHero })}
+                                            onMouseEnter={() => selectedPlacement && setHoveredTile({ x, y })}
                                             onClick={() => selectedPlacement && placeOnGrid(x, y, selectedPlacement)}
-                                            className={`absolute transition-colors z-10 ${selectedPlacement ? 'hover:bg-yellow-300/45 cursor-pointer' : 'hover:bg-white/10'}`}
+                                            className={`absolute transition-colors z-10 ${selectedPlacement ? 'hover:bg-yellow-300/50 cursor-pointer' : 'hover:bg-white/10'}`}
                                             style={{ left: x * TILE_SIZE, top: y * TILE_SIZE, width: TILE_SIZE, height: TILE_SIZE }}
                                         />
                                     );
@@ -658,11 +745,11 @@ const EconomyPhase = ({
                                     )}
                                 </svg>
 
-                                {/* Cozy Buildings + Live Chibi Hero Sprites + Cartoon Speech Bubbles! */}
+                                {/* Cozy Buildings + Live Chibi Hero Sprites + Compact Non-Overlapping Heart Pops! */}
                                 {castle.buildings.map((b, i) => {
                                     const isSel = selectedBuilding?.id === b.id;
                                     const hero = b.type === 'House' ? CHARACTERS[b.id] : null;
-                                    const bubble = hero ? speechBubbles[b.id] : null;
+                                    const badgePop = tileBadges[b.id];
                                     return (
                                         <div
                                             key={`${b.id}-${i}`}
@@ -670,15 +757,15 @@ const EconomyPhase = ({
                                             style={{ left: b.x * TILE_SIZE + 2, top: b.y * TILE_SIZE + 2, width: TILE_SIZE - 4, height: TILE_SIZE - 4 }}
                                         >
                                             <AnimatePresence>
-                                                {bubble && (
+                                                {badgePop && (
                                                     <motion.div
-                                                        initial={{ opacity: 0, y: 6, scale: 0.7 }}
-                                                        animate={{ opacity: 1, y: (b.x + b.y) % 2 === 0 ? -26 : -48, scale: 1 }}
-                                                        exit={{ opacity: 0, y: -56 }}
-                                                        transition={{ delay: (i % 5) * 0.08 }}
-                                                        className="absolute -top-2 left-1/2 -translate-x-1/2 z-40 bg-white text-slate-900 font-bold text-[10px] px-2.5 py-1 rounded-full shadow-xl border-2 border-pink-400 whitespace-nowrap pointer-events-none"
+                                                        initial={{ opacity: 0, y: 2, scale: 0.6 }}
+                                                        animate={{ opacity: [0, 1, 1, 0], y: -20, scale: 1 }}
+                                                        exit={{ opacity: 0 }}
+                                                        transition={{ duration: 1.5 }}
+                                                        className="absolute -top-2 left-1/2 -translate-x-1/2 z-40 bg-slate-950/90 text-amber-300 font-black text-[9px] px-1.5 py-0.5 rounded-full border border-pink-400 whitespace-nowrap pointer-events-none shadow"
                                                     >
-                                                        {bubble}
+                                                        {badgePop}
                                                     </motion.div>
                                                 )}
                                             </AnimatePresence>
@@ -695,7 +782,7 @@ const EconomyPhase = ({
                                                             <SamuraiSprite role={hero.role} heroKey={b.id} isPlayer={true} size={22} />
                                                         </div>
                                                         <span className="text-[7px] font-black text-white bg-slate-950/85 px-1 rounded truncate max-w-full leading-tight -mt-1">
-                                                            {hero.name.split(' ')[0]}
+                                                            {getShortHeroName(b.id, hero.name)}
                                                         </span>
                                                     </>
                                                 )}

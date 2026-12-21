@@ -1,17 +1,34 @@
 import React, { useState } from 'react';
-import { Sword, GraduationCap } from 'lucide-react';
+import { Sword, GraduationCap, ArrowLeft } from 'lucide-react';
 import { AXIS_META } from '../../modules/quiz.js';
 import { t, getHeroName } from '../../modules/translations.js';
-import { getElementInfo } from '../../data/kidFriendly.js';
+import { getElementInfo, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
 
-const getUnitElementBoost = (u) => {
-  if (!u?.factorMods) return { score: 0, label: 'Ready', badgeClass: 'bg-slate-800 text-slate-300 border-slate-700' };
-  const score = (u.factorMods.atk || 0) + (u.factorMods.def || 0) + (u.factorMods.spd || 0) + ((u.factorMods.hp || 0) / 10);
-  if (score >= 5) return { score, label: '🔥 Powered Up!', badgeClass: 'bg-emerald-900/90 text-emerald-300 border-emerald-400/60' };
-  if (score <= -5) return { score, label: '❄️ Chilly', badgeClass: 'bg-red-950/90 text-red-300 border-red-400/60' };
-  return { score, label: '✓ Ready', badgeClass: 'bg-slate-800 text-slate-300 border-slate-700' };
+const getUnitElementSummary = (u, rankAmongTeam = 99) => {
+  const m = u?.factorMods || {};
+  const score = (m.atk || 0) + (m.def || 0) + (m.spd || 0) + ((m.hp || 0) / 10);
+  // Find their biggest positive stat delta to display!
+  const statPairs = [
+    { k: 'ATK', v: m.atk || 0, icon: '⚔️' },
+    { k: 'DEF', v: m.def || 0, icon: '🛡️' },
+    { k: 'SPD', v: m.spd || 0, icon: '💨' },
+    { k: 'HP', v: m.hp || 0, icon: '❤️' }
+  ].sort((a, b) => b.v - a.v);
+  const topStat = statPairs[0];
+  const statChip = topStat && topStat.v >= 2 ? `${topStat.icon}+${topStat.v} ${topStat.k}` : (score < 0 ? '❄️ Slowed' : '✓ Normal');
+
+  if (rankAmongTeam === 0 && score >= 8) {
+    return { score, label: '⭐ MVP!', statChip, badgeClass: 'bg-amber-400/95 text-black border-yellow-200' };
+  }
+  if (rankAmongTeam <= 2 && score >= 6) {
+    return { score, label: '🔥 Boosted', statChip, badgeClass: 'bg-emerald-900/90 text-emerald-300 border-emerald-400/60' };
+  }
+  if (score <= -3) {
+    return { score, label: '❄️ Chilly', statChip, badgeClass: 'bg-red-950/90 text-red-300 border-red-400/60' };
+  }
+  return { score, label: '✓ Steady', statChip, badgeClass: 'bg-slate-800 text-slate-300 border-slate-700' };
 };
 
 const OmyoRevealPhase = ({
@@ -20,7 +37,8 @@ const OmyoRevealPhase = ({
   units = [],
   language,
   setShowOmyoReveal,
-  proceedToBattle
+  proceedToBattle,
+  onCancel
 }) => {
   const [scholarView, setScholarView] = useState(false);
 
@@ -36,6 +54,18 @@ const OmyoRevealPhase = ({
   const playerUnits = units.filter(u => u.isPlayer);
   const enemyUnits = units.filter(u => !u.isPlayer);
 
+  const rankTeam = (team) => {
+    const scored = team.map(u => {
+      const m = u?.factorMods || {};
+      return { id: u.id, score: (m.atk || 0) + (m.def || 0) + (m.spd || 0) + ((m.hp || 0) / 10) };
+    }).sort((a, b) => b.score - a.score);
+    const map = {};
+    scored.forEach((s, i) => { map[s.id] = i; });
+    return map;
+  };
+  const playerRanks = rankTeam(playerUnits);
+  const enemyRanks = rankTeam(enemyUnits);
+
   return (
     <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center max-w-4xl mx-auto w-full relative">
       <div className="relative z-10 bg-slate-900/95 rounded-3xl shadow-2xl p-5 sm:p-6 border border-purple-500/40 w-full space-y-4">
@@ -50,6 +80,14 @@ const OmyoRevealPhase = ({
             </h1>
           </div>
           <div className="flex items-center gap-2">
+            {onCancel && (
+              <button
+                onClick={() => { triggerSound('click'); onCancel(); }}
+                className="px-3.5 py-2 rounded-full text-xs font-bold border bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200 flex items-center gap-1 transition-colors"
+              >
+                <ArrowLeft size={14} /> Cancel
+              </button>
+            )}
             <button
               onClick={() => setScholarView(!scholarView)}
               className={`px-3 py-2 rounded-full text-xs font-bold border flex items-center gap-1.5 transition-colors ${scholarView ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
@@ -76,16 +114,17 @@ const OmyoRevealPhase = ({
               <div className="text-[11px] font-black uppercase text-sky-400 mb-2">Your Team — Weather Boosts</div>
               <div className="flex justify-between gap-1.5">
                 {playerUnits.map(u => {
-                  const boost = getUnitElementBoost(u);
+                  const boost = getUnitElementSummary(u, playerRanks[u.id]);
                   return (
                     <div key={u.id} className="flex flex-col items-center w-1/5 text-center bg-slate-900/80 rounded-xl p-1.5 border border-slate-800">
                       <SamuraiSprite role={u.role} heroKey={u.mbti} isPlayer={true} size={42} />
                       <span className="text-[10px] font-bold text-white truncate w-full mt-0.5">
-                        {u.mbti ? getHeroName(u.mbti, language).split(' ')[0] : u.name.split(' ')[0]}
+                        {getShortHeroName(u.mbti, u.name)}
                       </span>
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
                         {boost.label}
                       </span>
+                      <span className="text-[9px] font-mono text-emerald-300 mt-0.5 whitespace-nowrap">{boost.statChip}</span>
                     </div>
                   );
                 })}
@@ -95,16 +134,17 @@ const OmyoRevealPhase = ({
               <div className="text-[11px] font-black uppercase text-red-400 mb-2">Rival Defenders</div>
               <div className="flex justify-between gap-1.5">
                 {enemyUnits.map(u => {
-                  const boost = getUnitElementBoost(u);
+                  const boost = getUnitElementSummary(u, enemyRanks[u.id]);
                   return (
                     <div key={u.id} className="flex flex-col items-center w-1/5 text-center bg-slate-900/80 rounded-xl p-1.5 border border-slate-800">
                       <SamuraiSprite role={u.role} heroKey={u.mbti} isPlayer={false} size={42} flip={true} />
                       <span className="text-[10px] font-bold text-red-200 truncate w-full mt-0.5">
-                        {u.mbti ? getHeroName(u.mbti, language).split(' ')[0] : u.name.split(' ')[0]}
+                        {getShortHeroName(u.mbti, u.name)}
                       </span>
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
                         {boost.label}
                       </span>
+                      <span className="text-[9px] font-mono text-amber-200/80 mt-0.5 whitespace-nowrap">{boost.statChip}</span>
                     </div>
                   );
                 })}

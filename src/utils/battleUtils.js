@@ -169,8 +169,9 @@ export const estimateSkillPreview = (attacker, target, allUnits = []) => {
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4 + (missingRatio * 1.1), isSkill: true, deterministic: true }).damage;
     } else if (skillName === "Two Heavens" || skillName === "Crimson Spear") {
         const hitMult = skillName === "Crimson Spear" ? 0.75 : 0.8;
-        dmg = calculateDamage(attacker, target, allUnits, { multiplier: hitMult, isSkill: true, deterministic: true }).damage * 2;
-        extraTag = ' ×2';
+        const perHit = calculateDamage(attacker, target, allUnits, { multiplier: hitMult, isSkill: true, deterministic: true }).damage;
+        dmg = perHit * 2;
+        extraTag = ` (${perHit}×2)`;
     } else if (skillName === "Bishamonten" || skillName === "Loyal Insight") {
         const mult = skillName === "Loyal Insight" ? 1.9 : 2.0;
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, ignoreDefRatio: 1.0, isSkill: true, deterministic: true }).damage;

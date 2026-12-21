@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { getHeroVisual } from '../data/kidFriendly.js';
+import { getHeroVisual, getKidRoleLabel, getShortHeroName } from '../data/kidFriendly.js';
 
 /**
  * Crisp SD/Chibi Samurai Tactical Unit Sprite with UNIQUE Hero Armor, Crests & Accessories!
@@ -331,7 +331,7 @@ export const TeaRoomScene = ({ hero1, hero2, banter = null, isWhisking = false, 
             <>
               <SamuraiSprite role={hero1.role} heroKey={hero1.mbti} isPlayer={true} size={64} />
               <div className="w-14 h-3 rounded-full bg-red-800/90 border border-amber-400/60 -mt-2" />
-              <span className="text-xs font-bold text-amber-100 mt-1">{hero1.name.split(' ')[0]}</span>
+              <span className="text-xs font-bold text-amber-100 mt-1">{getShortHeroName(hero1.mbti, hero1.name)}</span>
             </>
           ) : (
             <div className="w-16 h-16 rounded-full border-2 border-dashed border-amber-400/40 flex items-center justify-center text-xs text-amber-200/60">
@@ -370,7 +370,7 @@ export const TeaRoomScene = ({ hero1, hero2, banter = null, isWhisking = false, 
             <>
               <SamuraiSprite role={hero2.role} heroKey={hero2.mbti} isPlayer={true} size={64} flip={true} />
               <div className="w-14 h-3 rounded-full bg-emerald-800/90 border border-amber-400/60 -mt-2" />
-              <span className="text-xs font-bold text-emerald-100 mt-1">{hero2.name.split(' ')[0]}</span>
+              <span className="text-xs font-bold text-emerald-100 mt-1">{getShortHeroName(hero2.mbti, hero2.name)}</span>
             </>
           ) : (
             <div className="w-16 h-16 rounded-full border-2 border-dashed border-amber-400/40 flex items-center justify-center text-xs text-amber-200/60">
@@ -402,17 +402,19 @@ export const BattleClashStage = ({ battleFx, battleLog = [] }) => {
       />
       <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
-      {/* Readable 3-line battle feed in bottom-left */}
-      <div className="absolute left-3 bottom-1.5 z-10 max-w-[70%] pointer-events-none space-y-0.5 bg-slate-950/65 px-2.5 py-1 rounded-lg border border-slate-800/80">
-        {battleLog.slice(-3).map((line, idx, arr) => (
-          <div
-            key={`${idx}-${line.slice(0, 12)}`}
-            className={`text-[11px] font-medium truncate ${idx === arr.length - 1 ? 'text-amber-200 font-bold' : 'text-slate-400/90'}`}
-          >
-            {line}
-          </div>
-        ))}
-      </div>
+      {/* Readable 4-line scrollable battle feed (hidden when empty, tucked away during active clash FX!) */}
+      {battleLog.length > 0 && (
+        <div className={`absolute left-3 bottom-1.5 z-10 max-w-[46%] sm:max-w-[38%] space-y-0.5 bg-slate-950/80 px-2.5 py-1 rounded-lg border border-slate-800/90 transition-opacity duration-150 max-h-20 overflow-y-auto ${battleFx ? 'opacity-20 pointer-events-none' : 'opacity-95'}`}>
+          {battleLog.slice(-4).map((line, idx, arr) => (
+            <div
+              key={`${idx}-${line.slice(0, 14)}`}
+              className={`text-[10px] sm:text-[11px] font-medium truncate ${idx === arr.length - 1 ? 'text-amber-200 font-bold' : 'text-slate-400/90'}`}
+            >
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Animated Gundam-Eternal-style Icon Clash */}
       <AnimatePresence mode="wait">
@@ -567,8 +569,8 @@ export const BattleClashStage = ({ battleFx, battleLog = [] }) => {
                       flip={isPlayerAttack}
                     />
                     <div className="hidden sm:block text-left">
-                      <div className="text-[10px] text-slate-400 uppercase">{battleFx.target.role}</div>
-                      <div className="text-xs font-bold text-slate-200">{battleFx.target.name}</div>
+                      <div className="text-[10px] text-slate-300 uppercase font-bold">{getKidRoleLabel(battleFx.target.role)}</div>
+                      <div className="text-xs font-bold text-slate-100">{battleFx.target.name}</div>
                     </div>
                   </motion.div>
                 ) : (

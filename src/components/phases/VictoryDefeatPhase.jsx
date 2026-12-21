@@ -73,8 +73,8 @@ const VictoryDefeatPhase = ({
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-amber-300 uppercase text-xs font-black tracking-widest">Hero Report &amp; EXP</h3>
           <div className="flex gap-4 text-xs text-slate-300">
-            <span>Turns: <b className="text-white">{battleStats.turns}</b></span>
-            <span>Best Hit Total: <b className="text-red-400">{Math.max(...units.filter(u => u.isPlayer).map(u => u.totalDmgDealt || 0), 0)}</b></span>
+            <span>Rounds: <b className="text-white">{Math.max(1, battleStats.turns + 1)}</b></span>
+            <span>MVP Damage: <b className="text-red-400">{Math.max(...units.filter(u => u.isPlayer).map(u => u.totalDmgDealt || 0), 0)}</b></span>
           </div>
         </div>
 
@@ -93,6 +93,7 @@ const VictoryDefeatPhase = ({
                     <span className="font-bold text-white truncate flex items-center gap-1.5">
                       {u.name}
                       <span className="text-[10px] font-mono bg-amber-900/70 text-amber-300 px-1.5 py-0.5 rounded">Lv.{st.level}</span>
+                      {u.isDead && <span className="text-[9px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded-full">💤 KO</span>}
                       {didLevelUp && <span className="text-[10px] bg-amber-400 text-black font-black px-1.5 py-0.5 rounded-full animate-bounce">⬆️ UP!</span>}
                     </span>
                     <span className="text-red-300 font-mono font-bold shrink-0">{u.totalDmgDealt || 0} DMG</span>
@@ -148,12 +149,14 @@ const VictoryDefeatPhase = ({
                 >
                   <Home size={18} /> Visit Castle
                 </button>
-                <button
-                  onClick={() => setPhase('intro')}
-                  className="bg-slate-700 hover:bg-slate-600 text-white px-5 py-3 rounded-full font-bold hover:scale-105 transition-transform flex items-center gap-2 text-sm"
-                >
-                  <RefreshCw size={16} /> {t('backToTitle', language)}
-                </button>
+                <div className="w-full flex justify-center pt-1">
+                  <button
+                    onClick={() => setPhase('intro')}
+                    className="text-slate-400 hover:text-white text-xs font-bold flex items-center gap-1 underline"
+                  >
+                    <RefreshCw size={12} /> {t('backToTitle', language)}
+                  </button>
+                </div>
               </>
             )}
           </>

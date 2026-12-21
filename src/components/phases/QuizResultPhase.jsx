@@ -13,6 +13,7 @@ const QuizResultPhase = ({
   language,
   setPhase,
   startRecruit,
+  startCampaignWithHero,
   handleSaveProfile
 }) => {
   const [scholarView, setScholarView] = useState(false);
@@ -84,17 +85,25 @@ const QuizResultPhase = ({
         </div>
 
         <div className="flex flex-wrap gap-3 justify-center items-center pt-1">
+          {startCampaignWithHero && (
+            <button
+              onClick={() => startCampaignWithHero(userMBTI)}
+              className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black px-7 py-3.5 rounded-full font-black text-sm sm:text-base shadow-lg transition-transform hover:scale-105"
+            >
+              🗺️ Start Adventure with {getHeroName(userMBTI, language).split(' ')[0]}!
+            </button>
+          )}
           <button
             onClick={startRecruit}
-            className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black px-8 py-3.5 rounded-full font-black text-base shadow-lg transition-transform hover:scale-105"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3.5 rounded-full font-black text-sm sm:text-base shadow-lg transition-transform hover:scale-105"
           >
-            Build My Squad →
+            ⚔️ Quick Battle with {getHeroName(userMBTI, language).split(' ')[0]}!
           </button>
           <button
             onClick={() => handleSaveProfile(false)}
-            className="bg-slate-700 hover:bg-slate-600 text-white px-5 py-3 rounded-full font-bold text-xs flex items-center gap-1.5"
+            className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-3 rounded-full font-bold text-xs flex items-center gap-1.5"
           >
-            <Save size={14} /> Save Hero
+            <Save size={14} /> Save
           </button>
         </div>
         {profileHashcode && (

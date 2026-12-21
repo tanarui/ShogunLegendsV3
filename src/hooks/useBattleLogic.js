@@ -25,16 +25,24 @@ export const useBattleLogic = ({
   setTurnToken,
   setBattleFx,
   processing,
-  isAutoBattle
+  isAutoBattle,
+  battleSpeed = 1
 }) => {
 
   const processingRef = useRef(processing);
   const isAutoBattleRef = useRef(isAutoBattle);
+  const battleSpeedRef = useRef(battleSpeed);
   const relationsRef = useRef(relations);
   const fxTimerRef = useRef(null);
   useEffect(() => { processingRef.current = processing; }, [processing]);
   useEffect(() => { isAutoBattleRef.current = isAutoBattle; }, [isAutoBattle]);
+  useEffect(() => { battleSpeedRef.current = battleSpeed; }, [battleSpeed]);
   useEffect(() => { relationsRef.current = relations; }, [relations]);
+
+  const delayMs = useCallback((baseMs) => {
+    const mult = battleSpeedRef.current >= 2 ? 0.42 : 1;
+    return Math.max(90, Math.round(baseMs * mult));
+  }, []);
 
   // Emit Gundam-Eternal-style icon clash animation to BattleClashStage
   const emitFx = useCallback((fxData, duration = 720) => {
@@ -43,8 +51,8 @@ export const useBattleLogic = ({
     setBattleFx({ ...fxData, id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}` });
     fxTimerRef.current = setTimeout(() => {
       setBattleFx(null);
-    }, duration);
-  }, [setBattleFx]);
+    }, delayMs(duration));
+  }, [setBattleFx, delayMs]);
 
   // Synchronously update both unitsRef and React state to avoid stale reads in multi-hit/AoE/win-check
   const updateUnitsSync = useCallback((updater) => {
@@ -147,13 +155,14 @@ export const useBattleLogic = ({
     }
 
     if (isDead) {
-      setBattleLog(prev => [...prev, `💀 ${target.name} is defeated!`]);
       updateTurnQueueSync(prev => prev.filter(id => id !== targetId));
 
       // Leader death demoralize effect (-15% ATK/DEF for teammates)
       if (target.isLeader) {
         const teamLabel = target.isPlayer ? "Your army" : "Enemy army";
-        setBattleLog(prev => [...prev, `💔 Leader ${target.name} fell! ${teamLabel} suffers -15% ATK/DEF morale loss!`]);
+        setTimeout(() => {
+          setBattleLog(prev => [...prev, `💀 ${target.name} fell! 💔 ${teamLabel} loses 15% ATK/DEF!`]);
+        }, 10);
         updateUnitsSync(prev => prev.map(u => {
           if (u.isPlayer === target.isPlayer && !u.isDead && u.currentHp > 0) {
             return {
@@ -164,6 +173,10 @@ export const useBattleLogic = ({
           }
           return u;
         }));
+      } else {
+        setTimeout(() => {
+          setBattleLog(prev => [...prev, `💀 ${target.name} is defeated!`]);
+        }, 10);
       }
     }
 
@@ -321,11 +334,11 @@ export const useBattleLogic = ({
       triggerSound('chancestep');
       showFloatingText(attackerId, '🔥 BONUS TURN!', 'text-amber-300');
       setBattleLog(prev => [...prev, `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
-      setTimeout(() => nextTurn(attackerId), 680);
+      setTimeout(() => nextTurn(attackerId), delayMs(680));
     } else {
-      setTimeout(() => nextTurn(), 560);
+      setTimeout(() => nextTurn(), delayMs(560));
     }
-  }, [unitsRef, language, updateUnitsSync, emitFx, showFloatingText, setBattleLog, nextTurn]);
+  }, [unitsRef, language, updateUnitsSync, emitFx, showFloatingText, setBattleLog, nextTurn, delayMs]);
 
   // Execute Basic Attack (with Gundam-style Clash Animation, Wa Link-Up & Chance Step!)
   const executeAttack = useCallback((attacker, target) => {
@@ -380,8 +393,8 @@ export const useBattleLogic = ({
       } finally {
         resolvePostActionTurn(attacker.id, scoredKill);
       }
-    }, 240);
-  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, emitFx, updateUnitsSync, tryWaSupportAttack, resolvePostActionTurn]);
+    }, delayMs(240));
+  }, [language, unitsRef, setProcessing, setBattleLog, triggerAnim, applyDamage, emitFx, updateUnitsSync, tryWaSupportAttack, resolvePostActionTurn, delayMs]);
 
   // Execute Unique Hero Skill Effects (returns boolean scoredKill for Chance Step!)
   const executeSkillEffect = useCallback((attacker, skill, targets) => {
@@ -557,16 +570,25 @@ export const useBattleLogic = ({
           : u));
         setBattleLog(prev => [...prev, `🏯 ${actorName} raises ${translatedSkillName}! Party DEF +6 & Self Heal 30 HP!`]);
       } else if (skillName === "Red Guard Vow") {
-        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
-          ? {
+        let sampleHeal = 22;
+        const healedIds = [];
+        updateUnitsSync(prev => prev.map(u => {
+          if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
+            const hAmt = Math.max(22, Math.floor(u.maxHp * 0.22));
+            sampleHeal = hAmt;
+            healedIds.push({ id: u.id, amt: hAmt });
+            return {
               ...u,
               def: u.def + 4,
-              currentHp: Math.min(u.maxHp, u.currentHp + Math.max(22, Math.floor(u.maxHp * 0.22))),
+              currentHp: Math.min(u.maxHp, u.currentHp + hAmt),
               buffs: [...(u.buffs || []), 'def'].slice(-5),
               anim: 'heal'
-            }
-          : u));
-        setBattleLog(prev => [...prev, `🛡️ ${actorName} speaks ${translatedSkillName}! Party heals & DEF +4!`]);
+            };
+          }
+          return u;
+        }));
+        healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
+        setBattleLog(prev => [...prev, `🛡️ ${actorName} uses ${translatedSkillName}! Party heals +${sampleHeal} HP & DEF +4!`]);
       } else {
         const stat = skillName === "Sunomata" ? 'atk' : (skillName === "Matsuri Beat" ? 'spd' : 'def');
         const buffAmt = skillName === "Sunomata" ? 7 : 5;
@@ -623,14 +645,17 @@ export const useBattleLogic = ({
     else if (skillName === "Supply Lines" || skillName === "Azai Blessing") {
       const pct = skillName === "Azai Blessing" ? 0.34 : 0.30;
       const minHeal = skillName === "Azai Blessing" ? 35 : 30;
+      const healedIds = [];
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
           const healAmt = Math.max(minHeal, Math.floor(u.maxHp * pct));
+          healedIds.push({ id: u.id, amt: healAmt });
           return { ...u, currentHp: Math.min(u.maxHp, u.currentHp + healAmt), anim: 'heal' };
         }
         return u;
       }));
-      setBattleLog(prev => [...prev, `💚 ${actorName} invokes ${translatedSkillName}! Party vitality restored!`]);
+      healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
+      setBattleLog(prev => [...prev, `💚 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || minHeal} HP!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
     else if (skillName === "Mother's Love" || skillName === "Shield of Sendai") {
@@ -648,15 +673,18 @@ export const useBattleLogic = ({
           def: u.def + defBonus,
           anim: 'heal'
         } : u));
+        showFloatingText(allyTarget.id, `+${healAmt} HP`, 'text-emerald-300');
         setBattleLog(prev => [...prev, `💚 ${actorName} casts ${translatedSkillName} on ${allyTarget.name} (+${healAmt} HP${defBonus ? `, +${defBonus} DEF` : ''})!`]);
         setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
       }
     }
     else if (skillName === "Wabi-Sabi" || skillName === "Graceful Prayer") {
       const mpGain = skillName === "Graceful Prayer" ? 18 : 15;
+      const healedIds = [];
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
           const healAmt = Math.max(25, Math.floor(u.maxHp * 0.26));
+          healedIds.push({ id: u.id, amt: healAmt });
           return {
             ...u,
             currentHp: Math.min(u.maxHp, u.currentHp + healAmt),
@@ -666,7 +694,8 @@ export const useBattleLogic = ({
         }
         return u;
       }));
-      setBattleLog(prev => [...prev, `🍵 ${actorName} shares ${translatedSkillName}! Party restores HP & +${mpGain} MP!`]);
+      healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
+      setBattleLog(prev => [...prev, `🍵 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || 25} HP & +${mpGain} MP!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
 
@@ -749,8 +778,8 @@ export const useBattleLogic = ({
       } finally {
         resolvePostActionTurn(attacker.id, scoredKill);
       }
-    }, 240);
-  }, [language, setProcessing, triggerAnim, executeSkillEffect, emitFx, showFloatingText, resolvePostActionTurn]);
+    }, delayMs(240));
+  }, [language, setProcessing, triggerAnim, executeSkillEffect, emitFx, showFloatingText, resolvePostActionTurn, delayMs]);
 
   // Smart AI Logic (used for enemy team AND Delegated Auto-Battle)
   const runAI = useCallback((actor) => {

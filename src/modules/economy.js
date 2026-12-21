@@ -96,8 +96,10 @@ export const calculateTurnIncome = (conquest = {}, castle = {}, omyoState = null
     const goldIncome = Math.floor(baseGold * (1 + shrineCount * 0.05) * portfolioMult * goldEdictMult);
 
     // Tea & Cultural Prestige (Social Capital) for Cozy / Peaceful Unification Path
+    const isNearKoiPond = (b) => (b.x === 7 && b.y <= 1) || (b.y === 2 && b.x >= 8);
+    const koiBonusCount = buildings.filter(b => (b.type === 'House' || b.type === 'TeaGarden' || b.type === 'SakuraGarden') && isNearKoiPond(b)).length;
     const teaIncome = teaGardenCount + (edict === 'way_of_tea' ? 1 : 0);
-    const basePrestige = 8 + (ownedCount * 3) + (houseCount * 3) + (sakuraCount * 14) + (teaGardenCount * 6) + (shrineCount * 5) + (totalForts * 2);
+    const basePrestige = 8 + (ownedCount * 3) + (houseCount * 3) + (sakuraCount * 14) + (teaGardenCount * 6) + (shrineCount * 5) + (totalForts * 2) + (koiBonusCount * 6);
     const prestigeIncome = Math.floor(basePrestige * prestigeEdictMult * Math.max(1.0, portfolioMult));
 
     return {
@@ -130,7 +132,13 @@ export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores:
     houses.forEach(house => {
         const mbti = house.id;
         const pureMbti = getPureMBTI(mbti);
-        const statBonus = { hp: 0, atk: 0, def: 0, mp: 0, goodLinks: 0, neutralLinks: 0, badLinks: 0, shrineLinks: 0, sakuraLinks: 0 };
+        const statBonus = { hp: 0, atk: 0, def: 0, mp: 0, goodLinks: 0, neutralLinks: 0, badLinks: 0, shrineLinks: 0, sakuraLinks: 0, koiLink: false };
+
+        if ((house.x === 7 && house.y <= 1) || (house.y === 2 && house.x >= 8)) {
+            statBonus.hp += 8;
+            statBonus.mp += 6;
+            statBonus.koiLink = true;
+        }
 
         buildings.forEach(other => {
             if (other === house) return;

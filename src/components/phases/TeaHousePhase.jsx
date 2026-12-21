@@ -3,7 +3,7 @@ import { Coffee, ArrowLeft, Star, Sparkles } from 'lucide-react';
 import { CHARACTERS, PLAYABLE_HERO_KEYS } from '../../data/gameData';
 import { getRelationScore, getRelationKey, getWaLevel } from '../../modules/profile';
 import { grantHeroExp } from '../../modules/economy';
-import { getPersonalityBadge, getTeaBanter } from '../../data/kidFriendly.js';
+import { getPersonalityBadge, getTeaBanter, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { SamuraiSprite, TeaRoomScene } from '../SamuraiArt.jsx';
 
@@ -170,6 +170,9 @@ const TeaHousePhase = ({
                                 const firstSel = selectedHeroes.length === 1 && !isSelected ? selectedHeroes[0] : null;
                                 const pairWa = firstSel ? getRelationScore(relations, firstSel.mbti, hero.mbti) : null;
                                 const pairLv = pairWa !== null ? getWaLevel(pairWa) : null;
+                                const bestSquadWa = !firstSel && placedUnits.length > 1
+                                    ? Math.max(...placedUnits.filter(p => p.mbti !== hero.mbti).map(p => getRelationScore(relations, hero.mbti, p.mbti)), 0)
+                                    : null;
                                 const badge = getPersonalityBadge(hero.mbti);
                                 return (
                                     <button
@@ -182,11 +185,15 @@ const TeaHousePhase = ({
                                     >
                                         <SamuraiSprite role={hero.role} heroKey={hero.mbti} isPlayer={true} size={34} />
                                         <div className="min-w-0 flex-1">
-                                            <div className="text-xs font-bold text-white truncate">{hero.name}</div>
+                                            <div className="text-xs font-bold text-white truncate">{getShortHeroName(hero.mbti, hero.name)}</div>
                                             <div className="text-[9px] text-amber-200/80 truncate">{badge.icon} {badge.label}</div>
-                                            {pairWa !== null && (
+                                            {pairWa !== null ? (
                                                 <div className={`text-[10px] font-bold font-mono ${pairLv === 'GOOD' ? 'text-emerald-300' : pairLv === 'BAD' ? 'text-red-300' : 'text-amber-300'}`}>
-                                                    ❤️ {pairWa}/100
+                                                    ❤️ {pairWa}/100 {pairWa >= 61 ? '🤝' : ''}
+                                                </div>
+                                            ) : bestSquadWa !== null && (
+                                                <div className={`text-[9px] font-mono ${bestSquadWa >= 61 ? 'text-emerald-300' : 'text-slate-400'}`}>
+                                                    Best ❤️ {bestSquadWa}/100
                                                 </div>
                                             )}
                                         </div>

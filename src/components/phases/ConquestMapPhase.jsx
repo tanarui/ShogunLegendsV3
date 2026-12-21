@@ -40,6 +40,7 @@ const ConquestMapPhase = ({
 }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
+    const [showRuleMenu, setShowRuleMenu] = useState(false);
     const [toast, setToast] = useState(null);
 
     const showToast = (message, type = 'info') => {
@@ -284,7 +285,8 @@ const ConquestMapPhase = ({
             }
         }));
         const clanName = FACTION_META[clanId]?.label || clanId;
-        showToast(`🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, 3-Turn Truce signed & +10 Prestige!`, 'success');
+        triggerSound('cozy');
+        showToast(`🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, 3-Turn Truce signed & +10 ✨ Sparkles!`, 'success');
     };
 
     // Cozy / Cultural Path: Peaceful Invitation (Zero-Battle Province Annexation!)
@@ -308,6 +310,7 @@ const ConquestMapPhase = ({
         setConquest(prev => ({
             ...prev,
             nodes: newNodes,
+            lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
             stability: Math.min(100, (prev.stability ?? 100) + 3),
             coalitionActive: newOwnedCount >= 10 || prev.coalitionActive
         }));
@@ -325,7 +328,7 @@ const ConquestMapPhase = ({
             return;
         }
         triggerSound('cozy');
-        showToast(`🕊️ ${node.name} peacefully joined your banner! (+3% 😊 Happiness${recruited ? `, ${recruited.name} joined your Heroes!` : ''})`, 'success');
+        showToast(`🕊️ ${node.name} cheered and peacefully joined your banner! "We love your cozy realm!" (+3% 😊 Happiness)`, 'success');
     };
 
     // Auto-Resolve Invasion
@@ -382,7 +385,7 @@ const ConquestMapPhase = ({
                 setPhase('shogun_victory');
                 return;
             }
-            showToast(`Victory! Conquered ${targetNode.name}! +${goldReward}g, +${kokuReward}🍚, +1🍵.${levelMsg}${recruited ? ` ${recruited.name} joined your Clan!` : ''}`, 'success');
+            showToast(`Victory! United ${targetNode.name}! +${goldReward}🪙, +${kokuReward}🍚, +1🍵.${levelMsg}`, 'success');
         } else {
             const goldLoss = Math.min(newGold, 15);
             setResources(prev => ({ ...prev, gold: Math.max(0, newGold - goldLoss), koku: newKoku }));
@@ -503,13 +506,21 @@ const ConquestMapPhase = ({
                         >
                             {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
                         </span>
-                        {omyoState?.currentRegime && (
-                            <span className="flex items-center gap-1 bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-0.5 rounded-full text-xs" title={omyoState.currentRegime.desc}>
-                                <span>{omyoState.currentRegime.icon}</span>
-                                <span className="font-sans font-bold text-indigo-200">{omyoState.currentRegime.name}</span>
-                                <span className="font-bold text-emerald-400">{portfolioIndex.toFixed(2)}x</span>
-                            </span>
-                        )}
+                        {omyoState?.currentRegime && (() => {
+                            const turnsLeft = 2 - ((omyoState.seasonIndex || 0) % 2);
+                            return (
+                                <button
+                                    onClick={() => setPhase('economy')}
+                                    className="flex items-center gap-1 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
+                                    title={`${omyoState.currentRegime.desc} · Changes in ${turnsLeft} turn(s)`}
+                                >
+                                    <span>{omyoState.currentRegime.icon}</span>
+                                    <span className="font-sans font-bold text-indigo-200">{omyoState.currentRegime.name}</span>
+                                    <span className="font-bold text-emerald-400">{portfolioIndex.toFixed(2)}x</span>
+                                    <span className="text-[10px] text-indigo-300/80">({turnsLeft}t)</span>
+                                </button>
+                            );
+                        })()}
                     </div>
                     <div className="flex flex-wrap gap-2 items-center">
                         {startRecruit && (
@@ -558,14 +569,40 @@ const ConquestMapPhase = ({
             <div className="flex-1 bg-slate-900 relative overflow-auto p-4 flex flex-col items-center">
                 {!isSelectingStart && (
                     <div className="w-full max-w-[920px] mb-2 space-y-1.5">
-                        {/* Next Quest Tracker Pill! */}
-                        <div className="bg-gradient-to-r from-amber-950/75 via-indigo-950/75 to-slate-900 border border-amber-400/40 rounded-xl px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs">
+                        {/* Next Quest Tracker Pill + Clickable Clan Rule Switcher! */}
+                        <div className="bg-gradient-to-r from-amber-950/75 via-indigo-950/75 to-slate-900 border border-amber-400/40 rounded-xl px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs relative">
                             <span className="font-bold text-amber-200 flex items-center gap-1.5">
                                 <span>{nextQuest.icon}</span> {nextQuest.text}
                             </span>
-                            <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-600 text-[11px] text-amber-300 shrink-0">
-                                {edictInfo.icon} {edictInfo.name}
-                            </span>
+                            <div className="relative shrink-0">
+                                <button
+                                    onClick={() => setShowRuleMenu(!showRuleMenu)}
+                                    className="px-2.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-[11px] font-bold text-amber-300 flex items-center gap-1 transition-colors"
+                                    title="Click to switch your Clan Rule anytime!"
+                                >
+                                    {edictInfo.icon} {edictInfo.name} ▾
+                                </button>
+                                {showRuleMenu && (
+                                    <div className="absolute right-0 top-7 z-40 w-64 bg-slate-900 border-2 border-amber-400/60 rounded-xl p-2 shadow-2xl space-y-1">
+                                        <div className="text-[10px] font-black uppercase text-amber-300 px-2 py-0.5">Switch Clan Rule (Free!)</div>
+                                        {Object.values(CLAN_EDICTS).map(e => (
+                                            <button
+                                                key={e.id}
+                                                onClick={() => {
+                                                    triggerSound('click');
+                                                    setConquest(prev => ({ ...prev, edict: e.id }));
+                                                    setShowRuleMenu(false);
+                                                    showToast(`Switched Clan Rule to ${e.icon} ${e.name}!`, 'success');
+                                                }}
+                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${edict === e.id ? 'bg-amber-500/25 border border-amber-400 text-white' : 'hover:bg-slate-800 text-slate-200'}`}
+                                            >
+                                                <div className="font-bold">{e.icon} {e.name}</div>
+                                                <div className="text-[10px] text-emerald-300">{e.short}</div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
@@ -624,11 +661,18 @@ const ConquestMapPhase = ({
 
                     {/* Render Nodes */}
                     {MAP_NODES.map(node => {
+                        const setupRivalTag = isSelectingStart
+                            ? (node.id === 'kai' ? { label: 'Takeda', cls: 'bg-amber-700/95 border-amber-300' }
+                                : node.id === 'echizen' ? { label: 'Uesugi', cls: 'bg-cyan-700/95 border-cyan-300' }
+                                : node.id === 'sagami' ? { label: 'Hojo', cls: 'bg-purple-700/95 border-purple-300' }
+                                : null)
+                            : null;
                         const status = isSelectingStart ? 'hostile' : getNodeStatus(node.id);
-                        const meta = FACTION_META[status] || FACTION_META.hostile;
+                        const meta = setupRivalTag ? { color: setupRivalTag.cls } : (FACTION_META[status] || FACTION_META.hostile);
                         const isAdjacent = !isSelectingStart && status !== 'owned' && isAdjacentToOwnedTerritory(node);
                         const isSelected = selectedNode?.id === node.id;
                         const wasJustCapturedByRival = !isSelectingStart && lastCapturedSet.has(node.id);
+                        const truceTurns = !isSelectingStart && status.startsWith('ai_') ? (conquest.diplomacy?.[status]?.truceTurns || 0) : 0;
                         const dev = conquest.provinceDev?.[node.id];
                         const devTotal = dev ? (dev.farms || 0) + (dev.markets || 0) + (dev.forts || 0) : 0;
 
@@ -636,23 +680,38 @@ const ConquestMapPhase = ({
                             <div key={node.id} style={{ left: `${getDisplayX(node.x)}%`, top: `${node.y}%` }} className="absolute -translate-x-1/2 -translate-y-1/2 z-10">
                                 <button
                                     onClick={() => handleNodeClick(node)}
-                                    className={`relative w-9 h-9 rounded-full border-2 ${meta.color} ${isSelected ? 'border-white scale-125 z-20 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${wasJustCapturedByRival ? 'ring-4 ring-pink-400 animate-bounce' : isAdjacent ? 'ring-2 ring-yellow-300/90 animate-pulse' : (!isSelectingStart && status !== 'owned' ? 'opacity-70' : '')} hover:scale-115 transition-all duration-200 flex items-center justify-center`}
+                                    title={setupRivalTag ? `${node.name} — ${setupRivalTag.label} Clan starts here!` : node.name}
+                                    className={`relative w-9 h-9 rounded-full border-2 ${meta.color} ${isSelected ? 'border-white scale-125 z-20 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${wasJustCapturedByRival ? 'ring-4 ring-pink-400 animate-bounce' : isAdjacent ? 'ring-2 ring-yellow-300/90 animate-pulse' : (!isSelectingStart && status !== 'owned' ? 'opacity-75' : '')} hover:scale-115 transition-all duration-200 flex items-center justify-center`}
                                 >
                                     {status === 'owned' && <Flag size={15} className="text-white drop-shadow-md" />}
                                     {status === 'revolting' && <Activity size={15} className="text-black drop-shadow-md" />}
                                     {status !== 'owned' && status !== 'revolting' && <Sword size={14} className="text-white drop-shadow-md" />}
 
-                                    {wasJustCapturedByRival ? (
-                                        <div className="absolute -top-2.5 -right-2 bg-pink-500 px-1.5 rounded-full border border-white text-[8px] font-black text-white shadow">
-                                            NEW!
-                                        </div>
-                                    ) : status !== 'owned' ? (
-                                        <div className="absolute -top-1.5 -right-1.5 bg-slate-950/90 px-1 rounded-full border border-slate-600 text-[9px] font-bold text-amber-300">
+                                    {/* Top-Right: ALWAYS keep Castle Tier (or Upgrade Stars) visible! */}
+                                    {status !== 'owned' ? (
+                                        <div className="absolute -top-1.5 -right-1.5 bg-slate-950/95 px-1 rounded-full border border-slate-500 text-[9px] font-bold text-amber-300">
                                             T{node.baseDifficulty}
                                         </div>
                                     ) : devTotal > 0 && (
                                         <div className="absolute -top-1.5 -right-1.5 bg-emerald-950 px-1 rounded-full border border-emerald-400 text-[9px] font-bold text-emerald-300">
                                             ★{devTotal}
+                                        </div>
+                                    )}
+
+                                    {/* Top-Left: Rival Capture NEW!, Active Truce 🕊️, or Setup Rival Clan Tag */}
+                                    {wasJustCapturedByRival && (
+                                        <div className="absolute -top-2 -left-2.5 bg-pink-500 px-1.5 rounded-full border border-white text-[8px] font-black text-white shadow">
+                                            NEW!
+                                        </div>
+                                    )}
+                                    {!wasJustCapturedByRival && truceTurns > 0 && (
+                                        <div className="absolute -top-2 -left-2.5 bg-emerald-700 px-1 rounded-full border border-emerald-200 text-[8px] font-black text-white shadow" title={`Peace Truce: ${truceTurns} turn(s) left`}>
+                                            🕊️{truceTurns}
+                                        </div>
+                                    )}
+                                    {setupRivalTag && (
+                                        <div className="absolute -top-2.5 -left-3 bg-slate-950/95 px-1.5 rounded-full border border-amber-300 text-[7px] font-black text-amber-200 shadow">
+                                            {setupRivalTag.label}
                                         </div>
                                     )}
                                 </button>
@@ -768,10 +827,10 @@ const ConquestMapPhase = ({
                                         </button>
                                     </div>
 
-                                    {/* Castle Guard Captain Training */}
+                                    {/* All-Clan Guard Captain Training */}
                                     <div className="bg-slate-800/80 p-3 rounded-lg border border-slate-700 text-xs text-slate-300 space-y-2">
-                                        <div className="font-bold text-purple-300">🛡️ Guard Captain Lv.{conquest.captainLevel || 1} / 10 (+{((conquest.captainLevel || 1) - 1) * 5}% Power)</div>
-                                        <div className="text-[11px] text-slate-400">Your Guard Captain defends your castles from rival raids and powers up your whole team!</div>
+                                        <div className="font-bold text-purple-300">🛡️ All-Clan Guard Captain Lv.{conquest.captainLevel || 1} / 10 (+{((conquest.captainLevel || 1) - 1) * 5}% Power)</div>
+                                        <div className="text-[11px] text-slate-400">Upgrades globally! Protects ALL your castles from rival raids and powers up your whole team!</div>
                                         <button
                                             onClick={handleTrainCaptain}
                                             disabled={(conquest.captainLevel || 1) >= 10 || resources.gold < trainCost}
@@ -784,27 +843,28 @@ const ConquestMapPhase = ({
                                 <div className="space-y-3">
                                     {/* Rival Clan Diplomacy Panel */}
                                     {clanDip && (
-                                        <div className="bg-slate-800/90 p-3 rounded-lg border border-cyan-500/30 text-xs space-y-2">
+                                        <div className="bg-slate-800/90 p-3 rounded-lg border border-cyan-500/35 text-xs space-y-2">
                                             <div className="flex justify-between items-center">
                                                 <span className="font-bold text-cyan-300">🤝 {factionInfo.label} Diplomacy</span>
                                                 <span className="font-mono text-green-300">Goodwill {clanDip.goodwill}/100</span>
                                             </div>
+                                            <div className="text-[10px] text-slate-300">Higher Goodwill makes 🕊️ Peaceful Invites up to 45% cheaper!</div>
                                             {clanDip.truceTurns > 0 && (
-                                                <div className="text-[11px] text-emerald-300">🕊️ Truce active ({clanDip.truceTurns} turns left — no raids)</div>
+                                                <div className="text-[11px] text-emerald-300 font-bold">🕊️ Peace Truce Active ({clanDip.truceTurns} turns left — no border raids!)</div>
                                             )}
                                             <button
                                                 onClick={() => handleSendTeaEnvoy(liveStatus)}
                                                 disabled={(resources.teaLeaves || 0) < 1 || resources.gold < 20}
                                                 className="w-full bg-teal-700 hover:bg-teal-600 disabled:opacity-45 text-white font-bold py-1.5 rounded text-xs transition-colors"
                                             >
-                                                🍵 Send Tea Envoy (1🍵 + 20g → +25 Goodwill &amp; Truce)
+                                                🍵 Send Tea Envoy (1🍵 + 20🪙 → +25 Goodwill &amp; 3t Truce)
                                             </button>
                                         </div>
                                     )}
 
                                     {isAdjacent ? (
                                         <div className="text-xs text-gray-300 bg-slate-800 p-2.5 rounded-lg border border-slate-700 flex justify-between">
-                                            <span>Military Supply: <b className={resources.koku >= invasionCosts.koku ? 'text-blue-300' : 'text-red-400'}>{invasionCosts.koku}🍚</b> / <b className={resources.gold >= invasionCosts.gold ? 'text-yellow-400' : 'text-red-400'}>{invasionCosts.gold}🪙</b></span>
+                                            <span>March Cost: <b className={resources.koku >= invasionCosts.koku ? 'text-blue-300' : 'text-red-400'}>{invasionCosts.koku}🍚</b> + <b className={resources.gold >= invasionCosts.gold ? 'text-yellow-400' : 'text-red-400'}>{invasionCosts.gold}🪙</b></span>
                                             <span className={winChance >= 0.65 ? 'text-green-400 font-bold' : winChance >= 0.45 ? 'text-yellow-400 font-bold' : 'text-red-400 font-bold'}>
                                                 {(winChance * 100).toFixed(0)}% Win
                                             </span>
@@ -885,15 +945,20 @@ const ConquestMapPhase = ({
                                                     <Zap size={14} /> {marchDisabledReason ? `Quick Battle (${marchDisabledReason})` : `Quick Battle (${(winChance * 100).toFixed(0)}% Win Chance)`}
                                                 </button>
 
-                                                {/* 3. Peaceful Invite (Zero-Battle Cozy Path!) */}
+                                                {/* 3. Peaceful Invite (Always shows FULL cost even when disabled!) */}
                                                 <button
                                                     disabled={Boolean(peaceDisabledReason)}
                                                     onClick={() => handlePeacefulInvite(liveNode)}
-                                                    className={`w-full font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition-colors text-xs border ${!peaceDisabledReason
+                                                    className={`w-full font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center transition-colors text-xs border ${!peaceDisabledReason
                                                         ? 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white border-pink-300/60 shadow-lg'
-                                                        : 'bg-slate-800 cursor-not-allowed text-slate-400 border-slate-700'
+                                                        : 'bg-slate-800 cursor-not-allowed text-slate-300 border-slate-700'
                                                         }`}>
-                                                    <HeartHandshake size={15} /> {peaceDisabledReason ? `Peaceful Invite (${peaceDisabledReason})` : `Peaceful Invite (${peacefulCosts.prestige}✨ · ${peacefulCosts.gold}🪙${peacefulCosts.tea ? ` · ${peacefulCosts.tea}🍵` : ''})`}
+                                                    <span className="flex items-center gap-1.5">
+                                                        <HeartHandshake size={15} /> Peaceful Invite ({peacefulCosts.prestige}✨ · {peacefulCosts.gold}🪙{peacefulCosts.tea ? ` · ${peacefulCosts.tea}🍵` : ''})
+                                                    </span>
+                                                    {peaceDisabledReason && (
+                                                        <span className="text-[10px] text-amber-300 font-normal mt-0.5">{peaceDisabledReason}</span>
+                                                    )}
                                                 </button>
                                             </div>
                                         );

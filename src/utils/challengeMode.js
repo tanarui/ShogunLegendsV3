@@ -28,11 +28,12 @@ export const startChallengeMode = ({ units, factorReturns, t, language }) => {
   }));
 
   const sRankKeys = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].rank === 'S' && k !== 'TRUMP' && k !== 'DROID');
-  const challengeKeys = [];
+  const aRankKeys = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].rank === 'A' && k !== 'TRUMP' && k !== 'DROID');
+  const shuffledS = [...sRankKeys].sort(() => Math.random() - 0.5);
+  const shuffledA = [...aRankKeys].sort(() => Math.random() - 0.5);
+  const challengeKeys = [...shuffledS, ...shuffledA].slice(0, 5);
 
-  const challengeEnemies = Array(5).fill(null).map((_, i) => {
-    const key = sRankKeys[Math.floor(Math.random() * sRankKeys.length)];
-    challengeKeys.push(key);
+  const challengeEnemies = challengeKeys.map((key, i) => {
     
     // Apply factor returns using individual hero's MBTI-based factor scores
     const heroFactorScores = getFactorScoresFromMBTI(key);
@@ -67,11 +68,12 @@ export const startChallengeMode = ({ units, factorReturns, t, language }) => {
 
   const allUnits = [...healedPlayerTeam, ...challengeEnemies];
   const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
+  const firstActorId = initialQueue.shift();
 
   return {
     units: allUnits,
     turnQueue: initialQueue,
-    currentActorId: initialQueue[0],
+    currentActorId: firstActorId,
     battleLog: [t('challengeModeStart', language), t('defeatDemonLord', language)],
     lastEnemyKeys: challengeKeys
   };
@@ -125,11 +127,12 @@ export const startHellMode = ({ units, t, language }) => {
 
   const allUnits = [...healedPlayerTeam, ...enemyTeam];
   const initialQueue = [...allUnits].sort((a, b) => b.spd - a.spd).map(u => u.id);
+  const firstActorId = initialQueue.shift();
 
   return {
     units: allUnits,
     turnQueue: initialQueue,
-    currentActorId: initialQueue[0],
+    currentActorId: firstActorId,
     battleLog: [t('hellModeActivated', language), t('defeatTrump', language)],
     lastEnemyKeys: ['DROID', 'DROID', 'TRUMP', 'DROID', 'DROID']
   };

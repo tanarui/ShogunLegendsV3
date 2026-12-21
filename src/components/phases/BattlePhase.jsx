@@ -2,9 +2,10 @@
 // Note: This is a large component (~740 lines). Consider splitting into sub-components if it grows further.
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Sword, Shield, Star, HelpCircle, HeartCrack, Bot, GraduationCap, Play, Pause, Volume2, VolumeX
+  Sword, Shield, Star, HelpCircle, HeartCrack, Bot, GraduationCap, Play, Pause, Volume2, VolumeX, LogOut
 } from 'lucide-react';
 import { isSoundMuted, toggleSoundMuted } from '../../utils/soundFx.js';
+import { getShortHeroName } from '../../data/kidFriendly.js';
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { AXIS_META } from '../../modules/quiz.js';
 import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
@@ -35,15 +36,19 @@ const BattlePhase = ({
   isPlayerDemoralized,
   isAutoBattle,
   setIsAutoBattle,
+  battleSpeed = 1,
+  setBattleSpeed,
   currentActorId,
   battleStats,
   isPvPMode,
   language,
   processing,
   battleFx,
-  screenShake = false
+  screenShake = false,
+  onExitBattle
 }) => {
   const [muted, setMuted] = useState(() => isSoundMuted());
+  const [confirmExit, setConfirmExit] = useState(false);
   // Sequential aura animation - show each unit's aura one by one (one-time at battle start)
   const [auraSequence, setAuraSequence] = useState({});
   const battleStartTime = battleStats?.startTime || 0;
@@ -568,7 +573,7 @@ const BattlePhase = ({
           <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Next Up:</span>
           {activeUnit && !activeUnit.isDead && (
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1">
-              {activeUnit.hasHyped ? '🔥 BONUS:' : '▶ NOW:'} {activeUnit.name.split(' ')[0]}
+              {activeUnit.hasHyped ? '🔥 BONUS:' : '▶ NOW:'} {getShortHeroName(activeUnit.mbti, activeUnit.name)}
             </span>
           )}
           {turnQueue
@@ -582,12 +587,21 @@ const BattlePhase = ({
                   key={`${id}-${i}`}
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
                 >
-                  {u.name.split(' ')[0]}
+                  {getShortHeroName(u.mbti, u.name)}
                 </span>
               );
             })}
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {setBattleSpeed && (
+            <button
+              onClick={() => setBattleSpeed(battleSpeed === 1 ? 2 : 1)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors ${battleSpeed >= 2 ? 'bg-amber-400 text-black border-yellow-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'}`}
+              title="Toggle 2x Battle Speed"
+            >
+              {battleSpeed >= 2 ? '⏩ 2x ON' : '⏩ 1x'}
+            </button>
+          )}
           <button
             onClick={() => setMuted(toggleSoundMuted())}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
@@ -611,6 +625,23 @@ const BattlePhase = ({
           >
             <HelpCircle size={15} />
           </button>
+          {onExitBattle && (
+            <button
+              onClick={() => {
+                if (confirmExit) {
+                  setConfirmExit(false);
+                  onExitBattle();
+                } else {
+                  setConfirmExit(true);
+                  setTimeout(() => setConfirmExit(false), 3000);
+                }
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 transition-colors ${confirmExit ? 'bg-red-600 border-red-300 text-white animate-pulse' : 'bg-slate-800 hover:bg-red-900/70 text-slate-300 border-slate-700'}`}
+              title="Retreat / Exit Battle"
+            >
+              <LogOut size={13} /> {confirmExit ? 'Confirm Exit?' : 'Exit'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -663,14 +694,16 @@ const BattlePhase = ({
           </div>
         ) : isAutoBattle && activeUnit?.isPlayer ? (
           <div className="h-full flex items-center justify-center gap-4 text-emerald-300 border border-emerald-800/70 bg-emerald-950/30 rounded-xl px-4">
-            <Bot size={28} className="animate-pulse" />
+            <Bot size={28} className="animate-pulse shrink-0" />
             <div>
               <div className="font-black text-base">AUTO-GENERAL IN COMMAND</div>
-              <div className="text-xs text-slate-300">Your vanguard is fighting automatically using your Castle Wa &amp; Omyo bonuses.</div>
+              <div className="text-xs text-slate-300">Your team is fighting automatically using your Village Friendships &amp; Magic Element combos!</div>
             </div>
-            <button onClick={() => setIsAutoBattle(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold border border-slate-600">
-              Take Control
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button onClick={() => setIsAutoBattle(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold border border-slate-600">
+                Take Control
+              </button>
+            </div>
           </div>
         ) : activeUnit?.isPlayer ? (
           <div className="h-full flex gap-3 max-w-2xl mx-auto items-stretch">
@@ -678,7 +711,7 @@ const BattlePhase = ({
             <div className="w-44 bg-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5 border border-amber-500/40 shrink-0">
               <SamuraiSprite role={activeUnit.role} heroKey={activeUnit.mbti} isPlayer={true} size={48} />
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-xs text-white truncate">{activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}</div>
+                <div className="font-bold text-xs text-white truncate" title={activeUnit.name}>{getShortHeroName(activeUnit.mbti, activeUnit.name)}</div>
                 <div className="text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp} / {activeUnit.maxMp} MP</div>
                 <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300 mt-1">
                   <span>ATK <b className="text-red-300">{activeEff.atk}</b></span>
@@ -693,9 +726,9 @@ const BattlePhase = ({
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
                 onClick={() => handleAction('attack')}
-                className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
+                className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-sm flex items-center justify-center gap-1.5 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
               >
-                <Sword size={16} /> {selectedAction === 'attack' ? '🎯 Click an Enemy!' : t('attack', language)}
+                <Sword size={16} /> {selectedAction === 'attack' ? '🎯 Click an Enemy!' : <>{t('attack', language)} <span className="text-[10px] font-normal text-red-200">(+15 MP)</span></>}
               </button>
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}

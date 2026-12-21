@@ -120,7 +120,7 @@ const IntroPhase = ({
                   }}
                   className="w-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black font-black text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
                 >
-                  <Sword size={20} /> Start Adventure
+                  <Sword size={20} /> {language === 'ja' ? '冒険をはじめる' : 'Start Adventure'}
                 </button>
               </div>
 
@@ -146,7 +146,7 @@ const IntroPhase = ({
                       onClick={() => { triggerSound('click'); handleLoadProfile(); }}
                       className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <Play size={16} /> Continue Adventure
+                      <Play size={16} /> {language === 'ja' ? '冒険をつづける' : 'Continue Adventure'}
                     </button>
                     <button
                       onClick={handleClearProfile}
@@ -166,19 +166,19 @@ const IntroPhase = ({
                 onClick={() => { triggerSound('click'); setPhase('quiz'); }}
                 className="px-4 py-2 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 text-xs font-bold text-emerald-100 flex items-center gap-1.5 transition-colors"
               >
-                <Sparkles size={14} className="text-amber-300" /> 5-Question Hero Quiz!
+                <Sparkles size={14} className="text-amber-300" /> {language === 'ja' ? '5問・武将しんだんクイズ！' : '5-Question Hero Quiz!'}
               </button>
               <button
                 onClick={() => { triggerSound('click'); setPhase('select_mbti'); }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
               >
-                <Compass size={14} className="text-purple-400" /> Quick Battle
+                <Compass size={14} className="text-purple-400" /> {language === 'ja' ? 'クイックバトル' : 'Quick Battle'}
               </button>
               <button
                 onClick={() => { triggerSound('click'); setPhase('pvp_entry'); }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
               >
-                <Bot size={14} className="text-pink-400" /> Watch Team vs Team
+                <Bot size={14} className="text-pink-400" /> {language === 'ja' ? 'チーム対抗かんせん' : 'Watch Team vs Team'}
               </button>
             </div>
           </div>
