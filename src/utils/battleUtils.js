@@ -18,6 +18,7 @@ export const getSkillTargetMode = (skillName) => {
         case "Odawara Wall":
         case "Azai Blessing":
         case "Graceful Prayer":
+        case "Bandit Barricade":
             return 'all_allies';
         case "Great Peace":
         case "Kamakura Law":
@@ -25,6 +26,7 @@ export const getSkillTargetMode = (skillName) => {
         case "Honno-ji Fire":
         case "Teakettle Blast":
         case "Water Siege":
+        case "Wildfire Ambush":
         case "Make America Great Again":
             return 'all_enemies';
         case "Mother's Love":
@@ -114,18 +116,18 @@ export const calculateDamage = (attacker, target, allUnits = [], options = {}) =
     if (target.isSentinel) {
         // Sentinel already halves DEF in getEffectiveStats and takes full hit to protect allies
     } else if (target.isGuarding && flatDamage === null) {
-        rawDmg *= 0.5;
-    } else if (protectedByGuard) {
         rawDmg *= 0.6;
+    } else if (protectedByGuard) {
+        rawDmg *= 0.7;
     }
 
     // Critical hit
-    const isCrit = guaranteedCrit || (!deterministic && Math.random() < 0.12);
+    const isCrit = guaranteedCrit || (!deterministic && Math.random() < 0.14);
     if (isCrit && flatDamage === null) {
         rawDmg *= 1.5;
     }
 
-    const finalDamage = Math.max(1, Math.floor(rawDmg));
+    const finalDamage = Math.max(6, Math.floor(rawDmg));
 
     return {
         damage: finalDamage,
@@ -135,17 +137,20 @@ export const calculateDamage = (attacker, target, allUnits = [], options = {}) =
 };
 
 // Deterministic preview for single-target Skills so UnitCard shows exact ~DMG / KILL / STUN / HEAL badges!
-export const estimateSkillPreview = (attacker, target, allUnits = []) => {
+export const estimateSkillPreview = (attacker, target, allUnits = [], lang = 'en') => {
     if (!attacker || !target) return null;
+    const isJa = lang === 'ja';
     const skillName = attacker.skillName;
     const mode = getSkillTargetMode(skillName);
 
     if (mode === 'ally') {
-        const healAmt = Math.max(55, Math.floor(target.maxHp * 0.52));
+        const healAmt = Math.max(38, Math.floor(target.maxHp * 0.36));
         return {
             kind: 'heal',
             amount: healAmt,
-            label: `💚 +${healAmt} HP${skillName === 'Shield of Sendai' ? ' +DEF' : ''}`,
+            label: isJa
+                ? `💚 回復+${healAmt}${skillName === 'Shield of Sendai' ? ' 防御↑' : ''}`
+                : `💚 +${healAmt} HP${skillName === 'Shield of Sendai' ? ' +DEF' : ''}`,
             wouldKill: false
         };
     }
@@ -163,7 +168,7 @@ export const estimateSkillPreview = (attacker, target, allUnits = []) => {
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.7, isSkill: true, deterministic: true }).damage;
     } else if (skillName === "Dragon Roar") {
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.45, isSkill: true, deterministic: true }).damage;
-        extraTag = ' -DEF';
+        extraTag = isJa ? ' 防御↓' : ' -DEF';
     } else if (skillName === "Death Charge") {
         const missingRatio = 1 - (attacker.currentHp / Math.max(1, attacker.maxHp));
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4 + (missingRatio * 1.1), isSkill: true, deterministic: true }).damage;
@@ -175,15 +180,15 @@ export const estimateSkillPreview = (attacker, target, allUnits = []) => {
     } else if (skillName === "Bishamonten" || skillName === "Loyal Insight") {
         const mult = skillName === "Loyal Insight" ? 1.9 : 2.0;
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, ignoreDefRatio: 1.0, isSkill: true, deterministic: true }).damage;
-        extraTag = skillName === "Loyal Insight" ? ' +HEAL' : ' HOLY';
+        extraTag = skillName === "Loyal Insight" ? (isJa ? ' +回復' : ' +HEAL') : (isJa ? ' 防御無視' : ' HOLY');
     } else if (skillName === "Assassinate" || skillName === "Phantom Veil") {
         const isPhantom = skillName === "Phantom Veil";
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: isPhantom ? 1.6 : 1.5, ignoreDefRatio: 0.5, guaranteedCrit: !isPhantom, isSkill: true, deterministic: true }).damage;
-        extraTag = isPhantom ? '' : ' CRIT';
+        extraTag = isPhantom ? '' : (isJa ? ' 会心！' : ' CRIT');
     } else if (skillName === "Eight Gates" || skillName === "Life-Giving Sword") {
         const mult = skillName === "Life-Giving Sword" ? 1.5 : 0.9;
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, isSkill: true, deterministic: true }).damage;
-        extraTag = ' ⚡STUN';
+        extraTag = isJa ? ' ⚡気絶' : ' ⚡STUN';
     } else {
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4, isSkill: true, deterministic: true }).damage;
     }
@@ -193,7 +198,9 @@ export const estimateSkillPreview = (attacker, target, allUnits = []) => {
         kind: 'damage',
         amount: dmg,
         wouldKill,
-        label: wouldKill ? `KILL (~${dmg})` : `SKILL (~${dmg}${extraTag})`
+        label: wouldKill
+            ? (isJa ? `撃破！（約${dmg}）` : `KILL (~${dmg})`)
+            : (isJa ? `奥義（約${dmg}${extraTag}）` : `SKILL (~${dmg}${extraTag})`)
     };
 };
 

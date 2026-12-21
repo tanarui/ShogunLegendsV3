@@ -21,6 +21,7 @@ export const useBattleLogic = ({
   setCurrentActorId,
   setSelectedAction,
   setProcessing,
+  battleStats,
   setBattleStats,
   setTurnToken,
   setBattleFx,
@@ -33,15 +34,26 @@ export const useBattleLogic = ({
   const isAutoBattleRef = useRef(isAutoBattle);
   const battleSpeedRef = useRef(battleSpeed);
   const relationsRef = useRef(relations);
+  const roundRef = useRef(battleStats?.turns || 0);
   const fxTimerRef = useRef(null);
   useEffect(() => { processingRef.current = processing; }, [processing]);
   useEffect(() => { isAutoBattleRef.current = isAutoBattle; }, [isAutoBattle]);
   useEffect(() => { battleSpeedRef.current = battleSpeed; }, [battleSpeed]);
   useEffect(() => { relationsRef.current = relations; }, [relations]);
+  // Reset synchronous round counter whenever a brand-new battle starts
+  useEffect(() => {
+    if ((battleStats?.turns || 0) === 0) {
+      roundRef.current = 0;
+    }
+  }, [battleStats?.startTime, battleStats?.turns]);
+
+  // Cap DEF buffs so Guardians cannot stack infinite defense and stall battles
+  const capDef = (u, add) => Math.min(Math.ceil((u.baseDef || u.def || 10) * 1.45) + 8, (u.def || 0) + add);
+  const getHealMult = () => (roundRef.current >= 7 ? 0.30 : roundRef.current >= 5 ? 0.50 : 1.0);
 
   const delayMs = useCallback((baseMs) => {
-    const mult = battleSpeedRef.current >= 2 ? 0.42 : 1;
-    return Math.max(90, Math.round(baseMs * mult));
+    const mult = battleSpeedRef.current >= 2 ? 0.36 : 0.72;
+    return Math.max(75, Math.round(baseMs * mult));
   }, []);
 
   // Emit Gundam-Eternal-style icon clash animation to BattleClashStage
@@ -96,7 +108,9 @@ export const useBattleLogic = ({
     if (target.isTrump) {
       const guardDroid = unitsRef.current.find(u => u.guardsTrump && !u.isDead && u.currentHp > 0);
       if (guardDroid) {
-        setBattleLog(prev => [...prev, `🤖 ${guardDroid.name} intercepts the attack on ${target.name}!`]);
+        const dName = guardDroid.mbti ? getHeroName(guardDroid.mbti, language) : guardDroid.name;
+        const tName = target.mbti ? getHeroName(target.mbti, language) : target.name;
+        setBattleLog(prev => [...prev, language === 'ja' ? `🤖 ${dName}が${tName}への攻撃をかばった！` : `🤖 ${guardDroid.name} intercepts the attack on ${target.name}!`]);
         target = guardDroid;
         targetId = guardDroid.id;
       }
@@ -124,10 +138,17 @@ export const useBattleLogic = ({
     const isDead = newHp <= 0;
     const brokeSentinel = Boolean(target.isSentinel && actualDamage > 0);
 
+    const isJa = language === 'ja';
+    const targetDisplayName = target.mbti ? getHeroName(target.mbti, language) : target.name;
+
     if (shieldAbsorbed) {
-      setBattleLog(prev => [...prev, `🛡️ ${target.name}'s shield absorbed the damage!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🛡️ ${targetDisplayName}の盾がダメージを防ぎきった！`
+        : `🛡️ ${target.name}'s shield absorbed the damage!`]);
     } else if (shieldBroke) {
-      setBattleLog(prev => [...prev, `💥 ${target.name}'s shield broke!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `💥 ${targetDisplayName}の盾が砕け散った！`
+        : `💥 ${target.name}'s shield broke!`]);
     }
 
     // Update target HP, sentinel break, and attacker totalDmgDealt synchronously
@@ -151,7 +172,9 @@ export const useBattleLogic = ({
     }));
 
     if (brokeSentinel && !isDead) {
-      setBattleLog(prev => [...prev, `🛡️ ${target.name}'s Sentinel Stance broke!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🛡️ ${targetDisplayName}の挑発が解けた！`
+        : `🛡️ ${target.name}'s Sentinel Stance broke!`]);
     }
 
     if (isDead) {
@@ -159,9 +182,13 @@ export const useBattleLogic = ({
 
       // Leader death demoralize effect (-15% ATK/DEF for teammates)
       if (target.isLeader) {
-        const teamLabel = target.isPlayer ? "Your army" : "Enemy army";
+        const teamLabel = isJa
+          ? (target.isPlayer ? '自軍' : '敵軍')
+          : (target.isPlayer ? 'Your army' : 'Enemy army');
         setTimeout(() => {
-          setBattleLog(prev => [...prev, `💀 ${target.name} fell! 💔 ${teamLabel} loses 15% ATK/DEF!`]);
+          setBattleLog(prev => [...prev, isJa
+            ? `💀 総大将・${targetDisplayName}が討ち取られた！💔 ${teamLabel}の士気低下（攻防-15%）！`
+            : `💀 ${target.name} fell! 💔 ${teamLabel} loses 15% ATK/DEF!`]);
         }, 10);
         updateUnitsSync(prev => prev.map(u => {
           if (u.isPlayer === target.isPlayer && !u.isDead && u.currentHp > 0) {
@@ -175,19 +202,21 @@ export const useBattleLogic = ({
         }));
       } else {
         setTimeout(() => {
-          setBattleLog(prev => [...prev, `💀 ${target.name} is defeated!`]);
+          setBattleLog(prev => [...prev, isJa
+            ? `💀 ${targetDisplayName}を撃破した！`
+            : `💀 ${target.name} is defeated!`]);
         }, 10);
       }
     }
 
     if (actualDamage > 0) {
-      showFloatingText(targetId, isCrit ? `CRIT -${actualDamage}!` : `-${actualDamage}`, isCrit ? 'text-yellow-300' : 'text-red-400');
+      showFloatingText(targetId, isCrit ? (isJa ? `会心！-${actualDamage}` : `CRIT -${actualDamage}!`) : `-${actualDamage}`, isCrit ? 'text-yellow-300' : 'text-red-400');
       setScreenShake(true);
       setTimeout(() => setScreenShake(false), 250);
     }
 
     return { damage: actualDamage, killed: isDead, actualTargetId: targetId };
-  }, [unitsRef, updateUnitsSync, updateTurnQueueSync, setBattleLog, setScreenShake, showFloatingText]);
+  }, [unitsRef, language, updateUnitsSync, updateTurnQueueSync, setBattleLog, setScreenShake, showFloatingText]);
 
   // Next turn logic (supports Gundam-Eternal-style Chance Step via bonusActorId!)
   const nextTurn = useCallback((bonusActorId = null) => {
@@ -230,18 +259,29 @@ export const useBattleLogic = ({
         .sort((a, b) => b.spd - a.spd)
         .map(u => u.id);
 
-      setBattleStats(prev => ({ ...prev, turns: prev.turns + 1 }));
+      // New round — synchronous round tracking so Battle Climax reliably fires from Round 5+!
+      const nextRoundNum = roundRef.current + 1;
+      roundRef.current = nextRoundNum;
+      setBattleStats(prev => ({ ...prev, turns: nextRoundNum }));
+      const isClimax = nextRoundNum >= 5;
+      if (isClimax) {
+        setBattleLog(prev => [...prev, language === 'ja'
+          ? `🔥 決戦の刻（第${nextRoundNum}巡）！全軍の攻撃+22%・防御-10%・回復減少！`
+          : `🔥 BATTLE CLIMAX (Round ${nextRoundNum})! +22% ATK, -10% DEF & Healing Reduced — finish the fight!`]);
+      }
 
-      // Reduce cooldowns, regenerate MP, process regen
+      // Reduce cooldowns, regenerate MP, process regen (+ Battle Climax ATK surge & DEF wear-down)
       updateUnitsSync(prev => prev.map(u => {
         if (u.isDead || u.currentHp <= 0) return u;
         let newHp = u.currentHp;
         if (u.regen > 0) {
-          newHp = Math.min(u.maxHp, u.currentHp + Math.floor(u.maxHp * 0.1));
+          newHp = Math.min(u.maxHp, u.currentHp + Math.floor(u.maxHp * 0.1 * getHealMult()));
         }
         return {
           ...u,
           currentHp: newHp,
+          atk: isClimax ? Math.ceil((u.atk || 10) * 1.22) : u.atk,
+          def: isClimax ? Math.max(0, Math.floor((u.def || 0) * 0.90)) : u.def,
           cooldowns: Object.fromEntries(Object.entries(u.cooldowns || {}).map(([k, v]) => [k, Math.max(0, v - 1)])),
           currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 10)
         };
@@ -273,7 +313,7 @@ export const useBattleLogic = ({
     if (nextActor.status === 'stun') {
       setProcessing(true);
       const actorName = nextActor.mbti ? getHeroName(nextActor.mbti, language) : nextActor.name;
-      setBattleLog(prev => [...prev, `⚡ ${actorName} is stunned and skips their turn!`]);
+      setBattleLog(prev => [...prev, language === 'ja' ? `⚡ ${actorName}は気絶して動けない！` : `⚡ ${actorName} is stunned and skips their turn!`]);
       updateUnitsSync(prev => prev.map(u => u.id === nextActorId ? { ...u, status: null, anim: 'shake' } : u));
       setTimeout(() => {
         updateUnitsSync(prev => prev.map(u => u.id === nextActorId ? { ...u, anim: null } : u));
@@ -308,7 +348,9 @@ export const useBattleLogic = ({
       label: `-${supportRes.damage}!`
     }, 680);
     triggerSound('linkup');
-    setBattleLog(prev => [...prev, `🤝 TEAM COMBO! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
+    setBattleLog(prev => [...prev, language === 'ja'
+      ? `🤝 連携攻撃！${partnerName}が${attackerName}を追撃し ${supportRes.damage} ダメージ！`
+      : `🤝 TEAM COMBO! ${partnerName} backs up ${attackerName} for +${supportRes.damage} DMG!`]);
     return { killed: supportRes.killed };
   }, [language, unitsRef, triggerAnim, applyDamage, emitFx, setBattleLog]);
 
@@ -329,14 +371,16 @@ export const useBattleLogic = ({
       emitFx({
         type: 'chancestep',
         attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
-        label: 'BONUS TURN!'
+        label: language === 'ja' ? '再行動！' : 'BONUS TURN!'
       }, 750);
       triggerSound('chancestep');
-      showFloatingText(attackerId, '🔥 BONUS TURN!', 'text-amber-300');
-      setBattleLog(prev => [...prev, `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
-      setTimeout(() => nextTurn(attackerId), delayMs(680));
+      showFloatingText(attackerId, language === 'ja' ? '🔥 再行動！' : '🔥 BONUS TURN!', 'text-amber-300');
+      setBattleLog(prev => [...prev, language === 'ja'
+        ? `🔥 再行動！${attackerName}が勢いに乗って連続行動！`
+        : `🔥 CHANCE STEP! ${attackerName} seizes momentum for a bonus action!`]);
+      setTimeout(() => nextTurn(attackerId), delayMs(520));
     } else {
-      setTimeout(() => nextTurn(), delayMs(560));
+      setTimeout(() => nextTurn(), delayMs(400));
     }
   }, [unitsRef, language, updateUnitsSync, emitFx, showFloatingText, setBattleLog, nextTurn, delayMs]);
 
@@ -368,14 +412,16 @@ export const useBattleLogic = ({
           type: 'attack',
           attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
           target: { name: targetName, role: liveTarget.role, mbti: liveTarget.mbti, isPlayer: liveTarget.isPlayer },
-          skillName: 'Strike',
-          label: calc.isCrit ? `CRIT! -${res.damage}` : `-${res.damage}`,
+          skillName: language === 'ja' ? '攻撃' : 'Strike',
+          label: calc.isCrit ? (language === 'ja' ? `会心！-${res.damage}` : `CRIT! -${res.damage}`) : `-${res.damage}`,
           isCrit: calc.isCrit
         }, 620);
 
-        const critTag = calc.isCrit ? ' CRIT!' : '';
-        const guardTag = calc.protectedByGuard ? ' (Guarded)' : '';
-        setBattleLog(prev => [...prev, `⚔️ ${attackerName} attacks ${targetName} for ${res.damage} DMG!${critTag}${guardTag}`]);
+        const critTag = calc.isCrit ? (language === 'ja' ? ' 会心！' : ' CRIT!') : '';
+        const guardTag = calc.protectedByGuard ? (language === 'ja' ? '（かばう軽減）' : ' (Guarded)') : '';
+        setBattleLog(prev => [...prev, language === 'ja'
+          ? `⚔️ ${attackerName}の攻撃！${targetName}に ${res.damage} ダメージ！${critTag}${guardTag}`
+          : `⚔️ ${attackerName} attacks ${targetName} for ${res.damage} DMG!${critTag}${guardTag}`]);
 
         // Gain MP on attack
         updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? {
@@ -403,6 +449,8 @@ export const useBattleLogic = ({
     const actorName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
     const translatedSkillName = liveAttacker.mbti ? getSkillName(liveAttacker.mbti, language) : skillName;
     const target = targets && targets[0] ? (unitsRef.current.find(u => u.id === targets[0].id) || targets[0]) : null;
+    const isJa = language === 'ja';
+    const targetName = target ? (target.mbti ? getHeroName(target.mbti, language) : target.name) : '';
     const effStats = getEffectiveStats(liveAttacker);
     let scoredKill = false;
 
@@ -420,7 +468,9 @@ export const useBattleLogic = ({
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
-      setBattleLog(prev => [...prev, `🔥 ${actorName} unleashes ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🔥 ${actorName}の奥義「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `🔥 ${actorName} unleashes ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
       if (!scoredKill) { if (tryWaSupportAttack(liveAttacker, res.actualTargetId).killed) scoredKill = true; }
     }
     else if (skillName === "Thunder Cut" && target) {
@@ -429,7 +479,9 @@ export const useBattleLogic = ({
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
       updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, spd: u.spd + 3, buffs: [...(u.buffs || []), 'spd'].slice(-5) } : u));
-      setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG & Self SPD +3!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `⚡ ${actorName}の「${translatedSkillName}」！${res.damage} ダメージ＆自身の素早さ+3！`
+        : `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG & Self SPD +3!`]);
       if (!scoredKill) { if (tryWaSupportAttack(liveAttacker, res.actualTargetId).killed) scoredKill = true; }
     }
     else if (skillName === "Tonbogiri" && target) {
@@ -437,8 +489,10 @@ export const useBattleLogic = ({
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.7, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
-      updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, def: u.def + 10, isGuarding: true, buffs: [...(u.buffs || []), 'def'].slice(-5) } : u));
-      setBattleLog(prev => [...prev, `🔱 ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG & Self DEF +10!`]);
+      updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, def: capDef(u, 8), isGuarding: true, buffs: [...(u.buffs || []), 'def'].slice(-5) } : u));
+      setBattleLog(prev => [...prev, isJa
+        ? `🔱 ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ＆自身の防御+8！`
+        : `🔱 ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG & Self DEF +8!`]);
     }
     else if (skillName === "Dragon Roar" && target) {
       triggerAnim(target.id, 'slash');
@@ -446,7 +500,9 @@ export const useBattleLogic = ({
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
       updateUnitsSync(prev => prev.map(u => u.id === res.actualTargetId ? { ...u, def: Math.max(0, u.def - 6) } : u));
-      setBattleLog(prev => [...prev, `🐉 ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG and lowers ${target.name}'s DEF!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🐉 ${actorName}の「${translatedSkillName}」！${res.damage} ダメージ＆${targetName}の防御ダウン！`
+        : `🐉 ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG and lowers ${target.name}'s DEF!`]);
     }
     else if (skillName === "Death Charge" && target) {
       triggerAnim(target.id, 'slash');
@@ -455,7 +511,9 @@ export const useBattleLogic = ({
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
-      setBattleLog(prev => [...prev, `🩸 ${actorName}'s ${translatedSkillName} hits ${target.name} for ${res.damage} DMG!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🩸 ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `🩸 ${actorName}'s ${translatedSkillName} hits ${target.name} for ${res.damage} DMG!`]);
     }
     else if ((skillName === "Two Heavens" || skillName === "Crimson Spear") && target) {
       triggerAnim(target.id, 'slash');
@@ -471,7 +529,9 @@ export const useBattleLogic = ({
         total += res2.damage;
         if (res2.killed) scoredKill = true;
       }
-      setBattleLog(prev => [...prev, `⚔️ ${actorName}'s ${translatedSkillName} strikes ${target.name} twice for ${total} total DMG!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `⚔️ ${actorName}の「${translatedSkillName}」！${targetName}に2連撃・合計 ${total} ダメージ！`
+        : `⚔️ ${actorName}'s ${translatedSkillName} strikes ${target.name} twice for ${total} total DMG!`]);
     }
     else if ((skillName === "Bishamonten" || skillName === "Loyal Insight") && target) {
       triggerAnim(target.id, 'slash');
@@ -484,11 +544,17 @@ export const useBattleLogic = ({
           .filter(u => u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
           .sort((a, b) => (a.currentHp / a.maxHp) - (b.currentHp / b.maxHp))[0];
         if (weakestAlly) {
-          updateUnitsSync(prev => prev.map(u => u.id === weakestAlly.id ? { ...u, currentHp: Math.min(u.maxHp, u.currentHp + 28), anim: 'heal' } : u));
+          const healAmt = Math.max(10, Math.floor(28 * getHealMult()));
+          updateUnitsSync(prev => prev.map(u => u.id === weakestAlly.id ? { ...u, currentHp: Math.min(u.maxHp, u.currentHp + healAmt), anim: 'heal' } : u));
         }
-        setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG & heals ${weakestAlly?.name || 'ally'}!`]);
+        const allyName = weakestAlly ? (weakestAlly.mbti ? getHeroName(weakestAlly.mbti, language) : weakestAlly.name) : (isJa ? '味方' : 'ally');
+        setBattleLog(prev => [...prev, isJa
+          ? `⚡ ${actorName}の「${translatedSkillName}」！防御無視の ${res.damage} ダメージ＆${allyName}を回復！`
+          : `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG & heals ${allyName}!`]);
       } else {
-        setBattleLog(prev => [...prev, `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG (ignores DEF) to ${target.name}!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `⚡ ${actorName}の「${translatedSkillName}」！${targetName}に防御無視の ${res.damage} ダメージ！`
+          : `⚡ ${actorName}'s ${translatedSkillName} deals ${res.damage} Holy DMG (ignores DEF) to ${target.name}!`]);
       }
     }
     else if ((skillName === "Assassinate" || skillName === "Phantom Veil") && target) {
@@ -500,7 +566,9 @@ export const useBattleLogic = ({
       if (isPhantom) {
         updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, isGuarding: true } : u));
       }
-      setBattleLog(prev => [...prev, `🗡️ ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🗡️ ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `🗡️ ${actorName}'s ${translatedSkillName} strikes ${target.name} for ${res.damage} DMG!`]);
     }
     else if ((skillName === "Eight Gates" || skillName === "Life-Giving Sword") && target) {
       triggerAnim(target.id, 'shake');
@@ -511,11 +579,13 @@ export const useBattleLogic = ({
       if (!res.killed) {
         updateUnitsSync(prev => prev.map(u => u.id === res.actualTargetId ? { ...u, status: 'stun' } : u));
       }
-      setBattleLog(prev => [...prev, `🌀 ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG and STUNS ${target.name}!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🌀 ${actorName}の「${translatedSkillName}」！${res.damage} ダメージ＆${targetName}を気絶させた！`
+        : `🌀 ${actorName}'s ${translatedSkillName} deals ${res.damage} DMG and STUNS ${target.name}!`]);
     }
 
     // --- AOE OFFENSIVE SKILLS ---
-    else if (["Honno-ji Fire", "Teakettle Blast", "Water Siege"].includes(skillName)) {
+    else if (["Honno-ji Fire", "Teakettle Blast", "Water Siege", "Wildfire Ambush"].includes(skillName)) {
       const enemies = unitsRef.current.filter(u => u.isPlayer !== liveAttacker.isPlayer && !u.isDead && u.currentHp > 0);
       const baseAoE = skillName === "Honno-ji Fire" ? 24 : 20;
       const aoeDmg = Math.max(baseAoE, Math.floor(baseAoE + effStats.atk * 0.65));
@@ -529,7 +599,9 @@ export const useBattleLogic = ({
           updateUnitsSync(prev => prev.map(u => u.id === e.id ? { ...u, def: Math.max(0, u.def - 4) } : u));
         }
       });
-      setBattleLog(prev => [...prev, `🔥 ${actorName}'s ${translatedSkillName} hits all enemies (${aoeDmg} DMG each, ${totalDmg} total)!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🔥 ${actorName}の「${translatedSkillName}」！敵全員に ${aoeDmg} ダメージ（合計 ${totalDmg}）！`
+        : `🔥 ${actorName}'s ${translatedSkillName} hits all enemies (${aoeDmg} DMG each, ${totalDmg} total)!`]);
     }
     else if (skillName === "Make America Great Again") {
       const enemies = unitsRef.current.filter(u => u.isPlayer !== liveAttacker.isPlayer && !u.isDead && u.currentHp > 0);
@@ -538,48 +610,66 @@ export const useBattleLogic = ({
         const res = applyDamage(e.id, 40, false, liveAttacker.id);
         if (res.killed) scoredKill = true;
       });
+      const selfHeal = Math.max(10, Math.floor(30 * getHealMult()));
       updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id && !u.isDead ? {
         ...u,
-        currentHp: Math.min(u.maxHp, u.currentHp + 30),
+        currentHp: Math.min(u.maxHp, u.currentHp + selfHeal),
         anim: 'heal'
       } : u));
-      setBattleLog(prev => [...prev, `🔥 ${actorName} uses ${translatedSkillName}: 40 DMG to all enemies and heals 30 HP!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🔥 ${actorName}の「${translatedSkillName}」！敵全体に40ダメージ＆自身を${selfHeal}回復！`
+        : `🔥 ${actorName} uses ${translatedSkillName}: 40 DMG to all enemies and heals ${selfHeal} HP!`]);
     }
 
     // --- PARTY BUFF / HYBRID SKILLS ---
-    else if (["Sunomata", "Furinkazan", "Matsuri Beat", "Shikoku Rally", "Three Arrows", "Odawara Wall", "Red Guard Vow"].includes(skillName)) {
-      if (skillName === "Three Arrows") {
+    else if (["Sunomata", "Furinkazan", "Matsuri Beat", "Shikoku Rally", "Three Arrows", "Odawara Wall", "Red Guard Vow", "Bandit Barricade"].includes(skillName)) {
+      const healMult = getHealMult();
+      if (skillName === "Bandit Barricade") {
         updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
-          ? { ...u, atk: u.atk + 5, def: u.def + 5, buffs: [...(u.buffs || []), 'atk', 'def'].slice(-5), anim: 'buff' }
+          ? { ...u, def: capDef(u, 5), isGuarding: u.id === liveAttacker.id ? true : u.isGuarding, buffs: [...(u.buffs || []), 'def'].slice(-5), anim: 'buff' }
           : u));
-        setBattleLog(prev => [...prev, `🏹 ${actorName} invokes ${translatedSkillName}! Party ATK +5 & DEF +5!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `🪵 ${actorName}の「${translatedSkillName}」！味方全員の防御+5！`
+          : `🪵 ${actorName} builds ${translatedSkillName}! Party DEF +5!`]);
+      } else if (skillName === "Three Arrows") {
+        updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
+          ? { ...u, atk: u.atk + 5, def: capDef(u, 5), buffs: [...(u.buffs || []), 'atk', 'def'].slice(-5), anim: 'buff' }
+          : u));
+        setBattleLog(prev => [...prev, isJa
+          ? `🏹 ${actorName}の「${translatedSkillName}」！味方全員の攻撃+5＆防御+5！`
+          : `🏹 ${actorName} invokes ${translatedSkillName}! Party ATK +5 & DEF +5!`]);
       } else if (skillName === "Shikoku Rally") {
         updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
           ? { ...u, atk: u.atk + 5, currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 10), buffs: [...(u.buffs || []), 'atk'].slice(-5), anim: 'buff' }
           : u));
-        setBattleLog(prev => [...prev, `🚩 ${actorName} calls ${translatedSkillName}! Party ATK +5 & +10 MP!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `🚩 ${actorName}の「${translatedSkillName}」！味方全員の攻撃+5＆MP+10！`
+          : `🚩 ${actorName} calls ${translatedSkillName}! Party ATK +5 & +10 MP!`]);
       } else if (skillName === "Odawara Wall") {
+        const selfHeal = Math.max(10, Math.floor(24 * healMult));
         updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
           ? {
               ...u,
-              def: u.def + 6,
-              currentHp: u.id === liveAttacker.id ? Math.min(u.maxHp, u.currentHp + 30) : u.currentHp,
+              def: capDef(u, 6),
+              currentHp: u.id === liveAttacker.id ? Math.min(u.maxHp, u.currentHp + selfHeal) : u.currentHp,
               buffs: [...(u.buffs || []), 'def'].slice(-5),
               anim: 'buff'
             }
           : u));
-        setBattleLog(prev => [...prev, `🏯 ${actorName} raises ${translatedSkillName}! Party DEF +6 & Self Heal 30 HP!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `🏯 ${actorName}の「${translatedSkillName}」！味方全員の防御+6＆自身のHP${selfHeal}回復！`
+          : `🏯 ${actorName} raises ${translatedSkillName}! Party DEF +6 & Self Heal ${selfHeal} HP!`]);
       } else if (skillName === "Red Guard Vow") {
-        let sampleHeal = 22;
+        let sampleHeal = 18;
         const healedIds = [];
         updateUnitsSync(prev => prev.map(u => {
           if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-            const hAmt = Math.max(22, Math.floor(u.maxHp * 0.22));
+            const hAmt = Math.max(10, Math.floor(Math.max(20, Math.floor(u.maxHp * 0.20)) * healMult));
             sampleHeal = hAmt;
             healedIds.push({ id: u.id, amt: hAmt });
             return {
               ...u,
-              def: u.def + 4,
+              def: capDef(u, 4),
               currentHp: Math.min(u.maxHp, u.currentHp + hAmt),
               buffs: [...(u.buffs || []), 'def'].slice(-5),
               anim: 'heal'
@@ -588,9 +678,12 @@ export const useBattleLogic = ({
           return u;
         }));
         healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
-        setBattleLog(prev => [...prev, `🛡️ ${actorName} uses ${translatedSkillName}! Party heals +${sampleHeal} HP & DEF +4!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `🛡️ ${actorName}の「${translatedSkillName}」！味方全員のHP+${sampleHeal}＆防御+4！`
+          : `🛡️ ${actorName} uses ${translatedSkillName}! Party heals +${sampleHeal} HP & DEF +4!`]);
       } else {
         const stat = skillName === "Sunomata" ? 'atk' : (skillName === "Matsuri Beat" ? 'spd' : 'def');
+        const statJa = { atk: '攻撃', def: '防御', spd: '素早さ' }[stat] || stat;
         const buffAmt = skillName === "Sunomata" ? 7 : 5;
         updateUnitsSync(prev => prev.map(u => {
           if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
@@ -600,7 +693,8 @@ export const useBattleLogic = ({
               const removed = newBuffs.shift();
               if (removed === stat) currentVal = Math.max(1, currentVal - buffAmt);
             }
-            return { ...u, [stat]: currentVal + buffAmt, buffs: newBuffs, anim: 'buff' };
+            const nextVal = stat === 'def' ? capDef({ ...u, def: currentVal }, buffAmt) : currentVal + buffAmt;
+            return { ...u, [stat]: nextVal, buffs: newBuffs, anim: 'buff' };
           }
           return u;
         }));
@@ -611,7 +705,9 @@ export const useBattleLogic = ({
             return (ub?.spd || 0) - (ua?.spd || 0);
           }));
         }
-        setBattleLog(prev => [...prev, `⬆️ ${actorName} uses ${translatedSkillName}! Party ${stat.toUpperCase()} +${buffAmt}!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `⬆️ ${actorName}の「${translatedSkillName}」！味方全員の${statJa}+${buffAmt}！`
+          : `⬆️ ${actorName} uses ${translatedSkillName}! Party ${stat.toUpperCase()} +${buffAmt}!`]);
       }
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
@@ -620,42 +716,49 @@ export const useBattleLogic = ({
     else if (skillName === "Great Peace") {
       updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? {
         ...u,
-        def: u.def + 15,
+        def: capDef(u, 12),
         isGuarding: true,
         buffs: [...(u.buffs || []), 'def'].slice(-5),
         anim: 'buff'
       } : u));
-      setBattleLog(prev => [...prev, `🛡️ ${actorName} invokes ${translatedSkillName}! Self DEF +15 & Guarding!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🛡️ ${actorName}の「${translatedSkillName}」！自身の防御+12＆鉄壁防御！`
+        : `🛡️ ${actorName} invokes ${translatedSkillName}! Self DEF +12 & Guarding!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
     else if (skillName === "Kamakura Law") {
-      const healAmt = Math.max(40, Math.floor(liveAttacker.maxHp * 0.35));
+      const healAmt = Math.max(12, Math.floor(Math.max(30, Math.floor(liveAttacker.maxHp * 0.28)) * getHealMult()));
       updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? {
         ...u,
         currentHp: Math.min(u.maxHp, u.currentHp + healAmt),
-        def: u.def + 6,
+        def: capDef(u, 5),
         buffs: [...(u.buffs || []), 'def'].slice(-5),
         anim: 'heal'
       } : u));
-      setBattleLog(prev => [...prev, `💚 ${actorName} invokes ${translatedSkillName}! Heals ${healAmt} HP & DEF +6!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `💚 ${actorName}の「${translatedSkillName}」！自身のHP+${healAmt}＆防御+5！`
+        : `💚 ${actorName} invokes ${translatedSkillName}! Heals ${healAmt} HP & DEF +5!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
 
     // --- HEALING SKILLS ---
     else if (skillName === "Supply Lines" || skillName === "Azai Blessing") {
-      const pct = skillName === "Azai Blessing" ? 0.34 : 0.30;
-      const minHeal = skillName === "Azai Blessing" ? 35 : 30;
+      const pct = skillName === "Azai Blessing" ? 0.30 : 0.26;
+      const minHeal = skillName === "Azai Blessing" ? 30 : 26;
+      const healMult = getHealMult();
       const healedIds = [];
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-          const healAmt = Math.max(minHeal, Math.floor(u.maxHp * pct));
+          const healAmt = Math.max(10, Math.floor(Math.max(minHeal, Math.floor(u.maxHp * pct)) * healMult));
           healedIds.push({ id: u.id, amt: healAmt });
           return { ...u, currentHp: Math.min(u.maxHp, u.currentHp + healAmt), anim: 'heal' };
         }
         return u;
       }));
       healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
-      setBattleLog(prev => [...prev, `💚 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || minHeal} HP!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `💚 ${actorName}の「${translatedSkillName}」！味方全体のHPを${healedIds[0]?.amt || minHeal}回復！`
+        : `💚 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || minHeal} HP!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
     else if (skillName === "Mother's Love" || skillName === "Shield of Sendai") {
@@ -665,25 +768,29 @@ export const useBattleLogic = ({
             .filter(u => u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
             .sort((a, b) => (a.currentHp / a.maxHp) - (b.currentHp / b.maxHp))[0];
       if (allyTarget) {
-        const healAmt = Math.max(55, Math.floor(allyTarget.maxHp * 0.52));
-        const defBonus = skillName === "Shield of Sendai" ? 6 : 0;
+        const healAmt = Math.max(14, Math.floor(Math.max(38, Math.floor(allyTarget.maxHp * 0.36)) * getHealMult()));
+        const defBonus = skillName === "Shield of Sendai" ? 5 : 0;
+        const allyTargetName = allyTarget.mbti ? getHeroName(allyTarget.mbti, language) : allyTarget.name;
         updateUnitsSync(prev => prev.map(u => u.id === allyTarget.id ? {
           ...u,
           currentHp: Math.min(u.maxHp, u.currentHp + healAmt),
-          def: u.def + defBonus,
+          def: defBonus ? capDef(u, defBonus) : u.def,
           anim: 'heal'
         } : u));
         showFloatingText(allyTarget.id, `+${healAmt} HP`, 'text-emerald-300');
-        setBattleLog(prev => [...prev, `💚 ${actorName} casts ${translatedSkillName} on ${allyTarget.name} (+${healAmt} HP${defBonus ? `, +${defBonus} DEF` : ''})!`]);
+        setBattleLog(prev => [...prev, isJa
+          ? `💚 ${actorName}の「${translatedSkillName}」！${allyTargetName}のHPを${healAmt}回復${defBonus ? `＆防御+${defBonus}` : ''}！`
+          : `💚 ${actorName} casts ${translatedSkillName} on ${allyTarget.name} (+${healAmt} HP${defBonus ? `, +${defBonus} DEF` : ''})!`]);
         setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
       }
     }
     else if (skillName === "Wabi-Sabi" || skillName === "Graceful Prayer") {
       const mpGain = skillName === "Graceful Prayer" ? 18 : 15;
+      const healMult = getHealMult();
       const healedIds = [];
       updateUnitsSync(prev => prev.map(u => {
         if (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0) {
-          const healAmt = Math.max(25, Math.floor(u.maxHp * 0.26));
+          const healAmt = Math.max(10, Math.floor(Math.max(22, Math.floor(u.maxHp * 0.24)) * healMult));
           healedIds.push({ id: u.id, amt: healAmt });
           return {
             ...u,
@@ -695,7 +802,9 @@ export const useBattleLogic = ({
         return u;
       }));
       healedIds.forEach(h => showFloatingText(h.id, `+${h.amt} HP`, 'text-emerald-300'));
-      setBattleLog(prev => [...prev, `🍵 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || 25} HP & +${mpGain} MP!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `🍵 ${actorName}の「${translatedSkillName}」！味方全員HP+${healedIds[0]?.amt || 25}＆MP+${mpGain}回復！`
+        : `🍵 ${actorName} uses ${translatedSkillName}! Party heals +${healedIds[0]?.amt || 25} HP & +${mpGain} MP!`]);
       setTimeout(() => updateUnitsSync(prev => prev.map(u => ({ ...u, anim: null }))), 500);
     }
 
@@ -705,7 +814,9 @@ export const useBattleLogic = ({
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.5, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
-      setBattleLog(prev => [...prev, `✨ ${actorName} uses ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
+      setBattleLog(prev => [...prev, isJa
+        ? `✨ ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `✨ ${actorName} uses ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
     }
 
     return scoredKill;
@@ -736,11 +847,14 @@ export const useBattleLogic = ({
 
         if (isHeal) {
           triggerSound('heal');
+          const firstTargetName = firstTarget ? (firstTarget.mbti ? getHeroName(firstTarget.mbti, language) : firstTarget.name) : '';
           emitFx({
             type: 'heal',
             attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
-            label: mode === 'ally' && firstTarget ? `💚 Healed ${firstTarget.name}!` : '💚 Party Restored!'
+            label: mode === 'ally' && firstTarget
+              ? (language === 'ja' ? `💚 ${firstTargetName}を回復！` : `💚 Healed ${firstTargetName}!`)
+              : (language === 'ja' ? '💚 全員回復！' : '💚 Party Restored!')
           }, 700);
           if (mode === 'ally' && firstTarget) showFloatingText(firstTarget.id, '+HP 💚', 'text-emerald-300');
           else if (mode === 'self') showFloatingText(attacker.id, '+HP 💚', 'text-emerald-300');
@@ -750,28 +864,29 @@ export const useBattleLogic = ({
             type: 'buff',
             attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
-            label: '⬆️ Stats Boosted!'
+            label: language === 'ja' ? '⬆️ 全軍強化！' : '⬆️ Stats Boosted!'
           }, 680);
-          showFloatingText(attacker.id, 'BUFF ⬆️', 'text-cyan-300');
+          showFloatingText(attacker.id, language === 'ja' ? '強化 ⬆️' : 'BUFF ⬆️', 'text-cyan-300');
         } else if (mode === 'all_enemies') {
           triggerSound('crit');
           emitFx({
             type: 'aoe',
             attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
             skillName: translatedSkillName,
-            label: '🔥 ALL ENEMIES!'
+            label: language === 'ja' ? '🔥 敵全体攻撃！' : '🔥 ALL ENEMIES!'
           }, 720);
         } else if (firstTarget) {
           triggerSound('crit');
+          const firstTargetName = firstTarget.mbti ? getHeroName(firstTarget.mbti, language) : firstTarget.name;
           emitFx({
             type: isStun ? 'stun' : 'skill',
             attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
-            target: { name: firstTarget.name, role: firstTarget.role, mbti: firstTarget.mbti, isPlayer: firstTarget.isPlayer },
+            target: { name: firstTargetName, role: firstTarget.role, mbti: firstTarget.mbti, isPlayer: firstTarget.isPlayer },
             skillName: translatedSkillName,
-            label: isStun ? '⚡ STUN!' : `★ ${translatedSkillName}!`,
+            label: isStun ? (language === 'ja' ? '⚡ 気絶！' : '⚡ STUN!') : `★ ${translatedSkillName}!`,
             isCrit: true
           }, 700);
-          if (isStun) showFloatingText(firstTarget.id, '⚡ STUN!', 'text-yellow-300');
+          if (isStun) showFloatingText(firstTarget.id, language === 'ja' ? '⚡ 気絶！' : '⚡ STUN!', 'text-yellow-300');
         }
       } catch (err) {
         console.error("Error in executeSkill:", err);
@@ -800,8 +915,9 @@ export const useBattleLogic = ({
     const skillObj = { id: actor.skillName, name: actor.skillName, cost: actor.skillCost };
     const healSkills = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow"];
 
-    // 1. Smart Healing Skills
-    if (canUseSkill && healSkills.includes(actor.skillName)) {
+    // 1. Smart Healing Skills (solo unit in late rounds fights instead of stalling forever!)
+    const allowHeal = !(allies.length === 1 && roundRef.current >= 5);
+    if (allowHeal && canUseSkill && healSkills.includes(actor.skillName)) {
       const injuredAllies = allies.filter(u => (u.currentHp / u.maxHp) < 0.72);
       if (actor.skillName === "Kamakura Law") {
         if ((actor.currentHp / actor.maxHp) < 0.7) {
@@ -881,11 +997,15 @@ export const useBattleLogic = ({
       } : u));
       const actorName = actor.mbti ? getHeroName(actor.mbti, language) : actor.name;
       if (canSentinel) {
-        setBattleLog(prev => [...prev, `🛡️ ${actorName} enters SENTINEL STANCE! (Taunting enemy attacks, +15 MP)`]);
+        setBattleLog(prev => [...prev, language === 'ja'
+          ? `🛡️ ${actorName}が鉄壁の挑発！（敵の攻撃を引きつける＆MP+15）`
+          : `🛡️ ${actorName} enters SENTINEL STANCE! (Taunting enemy attacks, +15 MP)`]);
       } else {
-        setBattleLog(prev => [...prev, `🛡️ ${actorName} takes a defensive stance. (+15 MP)`]);
+        setBattleLog(prev => [...prev, language === 'ja'
+          ? `🛡️ ${actorName}は身を守っている！（MP+15）`
+          : `🛡️ ${actorName} takes a defensive stance. (+15 MP)`]);
       }
-      setTimeout(nextTurn, 500);
+      setTimeout(nextTurn, delayMs(360));
       return;
     }
 

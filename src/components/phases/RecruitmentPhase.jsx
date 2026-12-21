@@ -3,10 +3,10 @@ import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2, ArrowLe
 import { SHAPES } from '../../data/gameData.js';
 import { getRoleColor, getWaBonus } from '../../utils/gameUtils.js';
 import { canPlace, getRotatedPoints } from '../../utils/gridUtils.js';
-import { evaluateSquadFieldFit } from '../../modules/factorReturns.js';
+import { evaluateSquadFieldFit, getRegimeDisplayName } from '../../modules/factorReturns.js';
 import { encodeTeamHashcode } from '../../modules/profile.js';
-import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
-import { getPersonalityBadge, getHeroVisual, ROLE_EXPLAINER, getHeroInitials, getShortHeroName } from '../../data/kidFriendly.js';
+import { getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
+import { getPersonalityBadge, getHeroVisual, ROLE_EXPLAINER, getRoleExplainer, getRoleName, getHeroInitials, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import ShapePreview from '../ShapePreview.jsx';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
@@ -34,6 +34,7 @@ const RecruitmentPhase = ({
   handleSaveProfile,
   autoFillTeam,
   omyoState,
+  hasOmyoji = true,
   isMidCampaign = false,
   isCampaignSetup = false,
   onBack
@@ -44,8 +45,10 @@ const RecruitmentPhase = ({
 
   if (phase !== 'recruit') return null;
 
+  const isJa = language === 'ja';
+
   const squadFit = omyoState?.currentReturns
-    ? evaluateSquadFieldFit(placedUnits, omyoState.currentReturns)
+    ? evaluateSquadFieldFit(placedUnits, omyoState.currentReturns, null, language)
     : null;
 
   const filteredPool = roleFilter === 'All'
@@ -75,28 +78,44 @@ const RecruitmentPhase = ({
                 onClick={() => { triggerSound('click'); onBack(); }}
                 className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-200 border border-slate-600 font-bold flex items-center gap-1"
               >
-                <ArrowLeft size={13} /> {isMidCampaign ? 'Map' : 'Back'}
+                <ArrowLeft size={13} /> {isMidCampaign ? (isJa ? '全国マップ' : 'Map') : (isJa ? '戻る' : 'Back')}
               </button>
             )}
             <div>
               <div className="text-[10px] uppercase tracking-widest text-amber-400 font-bold">
-                {isMidCampaign ? 'War Council · Manage Team' : isCampaignSetup ? 'Adventure Setup — Step 3 of 3' : 'Quick Battle · Team Builder'}
+                {isMidCampaign
+                  ? (isJa ? '軍議・部隊編成' : 'War Council · Manage Team')
+                  : isCampaignSetup
+                    ? (isJa ? '出陣準備（3 / 3）' : 'Adventure Setup — Step 3 of 3')
+                    : (isJa ? 'フリー合戦・部隊編成' : 'Quick Battle · Team Builder')}
               </div>
               <h2 className="font-black text-white text-base sm:text-lg leading-tight">
-                {isMidCampaign ? 'Manage Your 5-Hero Squad' : 'Build Your 5-Hero Squad!'}
+                {isMidCampaign
+                  ? (isJa ? '出陣部隊を編成' : 'Manage Your 5-Hero Squad')
+                  : (isJa ? '5名の部隊を編成' : 'Build Your 5-Hero Squad!')}
               </h2>
             </div>
             <div className="text-xs text-slate-300 flex flex-wrap gap-2 items-center">
               <span className="bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
-                Team: <b className={placedUnits.length >= 5 ? 'text-emerald-400' : 'text-amber-300'}>{placedUnits.length}/5</b>
+                {isJa ? '編成：' : 'Team: '}
+                <b className={placedUnits.length >= 5 ? 'text-emerald-400' : 'text-amber-300'}>{placedUnits.length}/5</b>
               </span>
               {omyoState?.currentRegime && (
-                <span className="bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-1 rounded-lg text-xs text-indigo-200">
-                  {omyoState.currentRegime.icon} {omyoState.currentRegime.name}
-                  {placedUnits.length > 0 && squadFit && (
-                    <b className={`ml-1.5 ${squadFit.color}`}>· {squadFit.label}</b>
-                  )}
-                </span>
+                hasOmyoji ? (
+                  <span className="bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-1 rounded-lg text-xs text-indigo-200">
+                    🔮 {omyoState.currentRegime.icon} {getRegimeDisplayName(omyoState.currentRegime, language)}
+                    {placedUnits.length > 0 && squadFit && (
+                      <b className={`ml-1.5 ${squadFit.color}`}>· {squadFit.label}</b>
+                    )}
+                  </span>
+                ) : (
+                  <span
+                    className="bg-purple-950/70 border border-purple-500/40 px-2.5 py-1 rounded-lg text-xs text-purple-200"
+                    title={isJa ? '中盤で陰陽師を招聘すると、戦場の陰陽と部隊相性が可視化されます' : 'Recruit an Omyo-ji in Mid-Phase to foresee Battlefield Omyo & Squad Fit!'}
+                  >
+                    🔮 {isJa ? '陰陽不明（中盤で陰陽師を招聘すると解放）' : 'Omyo Veiled (Recruit Omyo-ji Mid-Phase)'}
+                  </span>
+                )
               )}
             </div>
           </div>
@@ -108,23 +127,26 @@ const RecruitmentPhase = ({
                 <button
                   onClick={() => { triggerSound('cozy'); autoFillTeam('balanced'); }}
                   className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
-                  title="Auto-pick a balanced dream team (Warlord + Shield + Speed + Magic)"
+                  title={isJa ? '猛将・守護・剣豪・軍師をバランス良く自動編成' : 'Auto-pick a balanced dream team (Warlord + Shield + Speed + Magic)'}
                 >
-                  <Shield size={13} /> Balanced
+                  <Shield size={13} /> {isJa ? 'バランス編成' : 'Balanced'}
                 </button>
                 <button
-                  onClick={() => { triggerSound('cozy'); autoFillTeam('omyo'); }}
-                  className="px-2.5 py-1.5 bg-indigo-700 hover:bg-indigo-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
-                  title="Auto-pick heroes powered up by today's Magic Season"
+                  disabled={!hasOmyoji}
+                  onClick={() => { if (!hasOmyoji) return; triggerSound('cozy'); autoFillTeam('omyo'); }}
+                  className={`px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors ${hasOmyoji ? 'bg-indigo-700 hover:bg-indigo-600 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'}`}
+                  title={hasOmyoji
+                    ? (isJa ? '今期の陰陽に最も適した武将を自動編成' : "Auto-pick heroes powered up by today's Magic Season")
+                    : (isJa ? '🔒 中盤で陰陽師を招聘すると解放' : '🔒 Recruit an Omyo-ji in Mid-Phase to unlock!')}
                 >
-                  <Flame size={13} /> Best Elements
+                  <Flame size={13} /> {hasOmyoji ? (isJa ? '陰陽重視' : 'Best Elements') : (isJa ? '🔒 要・陰陽師' : '🔒 Needs Omyo-ji')}
                 </button>
                 <button
                   onClick={() => { triggerSound('cozy'); autoFillTeam('wa'); }}
                   className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
-                  title="Auto-pick your leader's best friends for Team Combo Attacks!"
+                  title={isJa ? '総大将と絆の深い武将を自動編成し連携攻撃を狙う' : "Auto-pick your leader's best friends for Team Combo Attacks!"}
                 >
-                  <Sparkles size={13} /> Best Friends
+                  <Sparkles size={13} /> {isJa ? '絆重視' : 'Best Friends'}
                 </button>
               </div>
             )}
@@ -133,17 +155,17 @@ const RecruitmentPhase = ({
               onClick={() => setShowRecruitExplanation(!showRecruitExplanation)}
               className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-300 border border-slate-700 flex items-center gap-1"
             >
-              <Info size={13} /> Tips
+              <Info size={13} /> {isJa ? '指南' : 'Tips'}
             </button>
 
             <button
               onClick={onSaveClick}
               className="relative px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-xs flex items-center gap-1"
             >
-              <Save size={13} /> Save
+              <Save size={13} /> {isJa ? 'セーブ' : 'Save'}
               {showSavedFeedback && (
                 <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] px-2 py-0.5 rounded shadow-lg whitespace-nowrap z-50">
-                  Saved!
+                  {isJa ? 'セーブ完了！' : 'Saved!'}
                 </span>
               )}
             </button>
@@ -153,7 +175,7 @@ const RecruitmentPhase = ({
               onClick={() => { triggerSound('click'); handleDeploy(); }}
               className="px-5 py-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 text-black rounded-xl font-black text-sm shadow-lg transition-all"
             >
-              {isMidCampaign ? 'Back to Map →' : "Let's Go! →"}
+              {isMidCampaign ? (isJa ? 'マップへ戻る →' : 'Back to Map →') : (isJa ? '出陣！ →' : "Let's Go! →")}
             </button>
           </div>
         </div>
@@ -161,9 +183,24 @@ const RecruitmentPhase = ({
         {/* Collapsible Kid-Friendly Guide */}
         {showRecruitExplanation && (
           <div className="bg-slate-900/95 border-b border-slate-700 px-5 py-3 text-xs text-slate-300 grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
-            <div><b className="text-amber-300">Fastest Start:</b> Tap <b>Balanced</b>, <b>Best Elements</b>, or <b>Best Friends</b> above to build a cool 5-hero team in 1 click!</div>
-            <div><b className="text-blue-300">Team Roles:</b> ⚔️ Warlords hit hardest · 🛡️ Guardians shield allies · ⚡ Duelists act first · ✨ Tacticians heal &amp; stun!</div>
-            <div><b className="text-emerald-300">Friendship &amp; Seasons:</b> Heroes with high Friendship unleash Team Combo Attacks, and matching the Magic Season powers up your whole clan!</div>
+            <div>
+              <b className="text-amber-300">{isJa ? '自動編成：' : 'Fastest Start:'}</b>{' '}
+              {isJa
+                ? '「バランス編成」「陰陽重視」「絆重視」を押せば、ワンクリックで5名の部隊を自動編成できます。'
+                : 'Tap Balanced, Best Elements, or Best Friends above to build a cool 5-hero team in 1 click!'}
+            </div>
+            <div>
+              <b className="text-blue-300">{isJa ? '4兵種の特徴：' : 'Team Roles:'}</b>{' '}
+              {isJa
+                ? '⚔️ 猛将＝高火力・🛡️ 守護＝味方をかばう・⚡ 剣豪＝先手必勝・✨ 軍師＝回復と気絶。'
+                : '⚔️ Warlords hit hardest · 🛡️ Guardians shield allies · ⚡ Duelists act first · ✨ Tacticians heal & stun!'}
+            </div>
+            <div>
+              <b className="text-emerald-300">{isJa ? '絆と陰陽：' : 'Friendship & Seasons:'}</b>{' '}
+              {isJa
+                ? '絆が高い味方同士は「連携攻撃」が発動。今期の陰陽に合う武将を揃えると能力が大きく上昇します。'
+                : 'Heroes with high Friendship unleash Team Combo Attacks, and matching the Magic Season powers up your whole clan!'}
+            </div>
           </div>
         )}
 
@@ -172,18 +209,29 @@ const RecruitmentPhase = ({
           {/* Left: Formation Grid + Active Hero Inspector */}
           <div className="flex-1 flex flex-col items-center justify-center bg-slate-900/70 rounded-2xl border border-slate-800 p-4 gap-4 overflow-y-auto">
             {!hasLeader && (
-              <div className="text-xs text-amber-200 bg-amber-950/70 border border-amber-400/50 px-4 py-1.5 rounded-full font-bold flex items-center gap-1.5">
-                <AlertCircle size={14} /> Tap the center square to place your Leader — or click Balanced above!
+              <div className="text-xs text-amber-200 bg-amber-950/80 border border-amber-400/60 px-4 py-1.5 rounded-full font-bold flex items-center gap-2">
+                <AlertCircle size={14} />
+                <span>{isJa ? '① 中央の ★ マスをクリックして配置（または自動編成）' : '① Click center ★ square — or'}</span>
+                {autoFillTeam && (
+                  <button
+                    onClick={() => { triggerSound('cozy'); autoFillTeam('balanced'); }}
+                    className="px-2.5 py-0.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-black text-[11px]"
+                  >
+                    ⚡ {isJa ? '自動編成' : '1-Click Auto-Fill'}
+                  </button>
+                )}
               </div>
             )}
 
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
               {/* Selected Hero Card */}
               <div className="flex flex-col items-center gap-2 w-48">
-                <div className="text-[11px] font-bold uppercase text-slate-400">Selected Hero</div>
+                <div className="text-[11px] font-bold uppercase text-slate-400">
+                  {isJa ? '選択中の武将' : 'Selected Hero'}
+                </div>
                 {selectedRecruit ? (() => {
-                  const badge = getPersonalityBadge(selectedRecruit.mbti);
-                  const roleInfo = ROLE_EXPLAINER[selectedRecruit.role];
+                  const badge = getPersonalityBadge(selectedRecruit.mbti, language);
+                  const roleInfo = getRoleExplainer(selectedRecruit.role, language);
                   return (
                     <div className="w-full bg-slate-800/95 p-3 rounded-xl border border-slate-600 flex flex-col items-center gap-2">
                       <SamuraiSprite role={selectedRecruit.role} heroKey={selectedRecruit.mbti} isPlayer={true} size={52} />
@@ -204,7 +252,7 @@ const RecruitmentPhase = ({
                         onClick={() => setRotation((r) => (r + 1) % 4)}
                         className="w-full bg-slate-700 hover:bg-slate-600 text-amber-300 text-[11px] py-1 rounded font-bold"
                       >
-                        ↻ Rotate Block
+                        {isJa ? '↻ ブロックを回転' : '↻ Rotate Block'}
                       </button>
                       <div className="text-[10px] text-slate-300 text-center bg-black/30 rounded-lg p-1.5 w-full">
                         <div className="text-amber-300 font-bold">★ {getSkillName(selectedRecruit.mbti, language)}</div>
@@ -214,7 +262,7 @@ const RecruitmentPhase = ({
                   );
                 })() : (
                   <div className="w-full h-44 border border-dashed border-slate-700 rounded-xl flex items-center justify-center text-xs text-slate-400 text-center p-3">
-                    Pick a hero on the right, or tap a 1-click Team button above!
+                    {isJa ? '右の一覧から武将を選択するか、上の自動編成ボタンを押してください。' : 'Pick a hero on the right, or tap a 1-click Team button above!'}
                   </div>
                 )}
               </div>
@@ -222,8 +270,9 @@ const RecruitmentPhase = ({
               {/* 5x5 Formation Grid with UNIQUE Hero Tile Colors & Initials! */}
               <div className="flex flex-col items-center gap-2">
                 <div className="text-center">
-                  <div className="text-[11px] font-bold uppercase text-slate-300">5×5 Team Puzzle (Click to place or remove)</div>
-                  <div className="text-[10px] text-emerald-300">Fit 5 hero shapes on the board — buddies with 💚 Friendship boost each other&apos;s HP &amp; ATK!</div>
+                  <div className="text-[11px] font-bold uppercase text-slate-300">
+                    {isJa ? '5×5 陣形（クリックで配置／解除）' : '5×5 Squad Grid (Click to Place / Remove)'}
+                  </div>
                 </div>
                 <div
                   className="grid grid-cols-5 gap-1.5 bg-slate-950 p-2.5 rounded-xl border-2 border-slate-700 shadow-2xl"
@@ -234,7 +283,7 @@ const RecruitmentPhase = ({
                     const isOccupied = !!unit;
                     const isCore = unit && unit.coreX === x && unit.coreY === y;
                     const heroVis = unit ? getHeroVisual(unit.mbti, unit.role) : null;
-                    const initials = unit ? getHeroInitials(unit.mbti, unit.name) : '';
+                    const initials = unit ? getHeroInitials(unit.mbti, unit.name, language) : '';
 
                     let isGhost = false;
                     let isGhostCore = false;
@@ -254,14 +303,19 @@ const RecruitmentPhase = ({
                         key={`${x}-${y}`}
                         onClick={() => { triggerSound('click'); handleGridClick(x, y); }}
                         onMouseEnter={() => setHoverCell({ x, y })}
-                        title={unit ? `${unit.name} (${unit.role}) — Click to remove` : 'Empty tile'}
+                        title={unit
+                          ? (isJa ? `${getHeroName(unit.mbti, 'ja')}（${getRoleName(unit.role, 'ja')}）— クリックで解除` : `${unit.name} (${unit.role}) — Click to remove`)
+                          : (isJa ? '空きマス' : 'Empty tile')}
                         className={`
                           w-11 h-11 md:w-12 md:h-12 rounded-lg flex flex-col items-center justify-center relative transition-all cursor-pointer border-2
-                          ${isOccupied ? heroVis.tileBg : 'bg-slate-800/90 border-slate-700'}
+                          ${isOccupied ? heroVis.tileBg : (!hasLeader && x === 2 && y === 2 ? 'bg-amber-900/45 border-amber-400 animate-pulse' : 'bg-slate-800/90 border-slate-700')}
                           ${!isOccupied && isGhost ? (isGhostValid ? 'bg-emerald-500/35 border-emerald-400' : 'bg-red-900/50 border-red-500') : ''}
                           ${!isOccupied && !isGhost && selectedRecruit ? 'hover:bg-slate-700' : ''}
                         `}
                       >
+                        {!isOccupied && !isGhost && !hasLeader && x === 2 && y === 2 && (
+                          <Star size={16} className="text-amber-300/80" />
+                        )}
                         {isCore && (
                           <div className="flex flex-col items-center leading-none">
                             <Star size={12} className="text-yellow-300 fill-yellow-300 drop-shadow" />
@@ -287,10 +341,10 @@ const RecruitmentPhase = ({
                           key={u.mbti}
                           onClick={() => removeUnit(u)}
                           className={`flex items-center gap-1.5 ${vis.tileBg} bg-opacity-80 hover:bg-red-800 border px-2.5 py-1 rounded-lg text-xs transition-colors shadow`}
-                          title="Click to remove from team"
+                          title={isJa ? 'クリックで部隊から外す' : 'Click to remove from team'}
                         >
                           <SamuraiSprite role={u.role} heroKey={u.mbti} isPlayer={true} size={24} />
-                          <span className="font-bold text-white drop-shadow">{getShortHeroName(u.mbti, u.name)}</span>
+                          <span className="font-bold text-white drop-shadow">{getShortHeroName(u.mbti, u.name, language)}</span>
                           <span className="text-white/80 text-[10px]">✕</span>
                         </button>
                       );
@@ -298,7 +352,7 @@ const RecruitmentPhase = ({
                   </div>
                 )}
 
-                {/* Optional Share Team Code (tucked neatly out of sight unless clicked!) */}
+                {/* Optional Share Team Code */}
                 {placedUnits.length >= 5 && (() => {
                   const teamHashcode = encodeTeamHashcode({ placedUnits, mbti: userMBTI, factorScores });
                   if (!teamHashcode) return null;
@@ -308,7 +362,7 @@ const RecruitmentPhase = ({
                         onClick={() => setShowShareCode(!showShareCode)}
                         className="text-[11px] text-slate-400 hover:text-amber-300 flex items-center gap-1 font-bold"
                       >
-                        <Share2 size={11} /> {showShareCode ? 'Hide Share Code' : 'Share Team Code for PvP'}
+                        <Share2 size={11} /> {showShareCode ? (isJa ? '部隊コードを隠す' : 'Hide Share Code') : (isJa ? '対戦用部隊コードを表示' : 'Share Team Code for PvP')}
                       </button>
                       {showShareCode && (
                         <span className="text-xs text-amber-300 font-mono font-bold bg-slate-950 px-2 py-0.5 rounded border border-amber-500/40 select-all">
@@ -325,7 +379,9 @@ const RecruitmentPhase = ({
           {/* Right: Clean Filterable Hero Roster */}
           <div className="md:w-[420px] flex flex-col gap-2 h-full overflow-hidden bg-slate-900/75 rounded-2xl border border-slate-800 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold text-xs text-slate-300 uppercase tracking-wider">Heroes ({filteredPool.length})</h3>
+              <h3 className="font-bold text-xs text-slate-300 uppercase tracking-wider">
+                {isJa ? `武将一覧 (${filteredPool.length})` : `Heroes (${filteredPool.length})`}
+              </h3>
               <div className="flex gap-1">
                 {['All', 'Warlord', 'Guardian', 'Duelist', 'Tactician'].map(r => (
                   <button
@@ -333,7 +389,7 @@ const RecruitmentPhase = ({
                     onClick={() => setRoleFilter(r)}
                     className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${roleFilter === r ? 'bg-amber-400 text-black' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
                   >
-                    {r === 'All' ? 'All' : `${ROLE_EXPLAINER[r]?.icon || ''} ${r}`}
+                    {r === 'All' ? (isJa ? '全員' : 'All') : `${ROLE_EXPLAINER[r]?.icon || ''} ${getRoleName(r, language)}`}
                   </button>
                 ))}
               </div>
@@ -345,7 +401,14 @@ const RecruitmentPhase = ({
                   const wa = getWaBonus(userMBTI, c.mbti);
                   const isSelected = selectedRecruit?.mbti === c.mbti;
                   const isWaitingLeader = !hasLeader && !c.isLeader;
-                  const badge = getPersonalityBadge(c.mbti);
+                  const badge = getPersonalityBadge(c.mbti, language);
+                  const waLabel = wa.text.includes('Perfect')
+                    ? (isJa ? '💚 相性抜群' : '💚 Best Buddy')
+                    : wa.text.includes('Great')
+                      ? (isJa ? '✨ 相性良好' : '✨ Good Friend')
+                      : wa.text.includes('Bad')
+                        ? (isJa ? '💢 好敵手' : '💢 Rival')
+                        : (isJa ? '🙂 普通' : '🙂 Neutral');
                   return (
                     <div
                       key={c.mbti}
@@ -364,13 +427,13 @@ const RecruitmentPhase = ({
                     >
                       <div className="flex justify-between items-center mb-1">
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${getRoleColor(c.role, false)} border border-current`}>
-                          {ROLE_EXPLAINER[c.role]?.icon} {c.role}
+                          {ROLE_EXPLAINER[c.role]?.icon} {getRoleName(c.role, language)}
                         </span>
                         <span
                           className={`text-[9px] font-bold ${wa.color}`}
-                          title="Friendship with your Leader — Best Buddies get bonus HP & ATK in battle!"
+                          title={isJa ? '総大将との相性。良いほど合戦時のHP・攻撃が上昇！' : 'Friendship with your Leader — Best Buddies get bonus HP & ATK in battle!'}
                         >
-                          {wa.text.includes('Perfect') ? '💚 Best Buddy' : wa.text.includes('Great') ? '✨ Good Friend' : wa.text.includes('Bad') ? '💢 Rival' : '🙂 Neutral'}
+                          {waLabel}
                         </span>
                       </div>
                       <div className="flex gap-2 items-center mb-1">
@@ -385,8 +448,8 @@ const RecruitmentPhase = ({
                       </div>
                       <div className="flex justify-between text-[9px] font-mono bg-black/30 px-2 py-1 rounded">
                         <span className="text-green-400">HP {c.hp}</span>
-                        <span className="text-red-400">ATK {c.atk}</span>
-                        <span className="text-blue-400">DEF {c.def}</span>
+                        <span className="text-red-400">{isJa ? '攻' : 'ATK'} {c.atk}</span>
+                        <span className="text-blue-400">{isJa ? '防' : 'DEF'} {c.def}</span>
                       </div>
                     </div>
                   );

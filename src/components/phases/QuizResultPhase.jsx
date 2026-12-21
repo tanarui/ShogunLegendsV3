@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Save, GraduationCap, ArrowLeft } from 'lucide-react';
 import { CHARACTERS } from '../../data/gameData.js';
-import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
-import { getElementInfo, getPersonalityBadge, ROLE_EXPLAINER } from '../../data/kidFriendly.js';
+import { getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
+import { getElementInfo, getPersonalityBadge, getRoleExplainer, getRoleName, getShortHeroName } from '../../data/kidFriendly.js';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
 
 const QuizResultPhase = ({
@@ -20,9 +20,11 @@ const QuizResultPhase = ({
 
   if (phase !== 'quiz_result' || !userMBTI) return null;
 
+  const isJa = language === 'ja';
   const char = CHARACTERS[userMBTI];
-  const badge = getPersonalityBadge(userMBTI);
-  const roleInfo = ROLE_EXPLAINER[char?.role] || ROLE_EXPLAINER.Warlord;
+  const badge = getPersonalityBadge(userMBTI, language);
+  const roleInfo = getRoleExplainer(char?.role, language);
+  const shortName = getShortHeroName(userMBTI, char?.name, language);
 
   const sortedElements = Object.entries(factorScores || {})
     .sort((a, b) => b[1] - a[1]);
@@ -36,14 +38,16 @@ const QuizResultPhase = ({
             onClick={() => setPhase('intro')}
             className="text-xs px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1 border border-slate-700"
           >
-            <ArrowLeft size={14} /> Title
+            <ArrowLeft size={14} /> {isJa ? 'タイトル' : 'Title'}
           </button>
-          <span className="text-xs uppercase tracking-widest text-amber-300 font-black">✨ Your Samurai Match!</span>
+          <span className="text-xs uppercase tracking-widest text-amber-300 font-black">
+            {isJa ? '✨ あなたの守護武将' : '✨ Your Samurai Match!'}
+          </span>
           <button
             onClick={() => setScholarView(!scholarView)}
             className={`text-xs px-3 py-1.5 rounded-xl font-bold flex items-center gap-1 border ${scholarView ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'}`}
           >
-            <GraduationCap size={14} /> {scholarView ? 'Kid View' : 'Scholar View'}
+            <GraduationCap size={14} /> {scholarView ? (isJa ? '簡易表示' : 'Kid View') : (isJa ? '詳細分析' : 'Scholar View')}
           </button>
         </div>
 
@@ -55,21 +59,23 @@ const QuizResultPhase = ({
           </div>
           <h2 className="text-3xl font-black text-white">{getHeroName(userMBTI, language)}</h2>
           <div className="text-xs text-emerald-300 font-bold">
-            {roleInfo.icon} {char?.role} — {roleInfo.short}
+            {roleInfo.icon} {getRoleName(char?.role, language)} — {roleInfo.short}
           </div>
           <div className="mt-1 bg-black/40 px-4 py-2 rounded-xl border border-slate-800 text-xs text-slate-200 max-w-md">
-            <span className="text-amber-300 font-bold">★ {getSkillName(userMBTI, language)}:</span> {getSkillDesc(userMBTI, language)}
+            <span className="text-amber-300 font-bold">★ {getSkillName(userMBTI, language)}：</span> {getSkillDesc(userMBTI, language)}
           </div>
         </div>
 
         {/* Elemental Powers (Kid-Friendly by default, full 8 Scholar factors when toggled) */}
         <div className="bg-slate-800/70 rounded-2xl p-4 border border-slate-700">
           <h3 className="text-sm font-black mb-2 text-amber-300">
-            {scholarView ? 'Factor Exposure Profile (0–10)' : '⚡ Your Top Elemental Powers'}
+            {scholarView
+              ? (isJa ? '陰陽適性値（0〜10）' : 'Factor Exposure Profile (0–10)')
+              : (isJa ? '⚡ 得意な陰陽属性' : '⚡ Your Top Elemental Powers')}
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
             {(scholarView ? sortedElements : topElements).map(([factor, score]) => {
-              const elem = getElementInfo(factor);
+              const elem = getElementInfo(factor, language);
               return (
                 <div key={factor} className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-700">
                   <div className={`font-bold ${elem.color}`}>
@@ -90,25 +96,25 @@ const QuizResultPhase = ({
               onClick={() => startCampaignWithHero(userMBTI)}
               className="bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black px-7 py-3.5 rounded-full font-black text-sm sm:text-base shadow-lg transition-transform hover:scale-105"
             >
-              🗺️ Start Adventure with {getHeroName(userMBTI, language).split(' ')[0]}!
+              {isJa ? `🗺️ ${shortName}で天下統一へ` : `🗺️ Start Adventure with ${shortName}!`}
             </button>
           )}
           <button
             onClick={startRecruit}
             className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3.5 rounded-full font-black text-sm sm:text-base shadow-lg transition-transform hover:scale-105"
           >
-            ⚔️ Quick Battle with {getHeroName(userMBTI, language).split(' ')[0]}!
+            {isJa ? `⚔️ ${shortName}でフリー合戦` : `⚔️ Quick Battle with ${shortName}!`}
           </button>
           <button
             onClick={() => handleSaveProfile(false)}
             className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-3 rounded-full font-bold text-xs flex items-center gap-1.5"
           >
-            <Save size={14} /> Save
+            <Save size={14} /> {isJa ? 'セーブ' : 'Save'}
           </button>
         </div>
         {profileHashcode && (
           <div className="text-[11px] text-slate-400">
-            Save Code: #{profileHashcode}
+            {isJa ? `セーブコード：#${profileHashcode}` : `Save Code: #${profileHashcode}`}
           </div>
         )}
       </div>

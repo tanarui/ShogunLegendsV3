@@ -7,3 +7,10 @@
     @apply bg-gray-50 text-gray-900;
   }
 }
+
+.pixel-art {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}

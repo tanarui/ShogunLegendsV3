@@ -12,7 +12,9 @@ const SAMPLE_MATCHES = [
   {
     id: 'oda_vs_takeda',
     title: '⚔️ Oda vs Takeda Showdown!',
+    jaTitle: '⚔️ 織田軍 vs 武田軍・夢の決戦！',
     desc: 'Nobunaga & Hideyoshi clash against Shingen & Yukimura!',
+    jaDesc: '信長＆秀吉の天下軍と、信玄＆幸村の赤備え軍団が激突！',
     teamA: ['ENTJ', 'ENFP', 'ISTJ', 'ESFJ', 'ISFJ_2'],
     teamB: ['ESTP', 'ENFJ', 'ISFP_2', 'ESTP_2', 'ISTP_2'],
     leaderA: 'ENTJ',
@@ -21,7 +23,9 @@ const SAMPLE_MATCHES = [
   {
     id: 'ninjas_vs_shields',
     title: '🥷 Speed Ninjas vs Iron Shields!',
+    jaTitle: '🥷 疾風くノ一軍団 vs 鉄壁の守護陣！',
     desc: 'Lightning-fast duelists vs an unbreakable Guardian wall!',
+    jaDesc: '神速の忍者＆剣豪チームは、家康と忠勝の鉄壁を崩せるか！？',
     teamA: ['ISTP', 'ISFP', 'ISFP_2', 'ESFP', 'ESFP_2'],
     teamB: ['INTJ', 'ESTJ_2', 'ENFJ_2', 'ISTP_2', 'ESFJ_2'],
     leaderA: 'ISTP',
@@ -30,7 +34,9 @@ const SAMPLE_MATCHES = [
   {
     id: 'tea_vs_warlords',
     title: '🍵 Cozy Tea Masters vs Fierce Warlords!',
+    jaTitle: '🍵 雅な茶会チーム vs 戦国猛将オールスター！',
     desc: 'Can healing magic & teamwork outlast Japan’s toughest fighters?',
+    jaDesc: 'ねね＆利休の癒やしパワーは、政宗ら猛将軍団に耐えきれるか！？',
     teamA: ['ESFJ', 'INFP', 'ISFJ_2', 'INFP_2', 'ISFJ'],
     teamB: ['ENTP', 'ENTJ_2', 'ENFP_2', 'ESTP_2', 'ENTJ'],
     leaderA: 'ESFJ',
@@ -56,6 +62,7 @@ const PvPEntryPhase = ({
 
   if (phase !== 'pvp_entry') return null;
 
+  const isJa = language === 'ja';
   const profile = hasProfile() ? loadProfile() : null;
   const hasTeam = profile?.placedUnits && profile.placedUnits.length >= 5;
 
@@ -93,13 +100,17 @@ const PvPEntryPhase = ({
     setErrorMsg('');
     const normalizedEnemyHashcode = (pvpHashcode || '').trim();
     if (!normalizedEnemyHashcode || normalizedEnemyHashcode.length !== 9) {
-      setErrorMsg('Please enter a 9-letter Friend Team Code — or tap a Watch Dream Match button above!');
+      setErrorMsg(isJa
+        ? '9文字の部隊コードを入力してください。上の名勝負ならワンクリックで観戦できます。'
+        : 'Please enter a 9-letter Friend Team Code — or tap a Watch Dream Match button above!');
       return;
     }
 
     const enemyTeamData = loadTeamByHashcode(normalizedEnemyHashcode);
     if (!enemyTeamData || !enemyTeamData.placedUnits || enemyTeamData.placedUnits.length < 5) {
-      setErrorMsg(`Could not read team code "${normalizedEnemyHashcode}". Double-check all 9 letters!`);
+      setErrorMsg(isJa
+        ? `部隊コード「${normalizedEnemyHashcode}」を読み込めませんでした。9文字を再度ご確認ください。`
+        : `Could not read team code "${normalizedEnemyHashcode}". Double-check all 9 letters!`);
       return;
     }
 
@@ -107,18 +118,24 @@ const PvPEntryPhase = ({
     let playerTeamData = null;
     if (normalizedPlayerHashcode) {
       if (normalizedPlayerHashcode.length !== 9) {
-        setErrorMsg('Your Team Code must be 9 letters (or leave it empty to use your Saved Adventure team).');
+        setErrorMsg(isJa
+          ? '自軍の部隊コードは9文字で入力してください（空欄でセーブ済み部隊を使用）。'
+          : 'Your Team Code must be 9 letters (or leave it empty to use your Saved Adventure team).');
         return;
       }
       playerTeamData = loadTeamByHashcode(normalizedPlayerHashcode);
       if (!playerTeamData || !playerTeamData.placedUnits || playerTeamData.placedUnits.length < 5) {
-        setErrorMsg(`Could not read your team code "${normalizedPlayerHashcode}".`);
+        setErrorMsg(isJa
+          ? `自軍の部隊コード「${normalizedPlayerHashcode}」を読み込めませんでした。`
+          : `Could not read your team code "${normalizedPlayerHashcode}".`);
         return;
       }
     } else {
       playerTeamData = loadProfile();
       if (!playerTeamData || !playerTeamData.placedUnits || playerTeamData.placedUnits.length < 5) {
-        setErrorMsg('No saved team found! Play a quick battle or click a Dream Match above!');
+        setErrorMsg(isJa
+          ? '保存された自軍部隊がありません。先に部隊を編成してセーブするか、上の名勝負を観戦してください。'
+          : 'No saved team found! Play a quick battle or click a Dream Match above!');
         return;
       }
       if (handleLoadProfile) handleLoadProfile();
@@ -148,18 +165,20 @@ const PvPEntryPhase = ({
           <div className="flex items-center justify-center gap-3 mb-2">
             <Bot size={32} className="text-pink-400" />
             <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-400 to-purple-400">
-              Watch Team vs Team!
+              {isJa ? '部隊対抗戦' : 'Watch Team vs Team!'}
             </h1>
           </div>
           <p className="text-slate-300 text-sm">
-            Sit back and cheer as two 5-hero Samurai squads battle automatically! Pick a Dream Match below or enter a friend&apos;s Team Code.
+            {isJa
+              ? '5名 vs 5名の自動合戦を観戦できます。下の名勝負を選ぶか、部隊コードを入力して対戦してください。'
+              : "Sit back and cheer as two 5-hero Samurai squads battle automatically! Pick a Dream Match below or enter a friend's Team Code."}
           </p>
         </div>
 
-        {/* 1-CLICK DREAM MATCHES (Instant Fun for a 10-Year-Old!) */}
+        {/* 1-CLICK DREAM MATCHES */}
         <div className="bg-slate-900/95 border-2 border-amber-500/40 rounded-2xl p-4 space-y-3">
           <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-            <Sparkles size={14} /> Instant Dream Matches (1 Click!)
+            <Sparkles size={14} /> {isJa ? '今すぐ観戦できる名勝負' : 'Instant Dream Matches (1 Click!)'}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {SAMPLE_MATCHES.map(m => (
@@ -174,11 +193,11 @@ const PvPEntryPhase = ({
                   <SamuraiSprite heroKey={m.leaderB} isPlayer={false} size={42} flip={true} />
                 </div>
                 <div>
-                  <div className="font-black text-sm text-white leading-tight">{m.title}</div>
-                  <div className="text-[11px] text-slate-300 mt-1 leading-snug">{m.desc}</div>
+                  <div className="font-black text-sm text-white leading-tight">{isJa ? m.jaTitle : m.title}</div>
+                  <div className="text-[11px] text-slate-300 mt-1 leading-snug">{isJa ? m.jaDesc : m.desc}</div>
                 </div>
                 <div className="text-xs font-black text-amber-300 flex items-center gap-1">
-                  <Swords size={13} /> Watch Now →
+                  <Swords size={13} /> {isJa ? '観戦する →' : 'Watch Now →'}
                 </div>
               </button>
             ))}
@@ -189,8 +208,12 @@ const PvPEntryPhase = ({
         <div className="bg-slate-900/90 border border-slate-700 p-5 rounded-2xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-black text-purple-300">🤝 Battle a Friend&apos;s Team Code</div>
-              <div className="text-[11px] text-slate-400">Find your 9-letter code inside War Council → &quot;Share Team Code for PvP&quot;.</div>
+              <div className="text-sm font-black text-purple-300">
+                {isJa ? '🤝 部隊コード対戦' : "🤝 Battle a Friend's Team Code"}
+              </div>
+              <div className="text-[11px] text-slate-400">
+                {isJa ? '軍議画面の「対戦用部隊コードを表示」から9文字のコードを共有できます。' : 'Find your 9-letter code inside War Council → "Share Team Code for PvP".'}
+              </div>
             </div>
             {hasTeam && (() => {
               const teamHashcode = encodeTeamHashcode({
@@ -200,7 +223,7 @@ const PvPEntryPhase = ({
               });
               return teamHashcode ? (
                 <span className="text-xs bg-slate-950 px-2.5 py-1 rounded-lg border border-amber-500/40 text-amber-300 font-mono font-bold select-all">
-                  Your Code: {teamHashcode}
+                  {isJa ? '自軍コード：' : 'Your Code: '}{teamHashcode}
                 </span>
               ) : null;
             })()}
@@ -214,23 +237,27 @@ const PvPEntryPhase = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div className="text-[11px] text-slate-300 mb-1">Team 1 Code <span className="text-slate-500">(optional — uses your saved team)</span></div>
+              <div className="text-[11px] text-slate-300 mb-1">
+                {isJa ? '自軍コード' : 'Team 1 Code'} <span className="text-slate-500">{isJa ? '（空欄＝セーブ済み部隊）' : '(optional — uses your saved team)'}</span>
+              </div>
               <input
                 type="text"
                 value={pvpPlayerHashcode || ''}
                 onChange={(e) => setPvpPlayerHashcode(e.target.value)}
-                placeholder="Leave blank for your team"
+                placeholder={isJa ? '空欄で自軍部隊を使用' : 'Leave blank for your team'}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm font-mono text-center focus:border-purple-400 focus:outline-none"
                 maxLength={9}
               />
             </div>
             <div>
-              <div className="text-[11px] text-slate-300 mb-1">Friend&apos;s Team Code (9 letters)</div>
+              <div className="text-[11px] text-slate-300 mb-1">
+                {isJa ? '対戦相手の部隊コード（9文字）' : "Friend's Team Code (9 letters)"}
+              </div>
               <input
                 type="text"
                 value={pvpHashcode || ''}
                 onChange={(e) => setPvpHashcode(e.target.value)}
-                placeholder="e.g. ENTJ01234"
+                placeholder={isJa ? '例：ENTJ01234' : 'e.g. ENTJ01234'}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-sm font-mono text-center focus:border-purple-400 focus:outline-none"
                 maxLength={9}
               />
@@ -241,7 +268,7 @@ const PvPEntryPhase = ({
             onClick={handleStartCodeMatch}
             className="w-full bg-purple-600 hover:bg-purple-500 px-4 py-2.5 rounded-xl text-sm font-black transition-colors"
           >
-            ⚔️ Start Friend Team Showdown!
+            {isJa ? '⚔️ 対抗戦を開始！' : '⚔️ Start Friend Team Showdown!'}
           </button>
         </div>
       </div>

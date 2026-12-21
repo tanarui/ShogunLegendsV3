@@ -1,30 +1,29 @@
 import React, { useState } from 'react';
-import { TrendingUp, TrendingDown, ShoppingCart, AlertTriangle, ArrowRight, X } from 'lucide-react';
+import { TrendingUp, TrendingDown, ArrowRight, X } from 'lucide-react';
 
 const ResourcePanel = ({
+    language = 'en',
     resources,
     setResources,
     conquest,
     setConquest,
-    setPhase,
     showEndTurn = false,
     onEndTurn
 }) => {
     const [notification, setNotification] = useState(null);
+    const isJa = language === 'ja';
 
-    // Show notification and auto-dismiss after 3 seconds
     const showNotification = (message, type = 'info') => {
         setNotification({ message, type });
         setTimeout(() => setNotification(null), 3000);
     };
 
-    // Sell Koku for Gold (10 Koku → 5 Gold)
     const handleSellKoku = () => {
         const kokuToSell = 10;
         const goldGained = 5;
 
         if (resources.koku < kokuToSell) {
-            showNotification(`Not enough Koku! Need ${kokuToSell} Koku to trade.`, 'error');
+            showNotification(isJa ? `兵糧が${kokuToSell}🍚足りません。` : `Not enough Koku! Need ${kokuToSell} Koku to trade.`, 'error');
             return;
         }
 
@@ -34,21 +33,20 @@ const ResourcePanel = ({
             gold: resources.gold + goldGained
         });
 
-        showNotification(`Traded ${kokuToSell} Koku for ${goldGained} Gold`, 'success');
+        showNotification(isJa ? `兵糧${kokuToSell}🍚を売却し、小判${goldGained}🪙を得た。` : `Traded ${kokuToSell} Koku for ${goldGained} Gold`, 'success');
     };
 
-    // Increase Tax Rate (more Koku income but reduces stability)
     const handleIncreaseTax = () => {
         const stabilityPenalty = 10;
         const currentTaxRate = conquest.taxRate || 1.0;
 
         if (currentTaxRate >= 2.0) {
-            showNotification("Tax rate is already at maximum (200%)!", 'error');
+            showNotification(isJa ? '年貢率はすでに最大（200%）です！' : 'Tax rate is already at maximum (200%)!', 'error');
             return;
         }
 
         if (conquest.stability <= 20) {
-            showNotification("Stability too low! Cannot increase taxes further.", 'error');
+            showNotification(isJa ? '民心が低すぎるため、これ以上の増税はできません。' : 'Stability too low! Cannot increase taxes further.', 'error');
             return;
         }
 
@@ -58,16 +56,17 @@ const ResourcePanel = ({
             taxRate: Math.min(2.0, Math.round((currentTaxRate + 0.1) * 10) / 10)
         });
 
-        showNotification(`Tax rate increased to ${Math.round(Math.min(2.0, currentTaxRate + 0.1) * 100)}% (-${stabilityPenalty}% Stability)`, 'success');
+        showNotification(isJa
+            ? `年貢率を${Math.round(Math.min(2.0, currentTaxRate + 0.1) * 100)}%に引き上げた（民心-${stabilityPenalty}%）`
+            : `Tax rate increased to ${Math.round(Math.min(2.0, currentTaxRate + 0.1) * 100)}% (-${stabilityPenalty}% Stability)`, 'success');
     };
 
-    // Lower Tax Rate (less Koku income but increases stability)
     const handleLowerTax = () => {
         const stabilityGain = 5;
         const currentTaxRate = conquest.taxRate || 1.0;
 
         if (currentTaxRate <= 0.5) {
-            showNotification("Tax rate already at minimum (50%)!", 'error');
+            showNotification(isJa ? '年貢率はすでに最小（50%）です！' : 'Tax rate already at minimum (50%)!', 'error');
             return;
         }
 
@@ -77,16 +76,17 @@ const ResourcePanel = ({
             taxRate: Math.max(0.5, Math.round((currentTaxRate - 0.1) * 10) / 10)
         });
 
-        showNotification(`Tax rate decreased to ${Math.round(Math.max(0.5, currentTaxRate - 0.1) * 100)}% (+${stabilityGain}% Stability)`, 'success');
+        showNotification(isJa
+            ? `年貢率を${Math.round(Math.max(0.5, currentTaxRate - 0.1) * 100)}%に引き下げた（民心+${stabilityGain}%）`
+            : `Tax rate decreased to ${Math.round(Math.max(0.5, currentTaxRate - 0.1) * 100)}% (+${stabilityGain}% Stability)`, 'success');
     };
 
-    // Buy Tea Leaves with Gold (30 Gold → 1 Tea)
     const handleBuyTea = () => {
         const goldCost = 30;
         const teaGained = 1;
 
         if (resources.gold < goldCost) {
-            showNotification(`Not enough Gold! Need ${goldCost} Gold to buy tea.`, 'error');
+            showNotification(isJa ? `茶葉の購入には小判${goldCost}🪙が必要です。` : `Not enough Gold! Need ${goldCost} Gold to buy tea.`, 'error');
             return;
         }
 
@@ -96,14 +96,16 @@ const ResourcePanel = ({
             teaLeaves: resources.teaLeaves + teaGained
         });
 
-        showNotification(`Purchased ${teaGained} Tea Leaf for ${goldCost} Gold`, 'success');
+        showNotification(isJa ? `小判${goldCost}🪙で茶葉${teaGained}🍵を仕入れた！` : `Purchased ${teaGained} Tea Leaf for ${goldCost} Gold`, 'success');
     };
 
     const handleEndTurnClick = () => {
         if (!onEndTurn) return;
         const { kokuIncome, goldIncome = 0, ownedCount, taxRate, aiNotifications } = onEndTurn();
-        
-        let msg = `Turn ${(conquest.gameTime || 0) + 1} Complete! +${kokuIncome} Koku, +${goldIncome} Gold (${ownedCount} provinces, Tax ${(taxRate * 100).toFixed(0)}%)`;
+
+        let msg = isJa
+            ? `${(conquest.gameTime || 0) + 1}ターン完了！ +${kokuIncome}🍚・+${goldIncome}🪙（${ownedCount}カ国・年貢${(taxRate * 100).toFixed(0)}%）`
+            : `Turn ${(conquest.gameTime || 0) + 1} Complete! +${kokuIncome} Koku, +${goldIncome} Gold (${ownedCount} provinces, Tax ${(taxRate * 100).toFixed(0)}%)`;
         if (aiNotifications && aiNotifications.length > 0) {
             msg += '\n' + aiNotifications.join('\n');
         }
@@ -112,7 +114,6 @@ const ResourcePanel = ({
 
     return (
         <div className="w-full bg-slate-800/95 border-b border-slate-700 px-6 py-3 backdrop-blur-sm relative">
-            {/* Notification Popup */}
             {notification && (
                 <div className={`absolute top-full left-1/2 transform -translate-x-1/2 mt-2 z-50 px-4 py-3 rounded-lg shadow-2xl border-2 flex items-start gap-2 min-w-[300px] animate-in slide-in-from-top ${notification.type === 'error'
                         ? 'bg-red-900/95 border-red-500 text-red-100'
@@ -128,9 +129,7 @@ const ResourcePanel = ({
             )}
 
             <div className="flex items-center justify-between gap-4">
-                {/* Trading Buttons */}
                 <div className="flex items-center gap-2">
-                    {/* Sell Koku */}
                     <button
                         onClick={handleSellKoku}
                         disabled={resources.koku < 10}
@@ -141,7 +140,6 @@ const ResourcePanel = ({
                         10 🍚 → 5 🪙
                     </button>
 
-                    {/* Increase Tax */}
                     <button
                         onClick={handleIncreaseTax}
                         disabled={conquest.stability <= 20}
@@ -150,10 +148,9 @@ const ResourcePanel = ({
                             : 'bg-gray-800/30 border-gray-600 cursor-not-allowed opacity-50 text-gray-500'
                             }`}>
                         <TrendingUp size={12} className="inline mr-1" />
-                        Tax+
+                        {isJa ? '増税' : 'Tax+'}
                     </button>
 
-                    {/* Lower Tax */}
                     <button
                         onClick={handleLowerTax}
                         disabled={(conquest.taxRate || 1.0) <= 0.5}
@@ -162,10 +159,9 @@ const ResourcePanel = ({
                             : 'bg-gray-800/30 border-gray-600 cursor-not-allowed opacity-50 text-gray-500'
                             }`}>
                         <TrendingDown size={12} className="inline mr-1" />
-                        Tax-
+                        {isJa ? '減税' : 'Tax-'}
                     </button>
 
-                    {/* Buy Tea */}
                     <button
                         onClick={handleBuyTea}
                         disabled={resources.gold < 30}
@@ -177,26 +173,24 @@ const ResourcePanel = ({
                     </button>
                 </div>
 
-                {/* Status Display */}
                 <div className="flex items-center gap-4 text-xs">
                     <div className="flex items-center gap-2">
-                        <span className="text-gray-400">Stability:</span>
+                        <span className="text-gray-400">{isJa ? '民心：' : 'Stability:'}</span>
                         <span className={`font-bold ${conquest.stability > 60 ? 'text-green-400' :
                             conquest.stability > 30 ? 'text-yellow-400' : 'text-red-400'
                             }`}>{conquest.stability}%</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <span className="text-gray-400">Tax Rate:</span>
+                        <span className="text-gray-400">{isJa ? '年貢率：' : 'Tax Rate:'}</span>
                         <span className="font-bold text-blue-400">{((conquest.taxRate || 1.0) * 100).toFixed(0)}%</span>
                     </div>
                 </div>
 
-                {/* End Turn Button */}
                 {showEndTurn && (
                     <button
                         onClick={handleEndTurnClick}
                         className="bg-green-600 hover:bg-green-500 text-white font-bold px-4 py-2 rounded flex items-center gap-2 transition-colors shadow-lg text-sm">
-                        End Turn <ArrowRight size={14} />
+                        {isJa ? 'ターン終了' : 'End Turn'} <ArrowRight size={14} />
                     </button>
                 )}
             </div>

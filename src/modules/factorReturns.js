@@ -1,6 +1,6 @@
-
 // Factor Returns & Compounding Omyo Engine
-// Models persistent multi-turn macro regimes, regional field tilts, and long-run portfolio compounding
+// Models persistent multi-turn macro regimes, regional field tilts, decisive Omyo stat buffs/debuffs,
+// and long-run portfolio compounding.
 
 import { getFactorScoresFromMBTI } from '../utils/gameUtils.js';
 import { REGION_OMYO_AFFINITY } from '../data/mapData.js';
@@ -14,8 +14,9 @@ export const OMYO_REGIMES = [
     jpName: '春雷の陣',
     icon: '🌸',
     desc: 'Rapid expansion favors Growth & Momentum warlords.',
+    jaDesc: '春一番の勢いが、龍炎（成長）と疾風（勢い）の武将を大幅強化！静水は逆風。',
     favored: ['Growth', 'Momentum'],
-    disfavored: ['LowVol']
+    disfavored: ['LowVol', 'Value']
   },
   {
     id: 'iron_discipline',
@@ -23,8 +24,9 @@ export const OMYO_REGIMES = [
     jpName: '鉄壁の規律',
     icon: '🏯',
     desc: 'Defensive mastery rewards Quality & Low Volatility guardians.',
+    jaDesc: '揺るがぬ備えが、鉄山（堅実）と静水（安定）の守護陣を鉄壁化！迅雷・疾風は逆風。',
     favored: ['Quality', 'LowVol'],
-    disfavored: ['Size']
+    disfavored: ['Size', 'Momentum']
   },
   {
     id: 'golden_harvest',
@@ -32,8 +34,9 @@ export const OMYO_REGIMES = [
     jpName: '黄金の実り',
     icon: '🌾',
     desc: 'Bountiful harvests empower Value & Yield stewards.',
+    jaDesc: '豊作の恵みが、大地（底力）と陽恵（実り）の武将を大幅強化！疾風・迅雷は逆風。',
     favored: ['Value', 'Yield'],
-    disfavored: ['Momentum']
+    disfavored: ['Momentum', 'Size']
   },
   {
     id: 'warring_winds',
@@ -41,8 +44,9 @@ export const OMYO_REGIMES = [
     jpName: '疾風の乱世',
     icon: '⚡',
     desc: 'Turbulent battlefields favor Size & Momentum duelists.',
+    jaDesc: '荒れ狂う乱世の風が、迅雷（機動力）と疾風の剣豪を覚醒させる！鉄山・静水は逆風。',
     favored: ['Size', 'Momentum'],
-    disfavored: ['Quality']
+    disfavored: ['Quality', 'LowVol']
   },
   {
     id: 'age_of_culture',
@@ -50,8 +54,9 @@ export const OMYO_REGIMES = [
     jpName: '茶の湯の栄華',
     icon: '🍵',
     desc: 'Cultural renaissance amplifies Yield & Liquidity tacticians.',
+    jaDesc: '雅な文化の風が、陽恵と清流の軍師たちの秘術を強化！大地・鉄山は逆風。',
     favored: ['Yield', 'Liquidity'],
-    disfavored: ['Value']
+    disfavored: ['Value', 'Quality']
   },
   {
     id: 'imperial_equilibrium',
@@ -59,36 +64,62 @@ export const OMYO_REGIMES = [
     jpName: '天下泰平',
     icon: '🌕',
     desc: 'Balanced prosperity compounds Quality, Value & Liquidity.',
+    jaDesc: '調和のとれた泰平の世が、鉄山・大地・清流の力を底上げ！龍炎はやや逆風。',
     favored: ['Quality', 'Value', 'Liquidity'],
-    disfavored: []
+    disfavored: ['Growth']
   }
 ];
 
-// Generate factor returns tilted by a macro regime and optional province region
+export const getRegimeDisplayName = (regime, lang = 'en') => {
+  if (!regime) return lang === 'ja' ? '春雷の陣' : 'Spring Awakening';
+  return lang === 'ja' ? (regime.jpName || regime.name) : regime.name;
+};
+
+export const getRegimeDesc = (regime, lang = 'en') => {
+  if (!regime) return '';
+  return lang === 'ja' ? (regime.jaDesc || regime.desc) : regime.desc;
+};
+
+// Generate sharp, decisive factor returns tilted by a macro regime, optional region, and edict
 export const generateFactorReturns = (regime = null, region = null, edict = 'balanced') => {
   const result = {};
   const regionTilt = region ? REGION_OMYO_AFFINITY[region] : null;
 
   FACTORS.forEach(factor => {
-    // Realistic positive drift (+3.5% average) + macro/regional signal + moderate noise
-    let mean = 0.035;
-    if (regime?.favored?.includes(factor)) mean += 0.085;
-    if (regime?.disfavored?.includes(factor)) mean -= 0.07;
+    // Near-neutral drift so disfavored factors create genuine, felt debuffs while favored factors surge!
+    let mean = 0.012;
+    if (regime?.favored?.includes(factor)) mean += 0.125;
+    if (regime?.disfavored?.includes(factor)) mean -= 0.115;
 
-    if (regionTilt?.favored?.includes(factor)) mean += 0.055;
-    if (regionTilt?.disfavored?.includes(factor)) mean -= 0.045;
+    if (regionTilt?.favored?.includes(factor)) mean += 0.075;
+    if (regionTilt?.disfavored?.includes(factor)) mean -= 0.07;
 
-    // Edict subtle tilts
-    if (edict === 'free_markets' && (factor === 'Liquidity' || factor === 'Growth')) mean += 0.035;
-    if (edict === 'standing_army' && (factor === 'Momentum' || factor === 'Quality')) mean += 0.035;
-    if (edict === 'way_of_tea' && (factor === 'Yield' || factor === 'LowVol')) mean += 0.035;
+    if (edict === 'free_markets' && (factor === 'Liquidity' || factor === 'Growth')) mean += 0.04;
+    if (edict === 'standing_army' && (factor === 'Momentum' || factor === 'Quality')) mean += 0.04;
+    if (edict === 'way_of_tea' && (factor === 'Yield' || factor === 'LowVol')) mean += 0.04;
 
-    const noise = (Math.random() * 2 - 1) * 0.055;
-    const clamped = Math.max(-0.14, Math.min(0.22, mean + noise));
+    const noise = (Math.random() * 2 - 1) * 0.045;
+    const clamped = Math.max(-0.22, Math.min(0.26, mean + noise));
     result[factor] = clamped.toFixed(3);
   });
 
   return result;
+};
+
+// Deterministic effective Omyo field for a specific province node (Turn Omyo + Region Tilt)
+// Used on BOTH Conquest Map previews AND live Battle launch so what you see on the map IS what happens in battle!
+export const getNodeEffectiveReturns = (currentReturns = {}, region = null) => {
+  const effective = {};
+  const regionTilt = region ? REGION_OMYO_AFFINITY[region] : null;
+
+  FACTORS.forEach(f => {
+    let val = parseFloat(currentReturns?.[f] || 0);
+    if (regionTilt?.favored?.includes(f)) val += 0.075;
+    if (regionTilt?.disfavored?.includes(f)) val -= 0.07;
+    effective[f] = Math.max(-0.28, Math.min(0.32, val)).toFixed(3);
+  });
+
+  return effective;
 };
 
 // Create initial persistent Omyo compounding state for a new campaign
@@ -117,7 +148,7 @@ export const createInitialOmyoState = () => {
   };
 };
 
-// Compute average factor exposure (0-10) for a squad of placedUnits
+// Compute average factor exposure (0-10) for a squad of placedUnits or hero keys
 export const getSquadFactorExposure = (placedUnits = []) => {
   const totals = {};
   FACTORS.forEach(f => { totals[f] = 0; });
@@ -137,21 +168,114 @@ export const getSquadFactorExposure = (placedUnits = []) => {
   return totals;
 };
 
-// Evaluate how well the current squad fits a given Omyo return environment / province region
-export const evaluateSquadFieldFit = (placedUnits = [], currentReturns = {}, region = null) => {
-  if (!placedUnits || placedUnits.length === 0) {
-    return { scorePct: 0, rating: 'NEUTRAL', color: 'text-slate-300', label: 'Neutral' };
-  }
+// Map factor returns to BIG, decisive battle stat buffs & debuffs!
+export const applyFactorReturns = (unit, factorReturns, factorScores, cumulativeIndices = null) => {
+  const mods = { hp: 0, atk: 0, def: 0, spd: 0, mp: 0 };
 
-  const effectiveReturns = { ...currentReturns };
-  const regionTilt = region ? REGION_OMYO_AFFINITY[region] : null;
-  if (regionTilt) {
-    regionTilt.favored.forEach(f => {
-      effectiveReturns[f] = (parseFloat(effectiveReturns[f] || 0) + 0.055).toFixed(3);
-    });
-    regionTilt.disfavored.forEach(f => {
-      effectiveReturns[f] = (parseFloat(effectiveReturns[f] || 0) - 0.045).toFixed(3);
-    });
+  FACTORS.forEach(factor => {
+    const score = factorScores[factor] || 0; // 0-10 scale
+    const fieldReturn = parseFloat(factorReturns?.[factor] || 0);
+    const compoundedDrift = cumulativeIndices ? ((cumulativeIndices[factor] || 1.0) - 1.0) * 0.45 : 0;
+    const totalSignal = fieldReturn + compoundedDrift;
+
+    // Amplified Omyo resonance so favored heroes surge (+20..+45 HP, +12..+26 ATK/DEF, +5..+10 SPD)
+    // and disfavored heroes genuinely feel the headwind (-15..-30 HP, -8..-18 ATK/DEF, -3..-6 SPD)!
+    const impact = (score / 10) * totalSignal * 340;
+
+    switch (factor) {
+      case 'Quality':
+        mods.def += impact * 0.44;
+        mods.hp += impact * 0.68;
+        break;
+      case 'Momentum':
+        mods.spd += impact * 0.16;
+        mods.atk += impact * 0.46;
+        break;
+      case 'Value':
+        mods.hp += impact * 0.82;
+        mods.def += impact * 0.30;
+        break;
+      case 'Growth':
+        mods.atk += impact * 0.52;
+        mods.mp += impact * 0.35;
+        break;
+      case 'LowVol':
+        mods.def += impact * 0.42;
+        mods.hp += impact * 0.58;
+        break;
+      case 'Size':
+        mods.spd += impact * 0.18;
+        mods.atk += impact * 0.38;
+        break;
+      case 'Yield':
+        mods.mp += impact * 0.52;
+        mods.hp += impact * 0.64;
+        break;
+      case 'Liquidity':
+        mods.spd += impact * 0.15;
+        mods.mp += impact * 0.42;
+        mods.atk += impact * 0.22;
+        break;
+    }
+  });
+
+  return {
+    hp: Math.round(mods.hp),
+    atk: Math.round(mods.atk),
+    def: Math.round(mods.def),
+    spd: Math.round(mods.spd),
+    mp: Math.round(mods.mp)
+  };
+};
+
+// Evaluate a single hero's exact Omyo fit on a node (returns mods + concise rating & stat tag)
+export const evaluateHeroNodeFit = (heroOrKey, currentReturns = {}, region = null, lang = 'en') => {
+  const mbti = typeof heroOrKey === 'string' ? heroOrKey : heroOrKey?.mbti;
+  const effectiveReturns = getNodeEffectiveReturns(currentReturns, region);
+  const scores = getFactorScoresFromMBTI(mbti);
+  const mods = applyFactorReturns({ mbti }, effectiveReturns, scores);
+
+  // Net combat power score
+  const netScore = (mods.atk || 0) * 1.15 + (mods.def || 0) * 1.0 + (mods.spd || 0) * 1.8 + (mods.hp || 0) * 0.35 + (mods.mp || 0) * 0.2;
+  const isJa = lang === 'ja';
+
+  const statList = [
+    { k: isJa ? '攻' : 'ATK', v: mods.atk || 0 },
+    { k: isJa ? '防' : 'DEF', v: mods.def || 0 },
+    { k: isJa ? '速' : 'SPD', v: mods.spd || 0 },
+    { k: 'HP', v: mods.hp || 0 }
+  ].sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  const top = statList[0];
+  const topDelta = top && Math.abs(top.v) >= 2 ? `${top.v > 0 ? '+' : ''}${top.v}${top.k}` : '±0';
+
+  let rating = 'NEUTRAL';
+  if (netScore >= 24) rating = 'STRONG';
+  else if (netScore >= 9) rating = 'GOOD';
+  else if (netScore <= -8) rating = 'WEAK';
+
+  return {
+    mbti,
+    mods,
+    netScore: Math.round(netScore),
+    rating,
+    topDelta
+  };
+};
+
+// Evaluate how well a squad (or AI clan roster) fits the current Omyo state + optional province region!
+export const evaluateSquadFieldFit = (placedUnits = [], currentReturns = {}, region = null, lang = 'en') => {
+  const effectiveReturns = getNodeEffectiveReturns(currentReturns, region);
+
+  if (!placedUnits || placedUnits.length === 0) {
+    return {
+      scorePct: 0,
+      powerDeltaPct: 0,
+      rating: 'NEUTRAL',
+      color: 'text-slate-300',
+      label: lang === 'ja' ? '陰陽互角' : 'Neutral',
+      heroFits: [],
+      effectiveReturns
+    };
   }
 
   const squadExp = getSquadFactorExposure(placedUnits);
@@ -165,11 +289,53 @@ export const evaluateSquadFieldFit = (placedUnits = [], currentReturns = {}, reg
 
   const avgRet = weightTotal > 0 ? weightedSum / weightTotal : 0;
   const scorePct = Math.round(avgRet * 100);
+  const heroFits = placedUnits.map(u => evaluateHeroNodeFit(u, currentReturns, region, lang));
+  const avgNetScore = heroFits.reduce((s, h) => s + h.netScore, 0) / Math.max(1, heroFits.length);
+  const powerDeltaPct = Math.max(-40, Math.min(55, Math.round(avgNetScore * 0.95)));
 
-  if (scorePct >= 6) return { scorePct, rating: 'STRONG', color: 'text-emerald-400', label: '🔥 Strong Fit' };
-  if (scorePct >= 2) return { scorePct, rating: 'GOOD', color: 'text-green-300', label: '✨ Good Fit' };
-  if (scorePct <= -2) return { scorePct, rating: 'WEAK', color: 'text-red-400', label: '⚠️ Headwind' };
-  return { scorePct, rating: 'NEUTRAL', color: 'text-slate-300', label: 'Neutral Fit' };
+  const isJa = lang === 'ja';
+  if (scorePct >= 7 || powerDeltaPct >= 18) {
+    return {
+      scorePct,
+      powerDeltaPct,
+      rating: 'STRONG',
+      color: 'text-emerald-300',
+      label: isJa ? '🔥 陰陽大吉' : '🔥 Strong Fit',
+      heroFits,
+      effectiveReturns
+    };
+  }
+  if (scorePct >= 2 || powerDeltaPct >= 7) {
+    return {
+      scorePct,
+      powerDeltaPct,
+      rating: 'GOOD',
+      color: 'text-green-300',
+      label: isJa ? '✨ 陰陽有利' : '✨ Good Fit',
+      heroFits,
+      effectiveReturns
+    };
+  }
+  if (scorePct <= -2 || powerDeltaPct <= -7) {
+    return {
+      scorePct,
+      powerDeltaPct,
+      rating: 'WEAK',
+      color: 'text-red-400',
+      label: isJa ? '❄️ 陰陽不利' : '⚠️ Headwind',
+      heroFits,
+      effectiveReturns
+    };
+  }
+  return {
+    scorePct,
+    powerDeltaPct,
+    rating: 'NEUTRAL',
+    color: 'text-slate-300',
+    label: isJa ? '⚖️ 陰陽互角' : '⚖️ Neutral Fit',
+    heroFits,
+    effectiveReturns
+  };
 };
 
 // Advance Omyo state by 1 turn: compound factor indices, squad portfolio vs benchmark, and shift regime periodically
@@ -187,23 +353,23 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
   FACTORS.forEach(f => {
     const r = parseFloat(turnReturns[f] || 0);
     const prevIdx = nextIndices[f] ?? 1.00;
-    nextIndices[f] = Math.round(prevIdx * (1 + r) * 1000) / 1000;
-    benchmarkSum += r;
+    // Scale down economic compounding gently (0.6x) so sharp battle swings don't wildly distort gold/rice economy
+    nextIndices[f] = Math.round(prevIdx * (1 + r * 0.6) * 1000) / 1000;
+    benchmarkSum += r * 0.6;
   });
 
   const benchmarkReturn = benchmarkSum / FACTORS.length;
 
-  // Player's Portfolio Return = weighted by squad's factor exposures + Shrine compounding boost
   const squadExp = getSquadFactorExposure(placedUnits);
   let weightedSum = 0;
   let weightTotal = 0;
   FACTORS.forEach(f => {
     const w = Math.max(0.5, squadExp[f] || 0);
-    weightedSum += w * parseFloat(turnReturns[f] || 0);
+    weightedSum += w * (parseFloat(turnReturns[f] || 0) * 0.6);
     weightTotal += w;
   });
 
-  const shrineAlpha = shrineCount * 0.012; // Each Shrine adds +1.2% compounding alpha per turn
+  const shrineAlpha = shrineCount * 0.012;
   const portfolioReturn = (weightTotal > 0 ? weightedSum / weightTotal : benchmarkReturn) + shrineAlpha;
 
   const nextPortfolioIndex = Math.max(0.75, Math.round((base.portfolioIndex || 1.0) * (1 + portfolioReturn) * 1000) / 1000);
@@ -228,64 +394,5 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
     benchmarkIndex: nextBenchmarkIndex,
     lastTurnPortfolioReturn: Math.round(portfolioReturn * 1000) / 10,
     history: nextHistory
-  };
-};
-
-// Map factor returns to meaningful battle stat modifications
-// Combines current field factor returns + optional long-run compounded factor index!
-export const applyFactorReturns = (unit, factorReturns, factorScores, cumulativeIndices = null) => {
-  const mods = { hp: 0, atk: 0, def: 0, spd: 0, mp: 0 };
-
-  FACTORS.forEach(factor => {
-    const score = factorScores[factor] || 0; // 0-10 scale
-    const fieldReturn = parseFloat(factorReturns?.[factor] || 0);
-    // Add long-run compounded drift bonus if cumulativeIndices is present!
-    const compoundedDrift = cumulativeIndices ? ((cumulativeIndices[factor] || 1.0) - 1.0) * 0.45 : 0;
-    const totalSignal = fieldReturn + compoundedDrift;
-    // Meaningful impact so choosing the right team for the field visibly matters!
-    const impact = (score / 10) * totalSignal * 220;
-
-    switch (factor) {
-      case 'Quality':
-        mods.def += impact * 0.8;
-        mods.hp += impact * 0.5;
-        break;
-      case 'Momentum':
-        mods.spd += impact * 0.5;
-        mods.atk += impact * 0.6;
-        break;
-      case 'Value':
-        mods.hp += impact * 0.7;
-        mods.def += impact * 0.35;
-        break;
-      case 'Growth':
-        mods.atk += impact * 0.75;
-        mods.mp += impact * 0.3;
-        break;
-      case 'LowVol':
-        mods.def += impact * 0.65;
-        mods.hp += impact * 0.45;
-        break;
-      case 'Size':
-        mods.spd += impact * 0.6;
-        mods.atk += impact * 0.4;
-        break;
-      case 'Yield':
-        mods.mp += impact * 0.65;
-        mods.hp += impact * 0.45;
-        break;
-      case 'Liquidity':
-        mods.spd += impact * 0.45;
-        mods.mp += impact * 0.55;
-        break;
-    }
-  });
-
-  return {
-    hp: Math.round(mods.hp),
-    atk: Math.round(mods.atk),
-    def: Math.round(mods.def),
-    spd: Math.round(mods.spd),
-    mp: Math.round(mods.mp)
   };
 };

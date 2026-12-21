@@ -5,7 +5,7 @@ import {
   Sword, Shield, Star, HelpCircle, HeartCrack, Bot, GraduationCap, Play, Pause, Volume2, VolumeX, LogOut
 } from 'lucide-react';
 import { isSoundMuted, toggleSoundMuted } from '../../utils/soundFx.js';
-import { getShortHeroName } from '../../data/kidFriendly.js';
+import { getShortHeroName, getElementInfo } from '../../data/kidFriendly.js';
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { AXIS_META } from '../../modules/quiz.js';
 import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
@@ -114,6 +114,8 @@ const BattlePhase = ({
 
   if (phase !== 'battle') return null;
 
+  const isJa = language === 'ja';
+
   return (
     <div className={`flex-col h-full relative flex transition-transform duration-75 ${screenShake ? 'translate-x-1 -translate-y-0.5' : ''}`}>
       {/* Omyo Impact Sequence - This could be extracted to a separate component */}
@@ -190,7 +192,7 @@ const BattlePhase = ({
                       const returnScaled = ((returnPercent + 15) / 35) * 10;
                       
                       return {
-                        factor: AXIS_META[factor]?.label || factor,
+                        factor: isJa ? getElementInfo(factor, 'ja').name : (AXIS_META[factor]?.label || factor),
                         returnValue: returnScaled,
                         returnPercent: returnPercent,
                         playerExposure: playerExposure[factor] || 0,
@@ -255,7 +257,7 @@ const BattlePhase = ({
                     />
                     <Tooltip 
                       formatter={(value, name, props) => {
-                        if (name === 'Factor Return') {
+                        if (name === t('factorReturn', language) || name === 'Factor Return') {
                           const percent = props.payload?.returnPercent;
                           return percent !== undefined ? `${percent > 0 ? '+' : ''}${percent.toFixed(1)}%` : `${value.toFixed(1)}`;
                         }
@@ -355,23 +357,24 @@ const BattlePhase = ({
                       iconType="square"
                     />
                     <Bar 
-                      name="Your Forces" 
+                      name={isJa ? '自軍' : 'Your Forces'} 
                       dataKey="player" 
                       fill="#3B82F6" 
                       radius={[0, 4, 4, 0]}
                     />
                     <Bar 
-                      name={isChallengeMode ? "Enemy Forces (Hedged)" : "Enemy Forces"} 
+                      name={isChallengeMode ? (isJa ? '敵軍（陰陽防御）' : 'Enemy Forces (Hedged)') : (isJa ? '敵軍' : 'Enemy Forces')} 
                       dataKey="enemy" 
                       fill="#EF4444" 
                       radius={[0, 4, 4, 0]}
                     />
                     <Bar 
-                      name="Zero" 
+                      name="0" 
                       dataKey="zero" 
                       fill="#6B7280" 
                       radius={0}
                       barSize={2}
+                      legendType="none"
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -380,7 +383,7 @@ const BattlePhase = ({
 
             {/* Active Factors Quick View */}
             <div className="bg-slate-900 rounded-xl p-4 border border-slate-700">
-              <h2 className="text-sm font-bold mb-2 text-slate-300">Active Factors</h2>
+              <h2 className="text-sm font-bold mb-2 text-slate-300">{isJa ? '発動中の陰陽属性' : 'Active Factors'}</h2>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(factorReturns)
                   .filter(([_, ret]) => parseFloat(ret) !== 0)
@@ -396,7 +399,7 @@ const BattlePhase = ({
                             : 'bg-red-500/20 text-red-400 border border-red-500/30'
                         }`}
                       >
-                        {AXIS_META[factor]?.label || factor}: {isPositive ? '+' : ''}{value.toFixed(1)}%
+                        {isJa ? getElementInfo(factor, 'ja').name : (AXIS_META[factor]?.label || factor)}: {isPositive ? '+' : ''}{value.toFixed(1)}%
                       </div>
                     );
                   })}
@@ -415,7 +418,7 @@ const BattlePhase = ({
                       const returnScaled = ((returnPercent + 15) / 35) * 10;
                       const exposure = heroScores[factor] || 0;
                       return {
-                        factor: AXIS_META[factor]?.label || factor,
+                        factor: isJa ? getElementInfo(factor, 'ja').name : (AXIS_META[factor]?.label || factor),
                         returnValue: returnScaled,
                         returnPercent: returnPercent,
                         heroExposure: exposure,
@@ -488,7 +491,7 @@ const BattlePhase = ({
                         {/* Stat Modifications */}
                         {unit.factorMods && (unit.factorMods.hp !== 0 || unit.factorMods.atk !== 0 || unit.factorMods.def !== 0 || unit.factorMods.spd !== 0 || unit.factorMods.mp !== 0) && (
                           <div className="mt-2 pt-2 border-t border-slate-600 space-y-1">
-                            <div className="text-[9px] font-bold text-slate-400 mb-1">Stat Modifications:</div>
+                            <div className="text-[9px] font-bold text-slate-400 mb-1">{isJa ? '能力変化：' : 'Stat Modifications:'}</div>
                             <div className="flex flex-wrap gap-1 text-[8px]">
                               {unit.factorMods.atk !== 0 && (
                                 <span className={`px-1.5 py-0.5 rounded ${unit.factorMods.atk > 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
@@ -555,25 +558,41 @@ const BattlePhase = ({
       {showHelp && (
         <div className="absolute inset-0 z-40 bg-black/90 flex items-center justify-center p-4 text-xs text-gray-200" onClick={() => setShowHelp(false)}>
           <div className="max-w-md bg-slate-900 border-2 border-amber-400/40 rounded-2xl p-5 space-y-3 shadow-2xl">
-            <h3 className="font-black text-amber-300 text-lg border-b border-slate-700 pb-2">⚔️ Battle Guide</h3>
-            <p><b className="text-orange-400">🔥 Bonus Turn (Chance Step):</b> Knocking out an enemy gives that hero 1 extra action right away!</p>
-            <p><b className="text-emerald-400">🤝 Team Combo (Wa Link-Up):</b> Best friends (61+ Friendship from Tea House!) automatically jump in for a bonus combo hit!</p>
-            <p><b className="text-sky-400">🛡️ Guardian Shield:</b> Guardians automatically protect teammates standing next to them. Click <b>Guard</b> to taunt enemies &amp; gain +15 MP!</p>
-            <p><b className="text-yellow-300">⚡ Holy &amp; Stun Skills:</b> Holy attacks ignore enemy armor. Stun makes an enemy skip their next turn!</p>
-            <p><b className="text-emerald-300">🔥 / ❄️ Weather Icons:</b> Heroes with 🔥 are powered up by today&apos;s Battlefield Elements!</p>
-            <p><b className="text-red-400">💔 Protect Your Leader:</b> If a team&apos;s Crown Leader falls, their squad loses a bit of Attack &amp; Defense.</p>
-            <div className="text-center pt-2 text-amber-300 font-bold">Tap anywhere to jump back in!</div>
+            <h3 className="font-black text-amber-300 text-lg border-b border-slate-700 pb-2">
+              {isJa ? '⚔️ 合戦指南' : '⚔️ Battle Guide'}
+            </h3>
+            {isJa ? (
+              <>
+                <p><b className="text-orange-400">🔥 再行動：</b>敵を撃破すると、その武将が即座にもう1回行動できます。</p>
+                <p><b className="text-emerald-400">🤝 連携攻撃：</b>茶室で絆が61以上になった味方が、自動で追撃を行います。</p>
+                <p><b className="text-sky-400">🛡️ 守護のかばう＆挑発：</b>守護は隣接する味方を自動でかばいます。「防御」を選ぶと敵の攻撃を引きつけ、MP+15。</p>
+                <p><b className="text-yellow-300">⚡ 防御無視＆気絶奥義：</b>防御無視攻撃は硬い敵にも有効。気絶は敵の行動を1ターン封じます。</p>
+                <p><b className="text-emerald-300">🔥 / ❄️ 陰陽アイコン：</b>🔥の武将はこの戦場の陰陽で強化中、❄️は弱体中です。</p>
+                <p><b className="text-red-400">💔 総大将を守れ：</b>王冠の総大将が倒れると、部隊全体の士気が下がり攻防-15%となります。</p>
+                <div className="text-center pt-2 text-amber-300 font-bold">画面をクリックして合戦へ戻る</div>
+              </>
+            ) : (
+              <>
+                <p><b className="text-orange-400">🔥 Bonus Turn (Chance Step):</b> Knocking out an enemy gives that hero 1 extra action right away!</p>
+                <p><b className="text-emerald-400">🤝 Team Combo (Wa Link-Up):</b> Best friends (61+ Friendship from Tea House!) automatically jump in for a bonus combo hit!</p>
+                <p><b className="text-sky-400">🛡️ Guardian Shield:</b> Guardians automatically protect teammates standing next to them. Click <b>Guard</b> to taunt enemies &amp; gain +15 MP!</p>
+                <p><b className="text-yellow-300">⚡ Holy &amp; Stun Skills:</b> Holy attacks ignore enemy armor. Stun makes an enemy skip their next turn!</p>
+                <p><b className="text-emerald-300">🔥 / ❄️ Weather Icons:</b> Heroes with 🔥 are powered up by today&apos;s Battlefield Elements!</p>
+                <p><b className="text-red-400">💔 Protect Your Leader:</b> If a team&apos;s Crown Leader falls, their squad loses a bit of Attack &amp; Defense.</p>
+                <div className="text-center pt-2 text-amber-300 font-bold">Tap anywhere to jump back in!</div>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Compact Top Bar + FIXED Turn Order (Always shows active hero FIRST, even on Chance Step!) */}
+      {/* Compact Top Bar + Turn Order */}
       <div className="bg-slate-950/95 border-b border-slate-800 px-4 py-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 overflow-x-auto">
-          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">Next Up:</span>
+          <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0">{isJa ? '行動順：' : 'Next Up:'}</span>
           {activeUnit && !activeUnit.isDead && (
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1">
-              {activeUnit.hasHyped ? '🔥 BONUS:' : '▶ NOW:'} {getShortHeroName(activeUnit.mbti, activeUnit.name)}
+              {activeUnit.hasHyped ? (isJa ? '🔥 再行動：' : '🔥 BONUS:') : (isJa ? '▶ 行動中：' : '▶ NOW:')} {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
             </span>
           )}
           {turnQueue
@@ -587,7 +606,7 @@ const BattlePhase = ({
                   key={`${id}-${i}`}
                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
                 >
-                  {getShortHeroName(u.mbti, u.name)}
+                  {getShortHeroName(u.mbti, u.name, language)}
                 </span>
               );
             })}
@@ -597,15 +616,15 @@ const BattlePhase = ({
             <button
               onClick={() => setBattleSpeed(battleSpeed === 1 ? 2 : 1)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors ${battleSpeed >= 2 ? 'bg-amber-400 text-black border-yellow-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'}`}
-              title="Toggle 2x Battle Speed"
+              title={isJa ? '2倍速を切り替え' : 'Toggle 2x Battle Speed'}
             >
-              {battleSpeed >= 2 ? '⏩ 2x ON' : '⏩ 1x'}
+              {battleSpeed >= 2 ? (isJa ? '⏩ 2倍速' : '⏩ 2x ON') : (isJa ? '⏩ 等速' : '⏩ 1x')}
             </button>
           )}
           <button
             onClick={() => setMuted(toggleSoundMuted())}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
-            title={muted ? 'Unmute Sound Effects' : 'Mute Sound Effects'}
+            title={muted ? (isJa ? '効果音をオン' : 'Unmute Sound Effects') : (isJa ? '効果音をミュート' : 'Mute Sound Effects')}
           >
             {muted ? <VolumeX size={15} className="text-red-400" /> : <Volume2 size={15} className="text-emerald-400" />}
           </button>
@@ -613,15 +632,15 @@ const BattlePhase = ({
             <button
               onClick={() => setShowOmyoImpact(true)}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-700 text-[11px] font-bold text-slate-200 border border-slate-600 transition-colors flex items-center gap-1"
-              title="Open detailed Scholar Factor Charts"
+              title={isJa ? '戦場の陰陽詳細を見る' : 'Open detailed Scholar Factor Charts'}
             >
-              <GraduationCap size={13} /> Scholar Charts
+              <GraduationCap size={13} /> {isJa ? '陰陽分析' : 'Scholar Charts'}
             </button>
           )}
           <button
             onClick={() => setShowHelp(!showHelp)}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
-            title="Battle Guide"
+            title={isJa ? '合戦指南' : 'Battle Guide'}
           >
             <HelpCircle size={15} />
           </button>
@@ -637,9 +656,9 @@ const BattlePhase = ({
                 }
               }}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border flex items-center gap-1 transition-colors ${confirmExit ? 'bg-red-600 border-red-300 text-white animate-pulse' : 'bg-slate-800 hover:bg-red-900/70 text-slate-300 border-slate-700'}`}
-              title="Retreat / Exit Battle"
+              title={isJa ? '撤退する' : 'Retreat / Exit Battle'}
             >
-              <LogOut size={13} /> {confirmExit ? 'Confirm Exit?' : 'Exit'}
+              <LogOut size={13} /> {confirmExit ? (isJa ? '本当に撤退？' : 'Confirm Exit?') : (isJa ? '撤退' : 'Exit')}
             </button>
           )}
         </div>
@@ -647,13 +666,37 @@ const BattlePhase = ({
 
       {/* Enemy Vanguard Row */}
       <div className="flex-1 bg-gradient-to-b from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
+        {activeUnit?.isPlayer && !isAutoBattle && !processing && !isPvPMode && !isPlayerDemoralized && (
+          <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-20 px-3 py-0.5 rounded-full bg-amber-950/85 border border-amber-400/50 text-[10px] font-bold text-amber-200 pointer-events-none">
+            {selectedAction === 'skill'
+              ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
+                  ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click an ALLY below to heal!')
+                  : (isJa ? '⭐ 奥義の対象となる敵を選択してください' : '⭐ Click an ENEMY to unleash Skill!'))
+              : (isJa ? '👆 敵をクリックで攻撃（下のボタンで奥義・防御）' : '👆 Click any enemy to Attack — or pick Skill / Guard below')}
+          </div>
+        )}
         {units.filter(u => !u.isPlayer).map((u) => (
-          <UnitCard key={u.id} unit={u} onClick={() => { if(selectedAction && !processing && activeUnit?.isPlayer && !isAutoBattle) handleAction(selectedAction, u.id); }} currentActorId={currentActorId} selectedAction={selectedAction} processing={processing} units={units} showAura={auraSequence[u.id] || false} activeUnit={activeUnit} language={language} />
+          <UnitCard
+            key={u.id}
+            unit={u}
+            onClick={() => {
+              if (!processing && activeUnit?.isPlayer && !isAutoBattle) {
+                handleAction(selectedAction || 'attack', u.id);
+              }
+            }}
+            currentActorId={currentActorId}
+            selectedAction={selectedAction}
+            processing={processing}
+            units={units}
+            showAura={auraSequence[u.id] || false}
+            activeUnit={activeUnit}
+            language={language}
+          />
         ))}
       </div>
 
-      {/* Center Gundam-Eternal-Style Icon Clash Arena! */}
-      <BattleClashStage battleFx={battleFx} battleLog={battleLog} />
+      {/* Center Battle Clash Arena! */}
+      <BattleClashStage battleFx={battleFx} battleLog={battleLog} language={language} />
 
       {/* Player Vanguard Row */}
       <div className="flex-1 bg-gradient-to-t from-slate-950 via-slate-900/90 to-slate-950/80 px-3 py-2 flex items-center justify-center gap-2.5 relative">
@@ -673,7 +716,7 @@ const BattlePhase = ({
               }`}
             >
               {isAutoBattle ? <Pause size={13} /> : <Play size={13} />}
-              <span>{isAutoBattle ? 'AUTO: ON' : 'AUTO: OFF'}</span>
+              <span>{isAutoBattle ? (isJa ? 'オート：ON' : 'AUTO: ON') : (isJa ? 'オート：OFF' : 'AUTO: OFF')}</span>
             </button>
           </div>
         )}
@@ -684,39 +727,43 @@ const BattlePhase = ({
         {isPvPMode ? (
           <div className="h-full flex flex-col items-center justify-center text-purple-400 border border-purple-900 bg-black/50 rounded-xl">
             <Bot size={28} className="mb-1" />
-            <div className="font-black text-lg">SPECTATOR MODE</div>
-            <div className="text-xs text-gray-400">PvP Auto Battle</div>
+            <div className="font-black text-lg">{isJa ? '観戦モード' : 'SPECTATOR MODE'}</div>
+            <div className="text-xs text-gray-400">{isJa ? '部隊対抗オート合戦' : 'PvP Auto Battle'}</div>
           </div>
         ) : isPlayerDemoralized && activeUnit?.isPlayer ? (
           <div className="h-full flex flex-col items-center justify-center text-red-500 animate-pulse border border-red-900 bg-black/50 rounded-xl">
             <HeartCrack size={28} className="mb-1" />
-            <div className="font-black text-lg">DEMORALIZED</div>
+            <div className="font-black text-lg">{isJa ? '総大将討死・士気低下！' : 'DEMORALIZED'}</div>
           </div>
         ) : isAutoBattle && activeUnit?.isPlayer ? (
           <div className="h-full flex items-center justify-center gap-4 text-emerald-300 border border-emerald-800/70 bg-emerald-950/30 rounded-xl px-4">
             <Bot size={28} className="animate-pulse shrink-0" />
             <div>
-              <div className="font-black text-base">AUTO-GENERAL IN COMMAND</div>
-              <div className="text-xs text-slate-300">Your team is fighting automatically using your Village Friendships &amp; Magic Element combos!</div>
+              <div className="font-black text-base">{isJa ? '軍師に委任中' : 'AUTO-GENERAL IN COMMAND'}</div>
+              <div className="text-xs text-slate-300">
+                {isJa ? '連携攻撃や奥義を駆使して自動で采配しています。' : 'Your team is fighting automatically using your Village Friendships & Magic Element combos!'}
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button onClick={() => setIsAutoBattle(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold border border-slate-600">
-                Take Control
+                {isJa ? '手動指揮へ切替' : 'Take Control'}
               </button>
             </div>
           </div>
         ) : activeUnit?.isPlayer ? (
           <div className="h-full flex gap-3 max-w-2xl mx-auto items-stretch">
-            {/* Active Hero Portrait & Clean Readable Stats */}
+            {/* Active Hero Portrait & Stats */}
             <div className="w-44 bg-slate-800/90 rounded-xl p-2.5 flex items-center gap-2.5 border border-amber-500/40 shrink-0">
               <SamuraiSprite role={activeUnit.role} heroKey={activeUnit.mbti} isPlayer={true} size={48} />
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-xs text-white truncate" title={activeUnit.name}>{getShortHeroName(activeUnit.mbti, activeUnit.name)}</div>
+                <div className="font-bold text-xs text-white truncate" title={activeUnit.mbti ? getHeroName(activeUnit.mbti, language) : activeUnit.name}>
+                  {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
+                </div>
                 <div className="text-[11px] font-mono text-sky-400 font-bold">{activeUnit.currentMp} / {activeUnit.maxMp} MP</div>
                 <div className="flex flex-wrap gap-x-2 text-[10px] font-mono text-slate-300 mt-1">
-                  <span>ATK <b className="text-red-300">{activeEff.atk}</b></span>
-                  <span>DEF <b className="text-blue-300">{activeEff.def}</b></span>
-                  <span>SPD <b className="text-cyan-300">{activeUnit.spd}</b></span>
+                  <span>{isJa ? '攻' : 'ATK'} <b className="text-red-300">{activeEff.atk}</b></span>
+                  <span>{isJa ? '防' : 'DEF'} <b className="text-blue-300">{activeEff.def}</b></span>
+                  <span>{isJa ? '速' : 'SPD'} <b className="text-cyan-300">{activeUnit.spd}</b></span>
                 </div>
               </div>
             </div>
@@ -728,14 +775,16 @@ const BattlePhase = ({
                 onClick={() => handleAction('attack')}
                 className={`rounded-xl bg-gradient-to-r from-red-700 to-red-600 hover:from-red-600 hover:to-red-500 font-black text-sm flex items-center justify-center gap-1.5 disabled:opacity-45 transition-all ${selectedAction === 'attack' ? 'ring-2 ring-white scale-[1.02]' : ''}`}
               >
-                <Sword size={16} /> {selectedAction === 'attack' ? '🎯 Click an Enemy!' : <>{t('attack', language)} <span className="text-[10px] font-normal text-red-200">(+15 MP)</span></>}
+                <Sword size={16} /> {selectedAction === 'attack'
+                  ? (isJa ? '🎯 攻撃対象を選択' : '🎯 Click an Enemy!')
+                  : <>{t('attack', language)} <span className="text-[10px] font-normal text-red-200">(+15 MP)</span></>}
               </button>
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
                 onClick={() => handleAction('defend')}
                 className="rounded-xl bg-gradient-to-r from-blue-800 to-blue-700 hover:from-blue-700 hover:to-blue-600 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 transition-all"
               >
-                <Shield size={16} /> {t('guard', language)} <span className="text-[10px] font-normal text-blue-200">(+15 MP)</span>
+                <Shield size={16} /> {t('guard', language)} <span className="text-[10px] font-normal text-blue-200">{isJa ? '(被ダメ40%減 +15MP)' : '(-40% DMG +15MP)'}</span>
               </button>
               <button
                 onClick={() => { if (activeUnit.currentMp >= activeUnit.skillCost) handleAction('skill'); }}
@@ -749,7 +798,9 @@ const BattlePhase = ({
                 </div>
                 <span className="text-[10px] text-purple-100/90 font-normal truncate max-w-full px-2">
                   {selectedAction === 'skill'
-                    ? (getSkillTargetMode(activeUnit.skillName) === 'ally' ? '💚 Click a glowing ALLY card to heal' : '🎯 Click a glowing ENEMY card')
+                    ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
+                        ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click a glowing ALLY card to heal')
+                        : (isJa ? '🎯 奥義の対象となる敵を選択してください' : '🎯 Click a glowing ENEMY card'))
                     : (activeUnit.mbti ? getSkillDesc(activeUnit.mbti, language) : activeUnit.desc)}
                 </span>
               </button>
@@ -757,7 +808,9 @@ const BattlePhase = ({
           </div>
         ) : (
           <div className="h-full flex items-center justify-center text-slate-400 text-sm font-semibold animate-pulse">
-            {activeUnit ? <><Bot size={16} className="mr-2 text-red-400" /> {activeUnit.name}'s Turn...</> : "Advancing Turn..."}
+            {activeUnit
+              ? <><Bot size={16} className="mr-2 text-red-400" /> {isJa ? `${activeUnit.mbti ? getHeroName(activeUnit.mbti, 'ja') : activeUnit.name} 行動中…` : `${activeUnit.name}'s Turn...`}</>
+              : (isJa ? '次の行動へ…' : 'Advancing Turn...')}
           </div>
         )}
       </div>

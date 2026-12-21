@@ -4,16 +4,19 @@ import { TrendingUp, Coffee, Sparkles, Users, ScrollText, MessageCircle, Sprout,
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { CHARACTERS } from '../../data/gameData';
 import { getRelationScore, getRelationKey, getWaLevel } from '../../modules/profile';
-import { BUILDING_COSTS, CLAN_EDICTS, calculateTurnIncome, computeCastleAdjacencyBonuses } from '../../modules/economy';
-import { FACTORS, getSquadFactorExposure } from '../../modules/factorReturns';
+import { BUILDING_COSTS, CLAN_EDICTS, getBuildingInfo, getClanEdictInfo, calculateTurnIncome, computeCastleAdjacencyBonuses } from '../../modules/economy';
+import { FACTORS, getSquadFactorExposure, getRegimeDisplayName, getRegimeDesc } from '../../modules/factorReturns';
 import { getFactorScoresFromMBTI } from '../../utils/gameUtils.js';
-import { getElementInfo, KID_REGIME_DESC, getHeroTownBubble, getVisitorChatReply, getShortHeroName } from '../../data/kidFriendly.js';
+import { getHeroName, getHeroQuote } from '../../modules/translations.js';
+import { getElementInfo, getKidRegimeDesc, getHeroTownBubble, getVisitorChatReply, getShortHeroName, getRoleName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { CastleTileIcon, SamuraiSprite } from '../SamuraiArt.jsx';
 
 const TILE_SIZE = 44;
 
 const EconomyPhase = ({
+    language = 'en',
+    setLanguage,
     setPhase,
     resources = { gold: 0, koku: 0, teaLeaves: 0, socialCapital: 0 },
     setResources = () => { },
@@ -28,7 +31,8 @@ const EconomyPhase = ({
     omyoState = null,
     onEndTurn,
     startRecruit,
-    onRecruitVisitor
+    onRecruitVisitor,
+    onRecruitOmyoji
 }) => {
     const [activeTab, setActiveTab] = useState('village');
     const [scholarView, setScholarView] = useState(false);
@@ -36,10 +40,11 @@ const EconomyPhase = ({
     const [selectedPlacement, setSelectedPlacement] = useState(null);
     const [selectedBuilding, setSelectedBuilding] = useState(null);
     const [hoveredTile, setHoveredTile] = useState(null);
-    const [tileBadges, setTileBadges] = useState({}); // { buildingId: '💖+8✨' } — tiny non-overlapping tile pops!
-    const [chatterLines, setChatterLines] = useState([]); // Clean readable hero quotes above the grid!
+    const [tileBadges, setTileBadges] = useState({});
+    const [chatterLines, setChatterLines] = useState([]);
     const [toastMsg, setToastMsg] = useState('');
 
+    const isJa = language === 'ja';
     const myHeroes = placedUnits.filter(hero => hero && hero.mbti);
     const incomePreview = calculateTurnIncome(conquest, castle, omyoState);
     const adjacencyBonuses = computeCastleAdjacencyBonuses(castle, relations);
@@ -49,11 +54,13 @@ const EconomyPhase = ({
     const happiness = Math.round(conquest.stability ?? 100);
 
     const visitorChar = castle.visitorKey ? CHARACTERS[castle.visitorKey] : null;
+    const visitorName = castle.visitorKey ? getHeroName(castle.visitorKey, language) : '';
     const talkedToday = castle.talkedToday || [];
     const ripeFarmsCount = (castle.buildings || []).filter(b => (b.type === 'RicePaddy' || b.type === 'TeaGarden') && b.readyToHarvest).length;
     const unchattedHousesCount = (castle.buildings || []).filter(b => b.type === 'House' && !talkedToday.includes(b.id)).length;
     const unhousedHeroes = myHeroes.filter(h => !(castle.buildings || []).some(b => b.type === 'House' && b.id === h.mbti));
     const cozyReadyCount = ripeFarmsCount + unchattedHousesCount;
+    const activeEdict = getClanEdictInfo(conquest.edict || 'balanced', language);
 
     const notify = (msg) => {
         setToastMsg(msg);
@@ -67,7 +74,6 @@ const EconomyPhase = ({
         if (quotes.length > 0) setTimeout(() => setChatterLines([]), 4800);
     };
 
-    // 1-CLICK COZY ACTION: Harvest all ripe crops + greet every hero WITH non-overlapping heart badges & readable Village Chatter!
     const handleHarvestAndGreetAll = () => {
         let gainedKoku = 0;
         let gainedTea = 0;
@@ -106,7 +112,10 @@ const EconomyPhase = ({
                 newBadges[b.id] = '💖+8✨';
                 const heroObj = CHARACTERS[b.id];
                 if (heroObj && newChatter.length < 2) {
-                    newChatter.push({ name: getShortHeroName(b.id, heroObj.name), text: getHeroTownBubble(heroObj, idx + (conquest.gameTime || 0)) });
+                    newChatter.push({
+                        name: getShortHeroName(b.id, heroObj.name, language),
+                        text: getHeroTownBubble(heroObj, idx + (conquest.gameTime || 0), language)
+                    });
                 }
                 nextBuildings.forEach(other => {
                     if (other.type === 'House' && other.id !== b.id && (Math.abs(b.x - other.x) + Math.abs(b.y - other.y) === 1)) {
@@ -119,7 +128,9 @@ const EconomyPhase = ({
         });
 
         if (harvested === 0 && chatted === 0) {
-            notify("Everyone is smiling and crops are picked! Click End Turn to grow fresh crops.");
+            notify(isJa
+                ? '収穫と巡回はすべて完了しています。ターン終了で再び実ります。'
+                : 'Everyone is smiling and crops are picked! Click End Turn to grow fresh crops.');
             return;
         }
 
@@ -138,13 +149,15 @@ const EconomyPhase = ({
         const parts = [];
         if (gainedKoku > 0) parts.push(`+${gainedKoku}🍚`);
         if (gainedTea > 0) parts.push(`+${gainedTea}🍵`);
-        if (gainedPrestige > 0) parts.push(`+${gainedPrestige}✨ Sparkles`);
-        notify(`✨ Village Tended! (${harvested} harvested, ${chatted} heroes cheered: ${parts.join(' · ')})`);
+        if (gainedPrestige > 0) parts.push(isJa ? `+${gainedPrestige}✨ 威信` : `+${gainedPrestige}✨ Sparkles`);
+        notify(isJa
+            ? `✨ 城下町の巡回完了（収穫${harvested}件・労い${chatted}名：${parts.join('・')}）`
+            : `✨ Village Tended! (${harvested} harvested, ${chatted} heroes cheered: ${parts.join(' · ')})`);
     };
 
     const handleAutoArrangeHouses = () => {
         if (unhousedHeroes.length === 0) {
-            notify("All 5 squad heroes already have cozy homes!");
+            notify(isJa ? '5名すべての屋敷がすでに建っています。' : 'All 5 squad heroes already have cozy homes!');
             return;
         }
         const preferredSpots = [
@@ -170,21 +183,29 @@ const EconomyPhase = ({
 
         triggerSound('cozy');
         setCastle(prev => ({ ...prev, buildings: nextBuildings }));
-        notify(`🏠 Built ${placed} hero house(s) side-by-side for Friendship buffs!`);
+        notify(isJa
+            ? `🏠 屋敷を${placed}軒まとめて隣接建築！絆ボーナスが発動！`
+            : `🏠 Built ${placed} hero house(s) side-by-side for Friendship buffs!`);
     };
 
     const handleSellKoku = () => {
-        if (resources.koku < 20) { notify("Need 20 Rice to trade for 10 Gold."); return; }
+        if (resources.koku < 20) {
+            notify(isJa ? '兵糧が20🍚不足しています。' : 'Need 20 Rice to trade for 10 Gold.');
+            return;
+        }
         triggerSound('click');
         setResources(prev => ({ ...prev, koku: prev.koku - 20, gold: prev.gold + 10 }));
-        notify("Traded 20🍚 Rice → 10🪙 Gold!");
+        notify(isJa ? '兵糧20🍚を売却し、小判10🪙を得た！' : 'Traded 20🍚 Rice → 10🪙 Gold!');
     };
 
     const handleBuyTea = () => {
-        if (resources.gold < 30) { notify("Need 30 Gold to buy 1 Tea Leaf."); return; }
+        if (resources.gold < 30) {
+            notify(isJa ? '茶葉の購入には小判30🪙が必要です。' : 'Need 30 Gold to buy 1 Tea Leaf.');
+            return;
+        }
         triggerSound('click');
         setResources(prev => ({ ...prev, gold: prev.gold - 30, teaLeaves: (prev.teaLeaves || 0) + 1 }));
-        notify("Bought 1🍵 Tea Leaf!");
+        notify(isJa ? '上質な茶葉1🍵を仕入れた！' : 'Bought 1🍵 Tea Leaf!');
     };
 
     const handleSetTaxPreset = (rate, label) => {
@@ -196,27 +217,30 @@ const EconomyPhase = ({
             taxRate: rate,
             stability: Math.max(20, Math.min(100, (prev.stability ?? 100) + stabChange))
         }));
-        const reason = rate < 1 ? 'Villagers love Low Tax! (+5% 😊 Happiness)' : rate > 1 ? 'Extra Rice harvest! (-8% 😊 Happiness)' : 'Balanced Rice & Happiness!';
-        notify(`Tax set to ${label} — ${reason}`);
+        const reason = isJa
+            ? (rate < 1 ? '民心が上昇（民心+5%）' : rate > 1 ? '兵糧収入が増加（民心-8%）' : '兵糧と民心の均衡を保つ')
+            : (rate < 1 ? 'Villagers love Low Tax! (+5% 😊 Happiness)' : rate > 1 ? 'Extra Rice harvest! (-8% 😊 Happiness)' : 'Balanced Rice & Happiness!');
+        notify(isJa ? `年貢を「${label}」に設定 — ${reason}` : `Tax set to ${label} — ${reason}`);
     };
 
     const placeOnGrid = (x, y, placementItem) => {
         if (!placementItem) return;
-        // Don't place directly on the scenic Koi Pond tiles (8,0), (9,0), (8,1), (9,1)
         if (x >= 8 && y <= 1) {
-            notify('🐟 That’s the Koi Pond! Pick a sunny grass tile instead.');
+            notify(isJa ? '🐟 錦鯉の池には建てられません。隣接する平地に建てるとボーナスが発生します。' : '🐟 That’s the Koi Pond! Pick a sunny grass tile instead.');
             return;
         }
         if (castle.buildings.some(b => b.x === x && b.y === y)) {
-            notify('Tile already has a building! Pick an empty grass tile.');
+            notify(isJa ? 'すでに施設が建っています。空いている平地を選択してください。' : 'Tile already has a building! Pick an empty grass tile.');
             return;
         }
 
         if (placementItem.type !== 'House') {
-            const cost = BUILDING_COSTS[placementItem.type];
+            const cost = getBuildingInfo(placementItem.type, language);
             if (!cost) return;
             if (resources.gold < cost.gold || resources.koku < cost.koku) {
-                notify(`${cost.label} needs ${cost.gold}🪙${cost.koku ? ` & ${cost.koku}🍚` : ''}.`);
+                notify(isJa
+                    ? `${cost.label}の建設には ${cost.gold}🪙${cost.koku ? `・${cost.koku}🍚` : ''} が必要です。`
+                    : `${cost.label} needs ${cost.gold}🪙${cost.koku ? ` & ${cost.koku}🍚` : ''}.`);
                 return;
             }
             triggerSound('cozy');
@@ -231,7 +255,7 @@ const EconomyPhase = ({
                     readyToHarvest: placementItem.type === 'RicePaddy' || placementItem.type === 'TeaGarden'
                 }]
             }));
-            notify(`Built ${cost.icon} ${cost.label}! (${cost.yieldBadge})`);
+            notify(isJa ? `${cost.icon} ${cost.label}を建てた！（${cost.yieldBadge}）` : `Built ${cost.icon} ${cost.label}! (${cost.yieldBadge})`);
             setSelectedPlacement(null);
             return;
         }
@@ -239,19 +263,20 @@ const EconomyPhase = ({
         const hero = placementItem.hero;
         if (!hero) return;
         triggerSound('cozy');
+        const hName = getHeroName(hero.mbti, language);
         const alreadyHoused = castle.buildings.some(b => b.type === 'House' && b.id === hero.mbti);
         if (alreadyHoused) {
             setCastle(prev => ({
                 ...prev,
                 buildings: prev.buildings.map(b => (b.type === 'House' && b.id === hero.mbti) ? { ...b, x, y } : b)
             }));
-            notify(`Moved ${hero.name}'s house!`);
+            notify(isJa ? `${hName}の屋敷を移転した！` : `Moved ${hName}'s house!`);
         } else {
             setCastle(prev => ({
                 ...prev,
                 buildings: [...prev.buildings, { type: 'House', id: hero.mbti, x, y }]
             }));
-            notify(`Built cozy home for ${hero.name}!`);
+            notify(isJa ? `${hName}の屋敷を建設した！` : `Built cozy home for ${hName}!`);
         }
         setSelectedPlacement(null);
         setDraggedHero(null);
@@ -262,10 +287,10 @@ const EconomyPhase = ({
             triggerSound('cozy');
             if (building.type === 'RicePaddy') {
                 setResources(prev => ({ ...prev, koku: prev.koku + 25, socialCapital: (prev.socialCapital || 0) + 2 }));
-                notify(`🌾 Harvested +25🍚 Rice & +2✨ Sparkles!`);
+                notify(isJa ? '🌾 稲を収穫！ +25🍚・+2✨' : '🌾 Harvested +25🍚 Rice & +2✨ Sparkles!');
             } else {
                 setResources(prev => ({ ...prev, teaLeaves: (prev.teaLeaves || 0) + 1, socialCapital: (prev.socialCapital || 0) + 6 }));
-                notify(`🍃 Picked +1🍵 Tea Leaf & +6✨ Sparkles!`);
+                notify(isJa ? '🍃 新茶を摘んだ！ +1🍵・+6✨' : '🍃 Picked +1🍵 Tea Leaf & +6✨ Sparkles!');
             }
             setCastle(prev => ({
                 ...prev,
@@ -283,8 +308,9 @@ const EconomyPhase = ({
         if (!hero || talkedToday.includes(heroKey)) return;
 
         triggerSound('cozy');
-        const bubbleText = getHeroTownBubble(hero, (conquest.gameTime || 0) + 1);
-        showVillageReactions({ [heroKey]: '💖+8✨' }, [{ name: getShortHeroName(heroKey, hero.name), text: bubbleText }]);
+        const bubbleText = getHeroTownBubble(hero, (conquest.gameTime || 0) + 1, language);
+        const hName = getHeroName(heroKey, language);
+        showVillageReactions({ [heroKey]: '💖+8✨' }, [{ name: getShortHeroName(heroKey, hero.name, language), text: bubbleText }]);
 
         const newScores = { ...(relations?.scores || {}) };
         castle.buildings.forEach(other => {
@@ -296,7 +322,9 @@ const EconomyPhase = ({
         setRelations({ ...(relations || {}), scores: newScores });
         setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 8 }));
         setCastle(prev => ({ ...prev, talkedToday: [...(prev.talkedToday || []), heroKey] }));
-        notify(`💬 ${hero.name}: "${bubbleText}" (+8✨ Sparkles & +6 Friendship!)`);
+        notify(isJa
+            ? `💬 ${hName}「${bubbleText}」（威信+8✨・隣接絆+6）`
+            : `💬 ${hName}: "${bubbleText}" (+8✨ Sparkles & +6 Friendship!)`);
     };
 
     const handleRemoveBuilding = (building) => {
@@ -307,17 +335,22 @@ const EconomyPhase = ({
     const handleGreetVisitor = (inviteWithTea = false) => {
         if (!visitorChar || castle.visitorGreeted) return;
         if (inviteWithTea) {
-            if ((resources.teaLeaves || 0) < 1) { notify("Need 1 Tea Leaf to share tea!"); return; }
+            if ((resources.teaLeaves || 0) < 1) {
+                notify(isJa ? 'もてなしには茶葉1🍵が必要です。' : 'Need 1 Tea Leaf to share tea!');
+                return;
+            }
             triggerSound('cozy');
             setResources(prev => ({ ...prev, teaLeaves: prev.teaLeaves - 1, socialCapital: (prev.socialCapital || 0) + 25 }));
             if (onRecruitVisitor) onRecruitVisitor(castle.visitorKey);
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(`🍵 Shared warm matcha with ${visitorChar.name}! They loved your village! (+25✨ Sparkles)`);
+            notify(isJa
+                ? `🍵 ${visitorName}に一服振る舞った！（威信+25✨）`
+                : `🍵 Shared warm matcha with ${visitorName}! They loved your village! (+25✨ Sparkles)`);
         } else {
             triggerSound('cozy');
             setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 12 }));
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(`🌸 ${getVisitorChatReply(visitorChar)} (+12✨ Sparkles!)`);
+            notify(`🌸 ${getVisitorChatReply(visitorChar, language, visitorName)} (${isJa ? '威信+12✨' : '+12✨ Sparkles!'})`);
         }
     };
 
@@ -342,13 +375,13 @@ const EconomyPhase = ({
                 {/* Clean Top HUD with Visible Happiness Meter! */}
                 <div className="py-2.5 bg-black/90 flex flex-wrap items-center px-5 justify-between gap-2 border-b border-white/10 shrink-0">
                     <div className="flex flex-wrap gap-3.5 text-white font-mono text-xs sm:text-sm items-center">
-                        <span className="text-yellow-400 font-bold" title="Gold (income/turn)">🪙 {resources.gold} <span className="text-[11px] font-normal text-yellow-300/75">(+{incomePreview.goldIncome})</span></span>
-                        <span className="text-blue-300 font-bold" title="Rice (income/turn)">🍚 {resources.koku} <span className="text-[11px] font-normal text-emerald-300">(+{incomePreview.kokuIncome})</span></span>
-                        <span className="text-green-400 font-bold" title="Tea Leaves">🍵 {resources.teaLeaves}</span>
-                        <span className="text-pink-300 font-bold" title="Sparkles (used for Peaceful Invites!)">✨ {resources.socialCapital || 0} <span className="text-[11px] font-normal text-pink-200/80">(+{incomePreview.prestigeIncome})</span></span>
+                        <span className="text-yellow-400 font-bold" title={isJa ? '小判（毎ターンの収入）' : 'Gold (income/turn)'}>🪙 {resources.gold} <span className="text-[11px] font-normal text-yellow-300/75">(+{incomePreview.goldIncome})</span></span>
+                        <span className="text-blue-300 font-bold" title={isJa ? '兵糧・米（毎ターンの収入）' : 'Rice (income/turn)'}>🍚 {resources.koku} <span className="text-[11px] font-normal text-emerald-300">(+{incomePreview.kokuIncome})</span></span>
+                        <span className="text-green-400 font-bold" title={isJa ? '茶葉' : 'Tea Leaves'}>🍵 {resources.teaLeaves}</span>
+                        <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告に使用）' : 'Sparkles (used for Peaceful Invites!)'}>✨ {resources.socialCapital || 0} <span className="text-[11px] font-normal text-pink-200/80">(+{incomePreview.prestigeIncome})</span></span>
                         <span
                             className={`font-bold px-2 py-0.5 rounded-full text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
-                            title="Town Happiness — Keep high with Normal/Low taxes & Golden Gyokuro tea so rivals can't cause unrest!"
+                            title={isJa ? '民心（軽税や茶会で高く保つことで一揆を防止）' : "Town Happiness — Keep high with Normal/Low taxes & Golden Gyokuro tea so rivals can't cause unrest!"}
                         >
                             {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
                         </span>
@@ -358,18 +391,26 @@ const EconomyPhase = ({
                                 className="flex items-center gap-1 bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/50 px-2.5 py-0.5 rounded-full text-xs"
                             >
                                 <span>{omyoState.currentRegime.icon}</span>
-                                <span className="font-bold text-emerald-300">Boost {portfolioIndex.toFixed(2)}x</span>
+                                <span className="font-bold text-emerald-300">{isJa ? `国力 ${portfolioIndex.toFixed(2)}倍` : `Boost ${portfolioIndex.toFixed(2)}x`}</span>
                             </button>
                         )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {setLanguage && (
+                            <button
+                                onClick={() => setLanguage(isJa ? 'en' : 'ja')}
+                                className="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600"
+                            >
+                                {isJa ? 'EN' : '日本語'}
+                            </button>
+                        )}
                         <button onClick={() => { triggerSound('click'); setPhase('tea_house'); }} className="bg-emerald-700 hover:bg-emerald-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
-                            <Coffee size={14} /> Tea House ({resources.teaLeaves}🍵)
+                            <Coffee size={14} /> {isJa ? `茶室 (${resources.teaLeaves}🍵)` : `Tea House (${resources.teaLeaves}🍵)`}
                         </button>
                         {startRecruit && (
                             <button onClick={() => { triggerSound('click'); startRecruit(); }} className="bg-amber-700 hover:bg-amber-600 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5">
-                                <Users size={14} /> Squad
+                                <Users size={14} /> {isJa ? '部隊編成' : 'Squad'}
                             </button>
                         )}
                         <button
@@ -377,17 +418,19 @@ const EconomyPhase = ({
                                 if (!onEndTurn) return;
                                 triggerSound('cozy');
                                 const res = onEndTurn();
-                                notify(`Turn Complete! +${res.kokuIncome}🍚, +${res.goldIncome}🪙, +${res.prestigeIncome || 0}✨ · Fresh crops ready!`);
+                                notify(isJa
+                                    ? `ターン終了！ +${res.kokuIncome}🍚・+${res.goldIncome}🪙・+${res.prestigeIncome || 0}✨`
+                                    : `Turn Complete! +${res.kokuIncome}🍚, +${res.goldIncome}🪙, +${res.prestigeIncome || 0}✨ · Fresh crops ready!`);
                             }}
                             className="bg-green-600 hover:bg-green-500 px-3.5 py-1.5 rounded-lg text-xs font-bold"
                         >
-                            End Turn
+                            {isJa ? 'ターン終了' : 'End Turn'}
                         </button>
                         <button
                             onClick={() => { triggerSound('click'); setPhase('conquest_map'); }}
                             className="bg-blue-600 hover:bg-blue-500 px-4 py-1.5 rounded-lg text-xs font-bold shadow"
                         >
-                            World Map →
+                            {isJa ? '全国マップへ →' : 'World Map →'}
                         </button>
                     </div>
                 </div>
@@ -396,13 +439,13 @@ const EconomyPhase = ({
                 <div className="px-5 py-2 bg-slate-900/95 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2 shrink-0">
                     <div className="flex gap-2">
                         <button onClick={() => setActiveTab('village')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'village' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <Sprout size={14} /> Cozy Village
+                            <Sprout size={14} /> {isJa ? '城下町' : 'Cozy Village'}
                         </button>
                         <button onClick={() => setActiveTab('omyo')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'omyo' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <TrendingUp size={14} /> Magic Seasons
+                            <TrendingUp size={14} /> {isJa ? '陰陽の巡り' : 'Magic Seasons'}
                         </button>
                         <button onClick={() => setActiveTab('edicts')} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${activeTab === 'edicts' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
-                            <ScrollText size={14} /> Clan Rules: {CLAN_EDICTS[conquest.edict || 'balanced']?.name}
+                            <ScrollText size={14} /> {isJa ? `国策：${activeEdict.name}` : `Clan Rules: ${activeEdict.name}`}
                         </button>
                     </div>
 
@@ -413,7 +456,7 @@ const EconomyPhase = ({
                                     onClick={handleAutoArrangeHouses}
                                     className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white flex items-center gap-1.5 shadow"
                                 >
-                                    <Home size={13} /> Auto-Place {unhousedHeroes.length} Houses
+                                    <Home size={13} /> {isJa ? `屋敷を自動配置（${unhousedHeroes.length}軒）` : `Auto-Place ${unhousedHeroes.length} Houses`}
                                 </button>
                             )}
                             <button
@@ -423,7 +466,7 @@ const EconomyPhase = ({
                                     : 'bg-slate-800 text-slate-400 border border-slate-700'
                                 }`}
                             >
-                                <Sparkles size={13} /> Harvest &amp; Greet All {cozyReadyCount > 0 ? `(${cozyReadyCount})` : '✓'}
+                                <Sparkles size={13} /> {isJa ? '一括収穫＆巡回' : 'Harvest & Greet All'} {cozyReadyCount > 0 ? `(${cozyReadyCount})` : '✓'}
                             </button>
                         </div>
                     )}
@@ -440,32 +483,40 @@ const EconomyPhase = ({
                                     <div className="flex items-center gap-2">
                                         <SamuraiSprite role={visitorChar.role} heroKey={castle.visitorKey} isPlayer={true} size={38} />
                                         <div className="min-w-0">
-                                            <div className="text-[10px] uppercase font-bold text-pink-300">🌸 Daily Visitor</div>
-                                            <div className="text-xs font-bold text-white truncate">{visitorChar.name}</div>
+                                            <div className="text-[10px] uppercase font-bold text-pink-300">
+                                                {isJa ? '🌸 来訪武将' : '🌸 Daily Visitor'}
+                                            </div>
+                                            <div className="text-xs font-bold text-white truncate">{visitorName}</div>
                                         </div>
                                     </div>
-                                    <div className="text-[11px] text-slate-200 italic leading-snug">&quot;{visitorChar.quote}&quot;</div>
+                                    <div className="text-[11px] text-slate-200 italic leading-snug">
+                                        {isJa ? `「${getHeroQuote(castle.visitorKey, 'ja')}」` : `"${visitorChar.quote}"`}
+                                    </div>
                                     {castle.visitorGreeted ? (
-                                        <div className="text-[11px] text-emerald-300 font-bold">✓ Hanging out happily in your village!</div>
+                                        <div className="text-[11px] text-emerald-300 font-bold">
+                                            {isJa ? '✓ 城下町を満喫中' : '✓ Hanging out happily in your village!'}
+                                        </div>
                                     ) : (
                                         <div className="flex gap-1.5">
                                             <button onClick={() => handleGreetVisitor(false)} className="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold py-1.5 rounded-lg">
-                                                Chat (+12✨)
+                                                {isJa ? '歓談 (+12✨)' : 'Chat (+12✨)'}
                                             </button>
                                             <button onClick={() => handleGreetVisitor(true)} disabled={(resources.teaLeaves || 0) < 1} className="flex-1 bg-pink-600 hover:bg-pink-500 disabled:opacity-40 text-white text-[11px] font-bold py-1.5 rounded-lg">
-                                                🍵 Tea (+25✨)
+                                                {isJa ? '🍵 一服 (+25✨)' : '🍵 Tea (+25✨)'}
                                             </button>
                                         </div>
                                     )}
                                 </div>
                             )}
 
-                            {/* Build Cozy Structures — with CLEAR Yield Preview BEFORE Buying! */}
+                            {/* Build Cozy Structures */}
                             <div>
-                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">Build Village</div>
+                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">
+                                    {isJa ? '施設建設' : 'Build Village'}
+                                </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     {buildableTypes.map(type => {
-                                        const info = BUILDING_COSTS[type];
+                                        const info = getBuildingInfo(type, language);
                                         const isSel = selectedPlacement?.type === type;
                                         return (
                                             <button
@@ -487,11 +538,15 @@ const EconomyPhase = ({
                                 </div>
                             </div>
 
-                            {/* Simple Quick Trade & Tax with CLEAR Trade-Off Explanations! */}
+                            {/* Simple Quick Trade & Tax */}
                             <div className="bg-slate-800/80 rounded-xl p-3 border border-slate-700 space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-[11px] uppercase font-bold text-slate-400">Market &amp; Tax</span>
-                                    <span className="text-[11px] font-bold text-emerald-300">😊 {happiness}% Happy</span>
+                                    <span className="text-[11px] uppercase font-bold text-slate-400">
+                                        {isJa ? '商い・年貢' : 'Market & Tax'}
+                                    </span>
+                                    <span className="text-[11px] font-bold text-emerald-300">
+                                        {isJa ? `😊 民心 ${happiness}%` : `😊 ${happiness}% Happy`}
+                                    </span>
                                 </div>
                                 <div className="flex gap-1.5">
                                     <button onClick={handleSellKoku} disabled={resources.koku < 20} className="flex-1 py-1.5 rounded-lg bg-blue-950/70 hover:bg-blue-900 border border-blue-500/50 disabled:opacity-40 text-[11px] font-bold">
@@ -503,17 +558,17 @@ const EconomyPhase = ({
                                 </div>
                                 <div className="grid grid-cols-3 gap-1 text-[10px]">
                                     {[
-                                        { label: 'Low', sub: '+5% 😊', val: 0.8 },
-                                        { label: 'Normal', sub: 'Balanced', val: 1.0 },
-                                        { label: 'High', sub: '+🍚 -8%😊', val: 1.3 }
+                                        { label: isJa ? '軽税' : 'Low', sub: '+5% 😊', val: 0.8 },
+                                        { label: isJa ? '標準' : 'Normal', sub: isJa ? '均衡' : 'Balanced', val: 1.0 },
+                                        { label: isJa ? '重税' : 'High', sub: '+🍚 -8%', val: 1.3 }
                                     ].map(opt => (
                                         <button
-                                            key={opt.label}
+                                            key={opt.val}
                                             onClick={() => handleSetTaxPreset(opt.val, opt.label)}
                                             className={`py-1 px-1 rounded-lg font-bold flex flex-col items-center ${Math.abs(currentTax - opt.val) < 0.08 ? 'bg-amber-400 text-black' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`}
                                         >
-                                            <span>{opt.label}</span>
-                                            <span className={`text-[9px] font-normal ${Math.abs(currentTax - opt.val) < 0.08 ? 'text-amber-950' : 'text-slate-400'}`}>{opt.sub}</span>
+                                            <span className="whitespace-nowrap">{opt.label}</span>
+                                            <span className={`text-[9px] font-normal whitespace-nowrap ${Math.abs(currentTax - opt.val) < 0.08 ? 'text-amber-950' : 'text-slate-400'}`}>{opt.sub}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -521,7 +576,9 @@ const EconomyPhase = ({
 
                             {/* Squad Heroes */}
                             <div>
-                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">Hero Houses ({myHeroes.length})</div>
+                                <div className="text-[11px] uppercase font-bold text-slate-400 mb-2">
+                                    {isJa ? `武将の屋敷 (${myHeroes.length})` : `Hero Houses (${myHeroes.length})`}
+                                </div>
                                 <div className="space-y-1.5">
                                     {myHeroes.map(hero => {
                                         const isHoused = castle.buildings.some(b => b.type === 'House' && b.id === hero.mbti);
@@ -540,13 +597,15 @@ const EconomyPhase = ({
                                             >
                                                 <SamuraiSprite role={hero.role} heroKey={hero.mbti} isPlayer={true} size={30} />
                                                 <div className="min-w-0 flex-1">
-                                                    <div className="text-xs font-bold text-white truncate">{hero.name}</div>
+                                                    <div className="text-xs font-bold text-white truncate">{getHeroName(hero.mbti, language)}</div>
                                                     <div className="text-[10px] text-slate-400 flex items-center justify-between">
                                                         <span>Lv.{heroStats[hero.mbti]?.level || 1}</span>
                                                         {bonus && (bonus.hp > 0 || bonus.atk > 0) ? (
-                                                            <span className="text-emerald-400 font-mono">+{bonus.hp}HP +{bonus.atk}ATK</span>
+                                                            <span className="text-emerald-400 font-mono">+{bonus.hp}HP +{bonus.atk}{isJa ? '攻' : 'ATK'}</span>
                                                         ) : (
-                                                            <span className={isHoused ? 'text-emerald-400' : 'text-amber-300'}>{isHoused ? '🏠 Housed' : 'Click to place'}</span>
+                                                            <span className={isHoused ? 'text-emerald-400' : 'text-amber-300'}>
+                                                                {isHoused ? (isJa ? '🏠 配置済' : '🏠 Housed') : (isJa ? '選択して配置' : 'Click to place')}
+                                                            </span>
                                                         )}
                                                     </div>
                                                 </div>
@@ -557,18 +616,17 @@ const EconomyPhase = ({
                             </div>
                         </div>
 
-                        {/* Right: SUNNY ANIMAL-CROSSING COZY VILLAGE COURTYARD! */}
+                        {/* Right: SUNNY COZY VILLAGE COURTYARD! */}
                         <div className="flex-1 p-4 overflow-auto flex flex-col items-center justify-center gap-2.5">
-                            {/* Readable Non-Overlapping Village Chatter Pill */}
                             {chatterLines.length > 0 && (
                                 <div className="bg-white/95 text-slate-900 border-2 border-pink-400 rounded-2xl px-4 py-1.5 shadow-xl flex flex-wrap items-center justify-center gap-3 text-xs font-semibold max-w-lg">
                                     {chatterLines.map((c, idx) => (
-                                        <span key={idx}><b className="text-pink-600">{c.name}:</b> &quot;{c.text}&quot;</span>
+                                        <span key={idx}><b className="text-pink-600">{c.name}：</b>{isJa ? `「${c.text}」` : `"${c.text}"`}</span>
                                     ))}
                                 </div>
                             )}
 
-                            {/* Live Hover Placement Preview Banner! */}
+                            {/* Live Hover Placement Preview Banner */}
                             {selectedPlacement && hoveredTile && (() => {
                                 const { x, y } = hoveredTile;
                                 const isPond = x >= 8 && y <= 1;
@@ -579,25 +637,41 @@ const EconomyPhase = ({
                                     !(selectedPlacement.type === 'House' && b.type === 'House' && b.id === selectedPlacement.hero?.mbti)
                                 );
                                 const adjHouses = adjBuildings.filter(b => b.type === 'House');
-                                const adjNames = adjHouses.map(b => getShortHeroName(b.id, CHARACTERS[b.id]?.name)).join(', ');
+                                const adjNames = adjHouses.map(b => getShortHeroName(b.id, CHARACTERS[b.id]?.name, language)).join(isJa ? '・' : ', ');
 
                                 if (isPond) {
-                                    return <div className="bg-sky-950/90 border border-sky-400 text-sky-200 text-xs font-bold px-4 py-1 rounded-full">🐟 Koi Pond — place houses/gardens NEXT to it for +6✨ &amp; +8 HP!</div>;
+                                    return (
+                                        <div className="bg-sky-950/90 border border-sky-400 text-sky-200 text-xs font-bold px-4 py-1 rounded-full">
+                                            {isJa ? '🐟 錦鯉の池 — 隣接マスに屋敷・庭園を建てると +6✨＆HP+8' : '🐟 Koi Pond — place houses/gardens NEXT to it for +6✨ & +8 HP!'}
+                                        </div>
+                                    );
                                 }
                                 if (occupied) {
-                                    return <div className="bg-red-950/90 border border-red-400 text-red-200 text-xs font-bold px-4 py-1 rounded-full">❌ Tile occupied — hover an empty sunny grass tile!</div>;
+                                    return (
+                                        <div className="bg-red-950/90 border border-red-400 text-red-200 text-xs font-bold px-4 py-1 rounded-full">
+                                            {isJa ? '❌ 建築済みのマスです。空いている平地を選択してください。' : '❌ Tile occupied — hover an empty sunny grass tile!'}
+                                        </div>
+                                    );
                                 }
                                 const perks = [];
-                                if (adjHouses.length > 0) perks.push(`Links with ${adjNames} (${selectedPlacement.type === 'SakuraGarden' ? '+10 HP & +5 ❤️' : selectedPlacement.type === 'Shrine' ? '+14 HP +4 DEF' : 'Buddy Buffs!'})`);
-                                if (touchesKoi && ['House', 'TeaGarden', 'SakuraGarden'].includes(selectedPlacement.type)) perks.push('🐟 Koi Pond View (+6✨/turn!)');
+                                if (adjHouses.length > 0) {
+                                    perks.push(isJa
+                                        ? `${adjNames}と隣接（${selectedPlacement.type === 'SakuraGarden' ? 'HP+10・絆+5 ❤️' : selectedPlacement.type === 'Shrine' ? 'HP+14・防御+4' : '絆ボーナス発動'}）`
+                                        : `Links with ${adjNames} (${selectedPlacement.type === 'SakuraGarden' ? '+10 HP & +5 ❤️' : selectedPlacement.type === 'Shrine' ? '+14 HP +4 DEF' : 'Buddy Buffs!'})`);
+                                }
+                                if (touchesKoi && ['House', 'TeaGarden', 'SakuraGarden'].includes(selectedPlacement.type)) {
+                                    perks.push(isJa ? '🐟 池畔ボーナス（毎ターン+6✨）' : '🐟 Koi Pond View (+6✨/turn!)');
+                                }
                                 return (
                                     <div className="bg-emerald-950/95 border border-emerald-400 text-emerald-200 text-xs font-bold px-4 py-1 rounded-full shadow">
-                                        ✨ {perks.length > 0 ? perks.join(' · ') : 'Valid grass spot! (Place next to houses or Koi Pond for bonus buffs)'}
+                                        ✨ {perks.length > 0
+                                            ? perks.join(' · ')
+                                            : (isJa ? '建築可能（屋敷や池に隣接させるとボーナス発生）' : 'Valid grass spot! (Place next to houses or Koi Pond for bonus buffs)')}
                                     </div>
                                 );
                             })()}
 
-                            {/* House / Building Inspector with Move House + Friendship Hearts! */}
+                            {/* House / Building Inspector */}
                             {selectedBuilding && (() => {
                                 const isHouse = selectedBuilding.type === 'House';
                                 const hero = isHouse ? CHARACTERS[selectedBuilding.id] : null;
@@ -612,16 +686,16 @@ const EconomyPhase = ({
                                         )}
                                         <div className="text-left">
                                             <div className="font-bold text-white flex items-center gap-1.5">
-                                                {isHouse ? hero?.name : BUILDING_COSTS[selectedBuilding.type]?.label}
+                                                {isHouse ? getHeroName(selectedBuilding.id, language) : getBuildingInfo(selectedBuilding.type, language)?.label}
                                                 {bestFriendScore !== null && (
                                                     <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-mono ${bestFriendScore >= 61 ? 'bg-emerald-900 text-emerald-300' : 'bg-slate-700 text-amber-200'}`}>
-                                                        ❤️ {bestFriendScore}/100 {bestFriendScore >= 61 ? '🤝 Combo!' : ''}
+                                                        ❤️ {bestFriendScore}/100 {bestFriendScore >= 61 ? (isJa ? '🤝 連携OK!' : '🤝 Combo!') : ''}
                                                     </span>
                                                 )}
                                             </div>
                                             {isHouse && bonus && (bonus.hp > 0 || bonus.atk > 0 || bonus.koiLink) && (
                                                 <div className="text-[10px] text-emerald-300 font-mono">
-                                                    Buffs: +{bonus.hp} HP · +{bonus.atk} ATK · +{bonus.def} DEF {bonus.koiLink ? '· 🐟 Koi View' : ''}
+                                                    {isJa ? '強化：' : 'Buffs: '}+{bonus.hp} HP · +{bonus.atk} {isJa ? '攻' : 'ATK'} · +{bonus.def} {isJa ? '防' : 'DEF'} {bonus.koiLink ? (isJa ? '· 🐟 錦鯉の池' : '· 🐟 Koi View') : ''}
                                                 </div>
                                             )}
                                         </div>
@@ -632,22 +706,26 @@ const EconomyPhase = ({
                                                     disabled={talkedToday.includes(selectedBuilding.id)}
                                                     className="bg-pink-600 hover:bg-pink-500 disabled:bg-slate-700 disabled:text-slate-400 px-3 py-1 rounded-full font-bold text-white flex items-center gap-1"
                                                 >
-                                                    <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? 'Cheered ✓' : 'Say Hi (+8✨)'}
+                                                    <MessageCircle size={12} /> {talkedToday.includes(selectedBuilding.id) ? (isJa ? '労い済 ✓' : 'Cheered ✓') : (isJa ? '労う (+8✨)' : 'Say Hi (+8✨)')}
                                                 </button>
                                                 <button
                                                     onClick={() => {
                                                         const heroUnit = myHeroes.find(h => h.mbti === selectedBuilding.id) || { ...hero, mbti: selectedBuilding.id };
                                                         setSelectedPlacement({ type: 'House', hero: heroUnit });
                                                         setSelectedBuilding(null);
-                                                        notify(`Tap any sunny grass tile to move ${getShortHeroName(selectedBuilding.id, hero?.name)}'s house!`);
+                                                        notify(isJa
+                                                            ? `移転先の平地を選択してください（${getShortHeroName(selectedBuilding.id, hero?.name, 'ja')}の屋敷）`
+                                                            : `Tap any sunny grass tile to move ${getShortHeroName(selectedBuilding.id, hero?.name)}'s house!`);
                                                     }}
                                                     className="bg-blue-600 hover:bg-blue-500 px-3 py-1 rounded-full font-bold text-white"
                                                 >
-                                                    📦 Move
+                                                    {isJa ? '📦 移転' : '📦 Move'}
                                                 </button>
                                             </>
                                         )}
-                                        <button onClick={() => handleRemoveBuilding(selectedBuilding)} className="text-red-400 hover:text-red-300 font-bold">Remove</button>
+                                        <button onClick={() => handleRemoveBuilding(selectedBuilding)} className="text-red-400 hover:text-red-300 font-bold">
+                                            {isJa ? '撤去' : 'Remove'}
+                                        </button>
                                         <button onClick={() => setSelectedBuilding(null)} className="text-slate-400 hover:text-white">✕</button>
                                     </div>
                                 );
@@ -662,7 +740,7 @@ const EconomyPhase = ({
                                     background: 'radial-gradient(circle at 35% 35%, #4ade80 0%, #22c55e 48%, #15803d 100%)'
                                 }}
                             >
-                                {/* Scenic Sunny Cobblestone Courtyard Cross-Path & Koi Pond! */}
+                                {/* Scenic Courtyard */}
                                 <div className="absolute inset-0 grid grid-cols-10 grid-rows-10 pointer-events-none">
                                     {Array.from({ length: 100 }).map((_, i) => {
                                         const tx = i % 10;
@@ -680,17 +758,18 @@ const EconomyPhase = ({
                                     })}
                                 </div>
 
-                                {/* Decorative Koi Pond in Top-Right Corner (+6✨ & +8 HP to adjacent tiles!) */}
+                                {/* Decorative Koi Pond */}
                                 <div
                                     className="absolute rounded-bl-3xl bg-gradient-to-br from-sky-300/90 to-cyan-600/90 border-2 border-amber-200/70 pointer-events-none flex flex-col items-center justify-center shadow-inner z-10"
                                     style={{ left: 8 * TILE_SIZE, top: 0, width: 2 * TILE_SIZE, height: 2 * TILE_SIZE }}
-                                    title="Koi Pond — Place houses or gardens right next to it for +6✨ Sparkles/turn!"
+                                    title={isJa ? '錦鯉の池 — となりに屋敷や庭園を置くと毎ターン+6✨！' : 'Koi Pond — Place houses or gardens right next to it for +6✨ Sparkles/turn!'}
                                 >
                                     <span className="text-lg animate-bounce" style={{ animationDuration: '2.8s' }}>🐟</span>
-                                    <span className="text-[9px] font-black text-sky-950 bg-white/80 px-1.5 rounded-full">Koi +6✨</span>
+                                    <span className="text-[9px] font-black text-sky-950 bg-white/80 px-1.5 rounded-full">
+                                        {isJa ? '鯉 +6✨' : 'Koi +6✨'}
+                                    </span>
                                 </div>
 
-                                {/* Ambient Wildflowers on grass corners */}
                                 <span className="absolute left-3 top-2 text-xs pointer-events-none opacity-80">🌼</span>
                                 <span className="absolute left-6 bottom-3 text-xs pointer-events-none opacity-80">🌸</span>
                                 <span className="absolute right-4 bottom-4 text-xs pointer-events-none opacity-80">🍀</span>
@@ -712,7 +791,7 @@ const EconomyPhase = ({
                                     );
                                 })}
 
-                                {/* Friendship Connection Lines (Wa, Sakura, Shrine) */}
+                                {/* Friendship Connection Lines */}
                                 <svg className="absolute inset-0 pointer-events-none" style={{ zIndex: 15 }} width={10 * TILE_SIZE} height={10 * TILE_SIZE}>
                                     {castle.buildings.map((b1, i) =>
                                         castle.buildings.map((b2, j) => {
@@ -745,11 +824,12 @@ const EconomyPhase = ({
                                     )}
                                 </svg>
 
-                                {/* Cozy Buildings + Live Chibi Hero Sprites + Compact Non-Overlapping Heart Pops! */}
+                                {/* Cozy Buildings + Live Hero Sprites */}
                                 {castle.buildings.map((b, i) => {
                                     const isSel = selectedBuilding?.id === b.id;
                                     const hero = b.type === 'House' ? CHARACTERS[b.id] : null;
                                     const badgePop = tileBadges[b.id];
+                                    const bInfo = getBuildingInfo(b.type, language);
                                     return (
                                         <div
                                             key={`${b.id}-${i}`}
@@ -773,16 +853,18 @@ const EconomyPhase = ({
                                             <button
                                                 onClick={() => handleBuildingClick(b)}
                                                 className={`w-full h-full rounded-xl flex flex-col items-center justify-center relative transition-transform hover:scale-110 ${isSel ? 'ring-2 ring-yellow-300 bg-black/25' : ''} ${b.readyToHarvest ? 'ring-2 ring-yellow-300 animate-pulse bg-yellow-300/25' : ''}`}
-                                                title={hero ? `${hero.name} — Click to Say Hi!` : (b.readyToHarvest ? 'Ready! Click to Harvest!' : BUILDING_COSTS[b.type]?.desc)}
+                                                title={hero
+                                                    ? (isJa ? `${getHeroName(b.id, 'ja')} — クリックで労う` : `${hero.name} — Click to Say Hi!`)
+                                                    : (b.readyToHarvest ? (isJa ? '収穫可能（クリックで収穫）' : 'Ready! Click to Harvest!') : bInfo?.desc)}
                                             >
-                                                <CastleTileIcon type={b.type} size={b.type === 'House' ? 28 : 36} />
+                                                <CastleTileIcon type={b.type} size={b.type === 'House' ? 26 : 36} />
                                                 {hero && (
                                                     <>
-                                                        <div className="absolute -bottom-1 -right-1 pointer-events-none">
+                                                        <div className="absolute -top-1 -right-1 pointer-events-none">
                                                             <SamuraiSprite role={hero.role} heroKey={b.id} isPlayer={true} size={22} />
                                                         </div>
-                                                        <span className="text-[7px] font-black text-white bg-slate-950/85 px-1 rounded truncate max-w-full leading-tight -mt-1">
-                                                            {getShortHeroName(b.id, hero.name)}
+                                                        <span className="text-[7px] font-black text-white bg-slate-950/90 px-1 rounded truncate max-w-full leading-tight -mt-0.5 relative z-10">
+                                                            {getShortHeroName(b.id, hero.name, language)}
                                                         </span>
                                                     </>
                                                 )}
@@ -797,53 +879,110 @@ const EconomyPhase = ({
 
                             <div className="text-xs text-slate-300 font-medium text-center">
                                 {selectedPlacement
-                                    ? `👆 Tap any sunny grass tile to place your ${selectedPlacement.type === 'House' ? selectedPlacement.hero?.name : BUILDING_COSTS[selectedPlacement.type]?.label}!`
-                                    : '🌸 Put hero houses next to each other & Sakura Trees for Friendship buffs — click "Harvest & Greet All" above!'}
+                                    ? (isJa
+                                        ? `👆 空いている平地をクリックして「${selectedPlacement.type === 'House' ? getHeroName(selectedPlacement.hero?.mbti, 'ja') : getBuildingInfo(selectedPlacement.type, 'ja')?.label}」を配置してください。`
+                                        : `👆 Tap any sunny grass tile to place your ${selectedPlacement.type === 'House' ? selectedPlacement.hero?.name : BUILDING_COSTS[selectedPlacement.type]?.label}!`)
+                                    : (isJa
+                                        ? '🌸 武将屋敷同士や桜並木を隣接させると絆ボーナス発生。上の「一括収穫＆巡回」でまとめて回収できます。'
+                                        : '🌸 Put hero houses next to each other & Sakura Trees for Friendship buffs — click "Harvest & Greet All" above!')}
                             </div>
                         </div>
                     </div>
                 )}
 
-                {/* TAB 2: MAGIC SEASONS (Kid-Friendly by default + Optional Scholar View!) */}
-                {activeTab === 'omyo' && (
+                {/* TAB 2: MAGIC SEASONS */}
+                {activeTab === 'omyo' && (() => {
+                    const hasOmyoji = Boolean(conquest.hasOmyoji);
+                    const ownedCnt = (conquest.nodes || []).filter(n => n.status === 'owned').length;
+                    const omyojiUnlocked = ownedCnt >= 4 || (conquest.gameTime || 0) >= 3;
+                    const canAffordOmyoji = (resources.gold || 0) >= 70 && (resources.teaLeaves || 0) >= 1;
+
+                    if (!hasOmyoji) {
+                        return (
+                            <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center">
+                                <div className="max-w-xl w-full bg-gradient-to-br from-purple-950/90 via-indigo-950/90 to-slate-900 border-2 border-purple-400/60 rounded-3xl p-7 text-center space-y-4 shadow-2xl">
+                                    <div className="text-5xl">🔮</div>
+                                    <div className="text-xs font-black uppercase tracking-widest text-purple-300">
+                                        {isJa ? '陰陽寮 — 陰陽眼 未解放' : 'OMYO SANCTUARY — VISION VEILED'}
+                                    </div>
+                                    <h2 className="text-2xl font-black text-white">
+                                        {isJa ? '陰陽師を招聘して戦場の陰陽を見抜け！' : 'Recruit a Master Omyo-ji to Foresee Omyo!'}
+                                    </h2>
+                                    <p className="text-xs text-slate-300">
+                                        {isJa
+                                            ? '陰陽師を招聘すると、出陣前に戦場の陰陽・部隊相性・敵大名の動向をすべて見抜ける。（敵大名は常に陰陽を看破）'
+                                            : 'Recruit an Omyo-ji to foresee battlefield buffs, squad fit & rival AI surges before battle! (Rivals always see Omyo.)'}
+                                    </p>
+                                    {omyojiUnlocked ? (
+                                        <button
+                                            onClick={() => {
+                                                if (!onRecruitOmyoji) return;
+                                                const res = onRecruitOmyoji();
+                                                if (res?.ok) { triggerSound('victory'); notify(res.message); }
+                                                else if (res?.message) notify(res.message);
+                                            }}
+                                            disabled={!canAffordOmyoji}
+                                            className={`w-full py-3.5 px-5 rounded-xl font-black text-base transition-all ${canAffordOmyoji
+                                                ? 'bg-gradient-to-r from-amber-400 to-purple-400 hover:from-amber-300 hover:to-purple-300 text-black shadow-xl'
+                                                : 'bg-slate-800 text-purple-300 border border-purple-500/40 cursor-not-allowed'}`}
+                                        >
+                                            🔮 {isJa ? '陰陽師を招聘（小判 70🪙 ＋ 茶葉 1🍵）' : 'Recruit Master Omyo-ji (70🪙 Gold + 1🍵 Tea)'}
+                                        </button>
+                                    ) : (
+                                        <div className="bg-slate-950/80 border border-purple-500/40 rounded-xl p-3.5 text-sm font-bold text-purple-200">
+                                            🔒 {isJa
+                                                ? `中盤（4ターン目 または 4領国制圧）で解放（現在：${ownedCnt}/4領国・${(conquest.gameTime || 0) + 1}ターン目）`
+                                                : `Unlocks in Mid-Phase (Turn 4 or 4 Castles) · Now: ${ownedCnt}/4 Castles, Turn ${(conquest.gameTime || 0) + 1}`}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    }
+
+                    return (
                     <div className="flex-1 overflow-y-auto p-6">
                         <div className="max-w-5xl mx-auto space-y-5">
                             <div className="bg-gradient-to-r from-indigo-950/90 via-purple-950/90 to-slate-900/90 border border-indigo-400/40 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                                 <div>
                                     <div className="flex items-center gap-2 mb-1">
-                                        <span className="text-xs uppercase tracking-widest text-indigo-300 font-bold">Current Magic Season</span>
+                                        <span className="text-xs uppercase tracking-widest text-indigo-300 font-bold">
+                                            {isJa ? '今期の陰陽' : 'Current Magic Season'}
+                                        </span>
                                         <button
                                             onClick={() => setScholarView(!scholarView)}
                                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border flex items-center gap-1 ${scholarView ? 'bg-amber-400 text-black border-amber-200' : 'bg-slate-800 text-slate-300 border-slate-600 hover:text-white'}`}
                                         >
-                                            <GraduationCap size={12} /> {scholarView ? 'Kid View' : 'Scholar View'}
+                                            <GraduationCap size={12} /> {scholarView ? (isJa ? '簡易表示' : 'Kid View') : (isJa ? '詳細分析' : 'Scholar View')}
                                         </button>
                                     </div>
                                     <h2 className="text-2xl font-black text-white flex items-center gap-2">
                                         <span>{omyoState?.currentRegime?.icon || '🌸'}</span>
-                                        {omyoState?.currentRegime?.name || 'Spring Awakening'}
+                                        {getRegimeDisplayName(omyoState?.currentRegime, language)}
                                     </h2>
                                     <p className="text-sm text-amber-200 mt-1">
                                         {scholarView
-                                            ? omyoState?.currentRegime?.desc
-                                            : (KID_REGIME_DESC[omyoState?.currentRegime?.id] || omyoState?.currentRegime?.desc)}
+                                            ? getRegimeDesc(omyoState?.currentRegime, language)
+                                            : (getKidRegimeDesc(omyoState?.currentRegime?.id, language) || getRegimeDesc(omyoState?.currentRegime, language))}
                                     </p>
                                 </div>
 
                                 <div className="flex gap-3 shrink-0">
                                     <div className="bg-black/45 border border-emerald-500/40 rounded-xl px-4 py-2.5 text-center">
-                                        <div className="text-[10px] uppercase text-slate-300">{scholarView ? 'Your Portfolio' : 'Clan Power Boost'}</div>
+                                        <div className="text-[10px] uppercase text-slate-300">
+                                            {scholarView ? (isJa ? '自軍総合指数' : 'Your Portfolio') : (isJa ? '国力補正' : 'Clan Power Boost')}
+                                        </div>
                                         <div className={`text-2xl font-black font-mono ${portfolioIndex >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>
                                             {portfolioIndex.toFixed(2)}x
                                         </div>
-                                        <div className="text-[10px] text-emerald-300">Gold, Rice &amp; Battle!</div>
+                                        <div className="text-[10px] text-emerald-300">{isJa ? '収入・合戦戦力に反映' : 'Gold, Rice & Battle!'}</div>
                                     </div>
                                     {scholarView && (
                                         <div className="bg-black/45 border border-slate-600 rounded-xl px-4 py-2.5 text-center">
-                                            <div className="text-[10px] uppercase text-slate-400">Realm Benchmark</div>
+                                            <div className="text-[10px] uppercase text-slate-400">{isJa ? '天下平均' : 'Realm Benchmark'}</div>
                                             <div className="text-2xl font-black font-mono text-slate-300">{benchmarkIndex.toFixed(2)}x</div>
                                             <div className={`text-[10px] font-bold ${portfolioIndex >= benchmarkIndex ? 'text-emerald-400' : 'text-amber-400'}`}>
-                                                Alpha: {portfolioIndex >= benchmarkIndex ? '+' : ''}{((portfolioIndex - benchmarkIndex) * 100).toFixed(1)}%
+                                                {isJa ? '平均比：' : 'Alpha: '}{portfolioIndex >= benchmarkIndex ? '+' : ''}{((portfolioIndex - benchmarkIndex) * 100).toFixed(1)}%
                                             </div>
                                         </div>
                                     )}
@@ -851,19 +990,24 @@ const EconomyPhase = ({
                             </div>
 
                             {!scholarView ? (
-                                /* KID-FRIENDLY MAGIC SEASONS VIEW */
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                     <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 space-y-3">
                                         <div className="flex items-center justify-between">
-                                            <h3 className="text-sm font-black text-amber-300">✨ How Your Heroes Match This Season</h3>
+                                            <h3 className="text-sm font-black text-amber-300">
+                                                {isJa ? '✨ 部隊と今期陰陽の相性' : '✨ How Your Heroes Match This Season'}
+                                            </h3>
                                             {startRecruit && (
                                                 <button onClick={startRecruit} className="text-xs bg-amber-400 hover:bg-amber-300 px-3 py-1 rounded-lg font-black text-black">
-                                                    Swap Squad →
+                                                    {isJa ? '編成を見直す →' : 'Swap Squad →'}
                                                 </button>
                                             )}
                                         </div>
                                         <p className="text-xs text-slate-300">
-                                            Picking heroes who love the current Magic Season makes your <b>Clan Power Boost</b> grow bigger every single turn! Building ⛩️ Magic Shrines makes it grow even faster!
+                                            {isJa ? (
+                                                <>今期の陰陽に合う武将を編成すると、毎ターン<b>国力補正</b>が成長します。⛩️<b>陰陽の社</b>の建設でさらに加速。</>
+                                            ) : (
+                                                <>Picking heroes who love the current Magic Season makes your <b>Clan Power Boost</b> grow bigger every single turn! Building ⛩️ Magic Shrines makes it grow even faster!</>
+                                            )}
                                         </p>
                                         <div className="space-y-2">
                                             {myHeroes.map(h => {
@@ -878,12 +1022,12 @@ const EconomyPhase = ({
                                                         <div className="flex items-center gap-2.5">
                                                             <SamuraiSprite role={h.role} heroKey={h.mbti} isPlayer={true} size={34} />
                                                             <div>
-                                                                <div className="text-xs font-bold text-white">{h.name}</div>
-                                                                <div className="text-[10px] text-slate-400">{h.role}</div>
+                                                                <div className="text-xs font-bold text-white">{getHeroName(h.mbti, language)}</div>
+                                                                <div className="text-[10px] text-slate-400">{getRoleName(h.role, language)}</div>
                                                             </div>
                                                         </div>
                                                         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${lovesSeason ? 'bg-emerald-900/80 text-emerald-300 border border-emerald-400/50' : 'bg-slate-700 text-slate-300'}`}>
-                                                            {lovesSeason ? '🔥 Loves This Season!' : '✓ Steady'}
+                                                            {lovesSeason ? (isJa ? '🔥 絶好調' : '🔥 Loves This Season!') : (isJa ? '✓ 平常' : '✓ Steady')}
                                                         </span>
                                                     </div>
                                                 );
@@ -892,20 +1036,22 @@ const EconomyPhase = ({
                                     </div>
 
                                     <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 space-y-3">
-                                        <h3 className="text-sm font-black text-indigo-300">🌈 The 8 Magic Elements</h3>
+                                        <h3 className="text-sm font-black text-indigo-300">
+                                            {isJa ? '🌈 陰陽八属性' : '🌈 The 8 Magic Elements'}
+                                        </h3>
                                         <div className="grid grid-cols-2 gap-2 text-xs">
                                             {FACTORS.map(f => {
-                                                const elem = getElementInfo(f);
+                                                const elem = getElementInfo(f, language);
                                                 const isFav = omyoState?.currentRegime?.favored?.includes(f);
                                                 const cumIdx = omyoState?.cumulativeIndices?.[f] ?? 1.0;
                                                 return (
                                                     <div key={f} className={`p-2.5 rounded-xl border ${isFav ? 'bg-emerald-950/50 border-emerald-400/60' : 'bg-slate-800/80 border-slate-700'}`}>
                                                         <div className="flex justify-between items-center font-bold">
                                                             <span className="text-white">{elem.icon} {elem.name}</span>
-                                                            {isFav && <span className="text-[10px] bg-emerald-500 text-black font-black px-1.5 rounded-full">HOT!</span>}
+                                                            {isFav && <span className="text-[10px] bg-emerald-500 text-black font-black px-1.5 rounded-full">{isJa ? '有利！' : 'HOT!'}</span>}
                                                         </div>
                                                         <div className="text-[10px] text-slate-300 mt-0.5">{elem.effect}</div>
-                                                        <div className="text-[10px] text-emerald-300 font-mono mt-0.5">Power: {cumIdx.toFixed(2)}x</div>
+                                                        <div className="text-[10px] text-emerald-300 font-mono mt-0.5">{isJa ? '蓄積倍率：' : 'Power: '}{cumIdx.toFixed(2)}x</div>
                                                     </div>
                                                 );
                                             })}
@@ -913,11 +1059,14 @@ const EconomyPhase = ({
                                     </div>
                                 </div>
                             ) : (
-                                /* OPTIONAL SCHOLAR QUANT PORTFOLIO VIEW */
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                                     <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
-                                        <h3 className="text-sm font-bold text-indigo-300 mb-1">Long-Run Compounding Curve</h3>
-                                        <p className="text-xs text-slate-400 mb-3">A season-aligned squad compounds both economy and battle power every turn.</p>
+                                        <h3 className="text-sm font-bold text-indigo-300 mb-1">
+                                            {isJa ? '国力推移グラフ（累積効果）' : 'Long-Run Compounding Curve'}
+                                        </h3>
+                                        <p className="text-xs text-slate-400 mb-3">
+                                            {isJa ? '今期の陰陽に適した部隊を編成すると、経済力・戦力ともにターンごとに累積成長します。' : 'A season-aligned squad compounds both economy and battle power every turn.'}
+                                        </p>
                                         <ResponsiveContainer width="100%" height={240}>
                                             <LineChart data={omyoState?.history || [{ turn: 1, portfolio: 1.0, benchmark: 1.0 }]}>
                                                 <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
@@ -925,23 +1074,26 @@ const EconomyPhase = ({
                                                 <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} />
                                                 <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #475569', borderRadius: 8, fontSize: 12 }} />
                                                 <Legend />
-                                                <Line type="monotone" dataKey="portfolio" name="Your Squad Portfolio" stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} isAnimationActive={false} />
-                                                <Line type="monotone" dataKey="benchmark" name="Neutral Benchmark" stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={2} dot={false} isAnimationActive={false} />
+                                                <Line type="monotone" dataKey="portfolio" name={isJa ? '自軍総合指数' : 'Your Squad Portfolio'} stroke="#10b981" strokeWidth={3} dot={{ r: 3 }} isAnimationActive={false} />
+                                                <Line type="monotone" dataKey="benchmark" name={isJa ? '天下平均' : 'Neutral Benchmark'} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={2} dot={false} isAnimationActive={false} />
                                             </LineChart>
                                         </ResponsiveContainer>
                                     </div>
 
                                     <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4">
                                         <div className="flex items-center justify-between mb-3">
-                                            <h3 className="text-sm font-bold text-amber-300">8 Quant Factors &amp; Squad Alignment</h3>
+                                            <h3 className="text-sm font-bold text-amber-300">
+                                                {isJa ? '陰陽8属性と自軍適性' : '8 Quant Factors & Squad Alignment'}
+                                            </h3>
                                             {startRecruit && (
                                                 <button onClick={startRecruit} className="text-xs bg-amber-500 hover:bg-amber-400 px-3 py-1 rounded-lg font-bold text-black">
-                                                    Rebalance Squad →
+                                                    {isJa ? '部隊を再編成 →' : 'Rebalance Squad →'}
                                                 </button>
                                             )}
                                         </div>
                                         <div className="grid grid-cols-2 gap-2 text-xs">
                                             {FACTORS.map(f => {
+                                                const elem = getElementInfo(f, language);
                                                 const cumIdx = omyoState?.cumulativeIndices?.[f] ?? 1.0;
                                                 const curRet = parseFloat(omyoState?.currentReturns?.[f] || 0) * 100;
                                                 const myExp = squadExposure[f] || 0;
@@ -949,12 +1101,12 @@ const EconomyPhase = ({
                                                 return (
                                                     <div key={f} className={`p-2.5 rounded-lg border ${isFav ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-slate-800/80 border-slate-700'}`}>
                                                         <div className="flex justify-between items-center font-bold">
-                                                            <span className="text-white">{f} {isFav ? '🔥' : ''}</span>
+                                                            <span className="text-white">{isJa ? elem.scholarLabel : f} {isFav ? '🔥' : ''}</span>
                                                             <span className={`font-mono ${cumIdx >= 1 ? 'text-emerald-400' : 'text-red-400'}`}>{cumIdx.toFixed(2)}x</span>
                                                         </div>
                                                         <div className="flex justify-between text-[11px] text-slate-400 mt-1">
-                                                            <span>Season: <b className={curRet >= 0 ? 'text-green-400' : 'text-red-400'}>{curRet >= 0 ? '+' : ''}{curRet.toFixed(1)}%</b></span>
-                                                            <span>Squad: <b className="text-blue-300">{myExp.toFixed(1)}/10</b></span>
+                                                            <span>{isJa ? '今期：' : 'Season: '}<b className={curRet >= 0 ? 'text-green-400' : 'text-red-400'}>{curRet >= 0 ? '+' : ''}{curRet.toFixed(1)}%</b></span>
+                                                            <span>{isJa ? '適性：' : 'Squad: '}<b className="text-blue-300">{myExp.toFixed(1)}/10</b></span>
                                                         </div>
                                                     </div>
                                                 );
@@ -965,21 +1117,31 @@ const EconomyPhase = ({
                             )}
                         </div>
                     </div>
-                )}
+                    );
+                })()}
 
                 {/* TAB 3: CLAN RULES */}
                 {activeTab === 'edicts' && (
                     <div className="flex-1 overflow-y-auto p-6">
                         <div className="max-w-4xl mx-auto">
-                            <h2 className="text-xl font-black text-amber-300 mb-1">📜 Clan Rules</h2>
-                            <p className="text-sm text-slate-300 mb-5">Pick your favorite clan rule — switch anytime for free!</p>
+                            <h2 className="text-xl font-black text-amber-300 mb-1">
+                                {isJa ? '📜 国策の選択' : '📜 Clan Rules'}
+                            </h2>
+                            <p className="text-sm text-slate-300 mb-5">
+                                {isJa ? '方針に合わせて国策を選択できます（いつでも無料で変更可能）。' : 'Pick your favorite clan rule — switch anytime for free!'}
+                            </p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {Object.values(CLAN_EDICTS).map(e => {
+                                {Object.keys(CLAN_EDICTS).map(eId => {
+                                    const e = getClanEdictInfo(eId, language);
                                     const isActive = (conquest.edict || 'balanced') === e.id;
                                     return (
                                         <button
                                             key={e.id}
-                                            onClick={() => { triggerSound('click'); setConquest(prev => ({ ...prev, edict: e.id })); notify(`Switched Clan Rule to ${e.name}!`); }}
+                                            onClick={() => {
+                                                triggerSound('click');
+                                                setConquest(prev => ({ ...prev, edict: e.id }));
+                                                notify(isJa ? `国策を「${e.name}」に変更した！` : `Switched Clan Rule to ${e.name}!`);
+                                            }}
                                             className={`p-5 rounded-2xl border-2 text-left transition-all ${isActive
                                                 ? 'bg-amber-950/60 border-amber-400 shadow-lg'
                                                 : 'bg-slate-900/85 border-slate-700 hover:border-slate-500'
@@ -993,7 +1155,7 @@ const EconomyPhase = ({
                                                         {e.jpSub && <div className="text-[10px] font-normal text-slate-400">{e.jpSub}</div>}
                                                     </div>
                                                 </div>
-                                                {isActive && <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-400 text-black font-black">ACTIVE</span>}
+                                                {isActive && <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-400 text-black font-black">{isJa ? '発動中' : 'ACTIVE'}</span>}
                                             </div>
                                             <div className="text-xs font-bold text-emerald-300 mb-1.5">{e.short}</div>
                                             <div className="text-xs text-slate-300">{e.desc}</div>

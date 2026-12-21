@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Sparkles } from 'lucide-react';
-import { KID_QUIZ_QUESTIONS, scoreKidQuiz } from '../../data/kidFriendly.js';
+import { getKidQuizQuestions, scoreKidQuiz } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 
 const QuizPhase = ({
   phase,
+  language = 'en',
   setPhase,
   setUserMBTI,
   setFactorScores
@@ -14,8 +15,10 @@ const QuizPhase = ({
 
   if (phase !== 'quiz') return null;
 
-  const currentQ = KID_QUIZ_QUESTIONS[step] || KID_QUIZ_QUESTIONS[0];
-  const total = KID_QUIZ_QUESTIONS.length;
+  const isJa = language === 'ja';
+  const questions = getKidQuizQuestions(language);
+  const currentQ = questions[step] || questions[0];
+  const total = questions.length;
 
   const handleChoose = (optIdx) => {
     triggerSound('click');
@@ -54,10 +57,10 @@ const QuizPhase = ({
             }}
             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
           >
-            <ArrowLeft size={14} /> Exit to Title
+            <ArrowLeft size={14} /> {isJa ? 'タイトルへ' : 'Exit to Title'}
           </button>
           <span className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-            <Sparkles size={14} /> Question {step + 1} of {total}
+            <Sparkles size={14} /> {isJa ? `第 ${step + 1} 問 / 全 ${total} 問` : `Question ${step + 1} of ${total}`}
           </span>
           <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-bold">
             {currentQ.title}
@@ -96,7 +99,7 @@ const QuizPhase = ({
               step === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:border-slate-400'
             } bg-slate-800 border-slate-700 text-white`}
           >
-            ← Previous
+            {isJa ? '← 前の質問' : '← Previous'}
           </button>
           <div className="flex-1 mx-4 h-2.5 rounded-full bg-slate-800 overflow-hidden">
             <div

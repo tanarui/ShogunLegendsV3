@@ -6,11 +6,12 @@ import {
 import { getRoleColor } from '../utils/gameUtils';
 import { getHeroName } from '../modules/translations';
 import { getSkillTargetMode, calculateDamage, estimateSkillPreview } from '../utils/battleUtils';
-import { ROLE_EXPLAINER } from '../data/kidFriendly.js';
+import { getRoleExplainer } from '../data/kidFriendly.js';
 import { SamuraiSprite } from './SamuraiArt.jsx';
 
-const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, units, activeUnit = null, language }) => {
+const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, units, activeUnit = null, language = 'en' }) => {
   if (!unit) return <div className="w-1/5"></div>;
+  const isJa = language === 'ja';
   const isActor = unit.id === currentActorId;
   const isDead = unit.currentHp <= 0 || unit.isDead;
   const hpRatio = Math.max(0, unit.currentHp / Math.max(1, unit.maxHp));
@@ -49,9 +50,11 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
     if (selectedAction === 'attack') {
       const preview = calculateDamage(activeUnit, unit, units, { deterministic: true });
       wouldKill = (unit.currentHp - preview.damage) <= 0;
-      previewBadge = wouldKill ? `KILL (~${preview.damage})` : `HIT (~${preview.damage})`;
+      previewBadge = wouldKill
+        ? (isJa ? `撃破！（約${preview.damage}）` : `KILL (~${preview.damage})`)
+        : (isJa ? `攻撃（約${preview.damage}）` : `HIT (~${preview.damage})`);
     } else if (selectedAction === 'skill') {
-      const sp = estimateSkillPreview(activeUnit, unit, units);
+      const sp = estimateSkillPreview(activeUnit, unit, units, language);
       if (sp) {
         wouldKill = sp.wouldKill;
         previewBadge = sp.label;
@@ -66,15 +69,26 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
   }
 
   const displayName = unit.mbti
-    ? (unit.name.startsWith('Elite ') ? `Elite ${getHeroName(unit.mbti, language)}` : unit.name.startsWith('👹 ') ? `👹 ${getHeroName(unit.mbti, language)}` : getHeroName(unit.mbti, language))
+    ? (unit.name.startsWith('Elite ')
+        ? (isJa ? `精鋭・${getHeroName(unit.mbti, language)}` : `Elite ${getHeroName(unit.mbti, language)}`)
+        : unit.name.startsWith('👹 ')
+          ? `👹 ${getHeroName(unit.mbti, language)}`
+          : getHeroName(unit.mbti, language))
     : unit.name;
 
-  const roleShort = {
-    Warlord: '⚔️ War',
-    Duelist: '⚡ Duel',
-    Guardian: '🛡️ Guard',
-    Tactician: '✨ Magic'
-  }[unit.role] || unit.role;
+  const roleShort = isJa
+    ? ({
+        Warlord: '⚔️ 猛将',
+        Duelist: '⚡ 剣豪',
+        Guardian: '🛡️ 守護',
+        Tactician: '✨ 軍師'
+      }[unit.role] || unit.role)
+    : ({
+        Warlord: '⚔️ War',
+        Duelist: '⚡ Duel',
+        Guardian: '🛡️ Guard',
+        Tactician: '✨ Magic'
+      }[unit.role] || unit.role);
 
   return (
     <motion.div
@@ -100,7 +114,6 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         ${unit.isSentinel ? 'ring-2 ring-orange-400' : ''}
       `}
     >
-      {/* Crisp Hit Flash / Heal Glow Overlay */}
       {unit.anim === 'slash' && (
         <div className="absolute inset-0 rounded-xl bg-red-400/35 pointer-events-none z-30 animate-ping" style={{ animationDuration: '0.28s' }} />
       )}
@@ -108,7 +121,7 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         <div className="absolute inset-0 rounded-xl bg-emerald-400/30 pointer-events-none z-30" />
       )}
 
-      {/* High-Contrast Floating Damage / Heal / Chance Step Popup (auto-fades cleanly & never sticks on KO!) */}
+      {/* Floating Damage / Heal Popup */}
       <AnimatePresence>
         {unit.floatingText && (
           <motion.div
@@ -124,17 +137,23 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         )}
       </AnimatePresence>
 
-      {/* Clear Targeting Reticle Banner (works for Attack AND ALL Skills!) */}
+      {/* Targeting Reticle Banner */}
       {isTargetable && (
         <div className={`absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap shadow-lg flex items-center gap-1 border ${wouldKill ? 'bg-red-600 border-yellow-300 text-white animate-bounce' : skillMode === 'ally' ? 'bg-emerald-600 border-emerald-200 text-white animate-pulse' : 'bg-red-700 border-red-200 text-white animate-pulse'}`}>
-          {wouldKill ? <><Skull size={11} /> {previewBadge}</> : skillMode === 'ally' ? (previewBadge || '💚 HEAL') : previewBadge ? <>🎯 {previewBadge}</> : <>🎯 TARGET</>}
+          {wouldKill
+            ? <><Skull size={11} /> {previewBadge}</>
+            : skillMode === 'ally'
+              ? (previewBadge || (isJa ? '💚 回復' : '💚 HEAL'))
+              : previewBadge
+                ? <>🎯 {previewBadge}</>
+                : <>🎯 {isJa ? '攻撃対象' : 'TARGET'}</>}
         </div>
       )}
 
       {/* Crown / Demon Lord / Sentinel Badges */}
       {unit.isSentinel && (
         <div className="absolute -top-2.5 left-2 z-20 text-orange-400 bg-slate-950 rounded-full px-1.5 py-0.5 text-[9px] font-black border border-orange-500 flex items-center gap-0.5">
-          <Target size={10} /> TAUNT
+          <Target size={10} /> {isJa ? '挑発' : 'TAUNT'}
         </div>
       )}
       {unit.isDemonLord ? (
@@ -143,23 +162,23 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         <div className="absolute -top-2.5 right-1 z-20 text-amber-400"><Crown size={15} fill="currentColor" /></div>
       )}
 
-      {/* Top Row: Clear Role Badge, Level, Weather Boost */}
+      {/* Top Row: Role Badge, Level, Weather Boost */}
       <div className="flex w-full justify-between items-center text-[9px] z-10">
         <span
           className={`px-1.5 py-0.5 rounded font-bold border border-current ${getRoleColor(unit.role, false)} bg-black/50`}
-          title={ROLE_EXPLAINER[unit.role]?.tip}
+          title={getRoleExplainer(unit.role, language)?.tip}
         >
           {roleShort}
         </span>
         <div className="flex items-center gap-1">
           <span className="font-mono bg-amber-950 text-amber-300 px-1 rounded border border-amber-500/40">Lv.{unit.level || 1}</span>
-          {factorImpact > 5 && <span className="text-emerald-300 font-black bg-emerald-950/90 px-1 rounded border border-emerald-500/50" title="Powered up by today's Battlefield Elements!">🔥</span>}
-          {factorImpact < -5 && <span className="text-sky-300 font-black bg-slate-900 px-1 rounded border border-sky-500/40" title="Slightly weakened by today's Battlefield Elements">❄️</span>}
-          {unit.hasHyped && <Flame size={12} className="text-amber-400 animate-pulse" title="Bonus Turn!" />}
+          {factorImpact > 5 && <span className="text-emerald-300 font-black bg-emerald-950/90 px-1 rounded border border-emerald-500/50" title={isJa ? '戦場の陰陽により強化中' : "Powered up by today's Battlefield Elements!"}>🔥</span>}
+          {factorImpact < -5 && <span className="text-sky-300 font-black bg-slate-900 px-1 rounded border border-sky-500/40" title={isJa ? '戦場の陰陽によりやや弱体' : "Slightly weakened by today's Battlefield Elements"}>❄️</span>}
+          {unit.hasHyped && <Flame size={12} className="text-amber-400 animate-pulse" title={isJa ? '再行動中！' : 'Bonus Turn!'} />}
         </div>
       </div>
 
-      {/* Center: UNIQUE SD Samurai Tactical Sprite! */}
+      {/* Center: JRPG Pixel Art Samurai Sprite */}
       <div className="relative flex flex-col items-center justify-center my-0.5">
         <SamuraiSprite
           role={unit.role}
@@ -169,16 +188,27 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
           flip={!unit.isPlayer}
           isDead={isDead}
         />
-        {/* Status Chips */}
         <div className="flex items-center gap-1 -mt-1">
-          {unit.isGuarding && !isDead && <span className="text-[8px] bg-blue-900/95 text-blue-100 px-1.5 rounded border border-blue-400/60 font-bold" title="Blocking! Takes 50% less damage.">🛡️ BLOCK</span>}
-          {protectedByGuard && !isDead && <span className="text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title="Adjacent Guardian reduces basic attacks by 40%!">Protected</span>}
-          {unit.status === 'stun' && !isDead && <span className="text-[8px] bg-yellow-400 text-black px-1.5 rounded font-black">⚡ STUN</span>}
+          {unit.isGuarding && !isDead && (
+            <span className="text-[8px] bg-blue-900/95 text-blue-100 px-1.5 rounded border border-blue-400/60 font-bold" title={isJa ? '防御中：被ダメージ40%軽減' : 'Blocking! Takes 40% less damage.'}>
+              {isJa ? '🛡️ 防御中' : '🛡️ BLOCK'}
+            </span>
+          )}
+          {protectedByGuard && !isDead && (
+            <span className="text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title={isJa ? '隣接する守護が通常攻撃の被ダメージを30%軽減' : 'Adjacent Guardian reduces basic attacks by 30%!'}>
+              {isJa ? 'かばう' : 'Protected'}
+            </span>
+          )}
+          {unit.status === 'stun' && !isDead && (
+            <span className="text-[8px] bg-yellow-400 text-black px-1.5 rounded font-black">
+              {isJa ? '⚡ 気絶' : '⚡ STUN'}
+            </span>
+          )}
           {unit.buffs?.length > 0 && !isDead && <TrendingUp size={11} className="text-emerald-400" />}
         </div>
       </div>
 
-      {/* Bottom: Clean Name + Bold HP & MP Bars */}
+      {/* Bottom: Name + HP & MP Bars */}
       <div className="w-full space-y-1">
         <div className="text-[11px] font-bold text-white text-center truncate leading-tight">
           {displayName}
