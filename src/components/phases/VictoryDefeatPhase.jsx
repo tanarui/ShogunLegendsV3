@@ -128,8 +128,8 @@ const VictoryDefeatPhase = ({
                   </div>
                   {isCampaignMode && (
                     <div className="mt-1 flex items-center gap-2">
-                      <div className="flex-1 h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
-                        <div className="h-full bg-gradient-to-r from-purple-500 to-amber-400 transition-all duration-500" style={{ width: `${pct}%` }} />
+                      <div className="flex-1 min-w-[90px] h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+                        <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-amber-400" style={{ width: `${Math.max(pct, (st.exp || 0) > 0 ? 4 : 0)}%` }} />
                       </div>
                       <span className="text-[10px] font-mono text-purple-300 shrink-0">{st.exp || 0}/{nextNeed} EXP</span>
                     </div>

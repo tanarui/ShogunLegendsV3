@@ -164,12 +164,18 @@ export const getShortHeroName = (heroKey, fallbackName = '', lang = 'en') => {
   return parts.length > 1 ? parts[parts.length - 1] : parts[0];
 };
 
+const EN_INITIALS_OVERRIDES = {
+  ESFJ_2: 'KJ', // Katakura Kojuro (distinct from Kuroda Kanbei)
+  INTP_2: 'KB'  // Kuroda Kanbei
+};
+
 // Unique 2-letter initials (or 2 Japanese chars) for the 5x5 Team Puzzle grid
 export const getHeroInitials = (heroKey, fallbackName = '', lang = 'en') => {
   if (lang === 'ja') {
     if (heroKey && JA_INITIALS_OVERRIDES[heroKey]) return JA_INITIALS_OVERRIDES[heroKey];
     return (fallbackName || heroKey || '武将').slice(0, 2);
   }
+  if (heroKey && EN_INITIALS_OVERRIDES[heroKey]) return EN_INITIALS_OVERRIDES[heroKey];
   if (!fallbackName) return (heroKey || 'HR').slice(0, 2).toUpperCase();
   const parts = fallbackName.trim().split(/\s+/);
   if (parts.length >= 2) {

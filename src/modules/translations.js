@@ -175,7 +175,7 @@ export const translations = {
     elementsNeutral: "The elements remain neutral to your current exposure.",
     enterBattlefield: "Enter Battlefield",
     omyoForcesImpacting: "OMYO FORCES IMPACTING BATTLEFIELD",
-    omyoForcesSubtitle: "陰陽の気が戦場に影響する",
+    omyoForcesSubtitle: "How today's Omyo winds boost or weaken each hero's stats",
     factorReturnsExposures: "Factor Returns & Exposures",
     yourTeamExposure: "Your Team Exposure",
     enemyTeamExposure: "Enemy Team Exposure",
@@ -195,7 +195,7 @@ export const translations = {
     mp: "MP",
     attack: "Attack",
     skill: "Skill",
-    guard: "Guard",
+    guard: "Defend",
     wait: "Wait",
     battleLog: "Battle Log",
     

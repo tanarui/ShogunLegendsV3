@@ -86,7 +86,8 @@ export const calculateDamage = (attacker, target, allUnits = [], options = {}) =
         isSkill = false,
         guaranteedCrit = false,
         flatDamage = null,
-        deterministic = false
+        deterministic = false,
+        minRoll = false
     } = options;
 
     const actorStats = getEffectiveStats(attacker);
@@ -96,7 +97,7 @@ export const calculateDamage = (attacker, target, allUnits = [], options = {}) =
     if (flatDamage !== null) {
         rawDmg = flatDamage;
     } else {
-        const variance = deterministic ? 1.0 : (0.92 + Math.random() * 0.16);
+        const variance = minRoll ? 0.92 : (deterministic ? 1.0 : (0.92 + Math.random() * 0.16));
         const effDef = targetStats.def * (1 - ignoreDefRatio);
         rawDmg = (actorStats.atk * multiplier * variance) - (effDef * 0.4);
     }

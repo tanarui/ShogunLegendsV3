@@ -260,9 +260,9 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
       />
       <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-400/45 to-transparent pointer-events-none" />
 
-      {/* Readable scrollable battle feed (tucked away during active clash FX!) */}
+      {/* Readable scrollable battle feed (fully hidden during active clash FX so animations never collide with text!) */}
       {battleLog.length > 0 && (
-        <div className={`absolute left-2 sm:left-3 bottom-1 sm:bottom-1.5 z-10 max-w-[94%] sm:max-w-[44%] space-y-0.5 bg-slate-950/85 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-slate-800/90 transition-opacity duration-150 max-h-16 sm:max-h-20 overflow-y-auto ${battleFx ? 'opacity-15 pointer-events-none' : 'opacity-95'}`}>
+        <div className={`absolute left-2 sm:left-3 bottom-1 sm:bottom-1.5 z-10 max-w-[94%] sm:max-w-[44%] space-y-0.5 bg-slate-950/85 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg border border-slate-800/90 transition-opacity duration-150 max-h-16 sm:max-h-20 overflow-y-auto ${battleFx ? 'opacity-0 pointer-events-none' : 'opacity-95'}`}>
           {battleLog.slice(-4).map((line, idx, arr) => (
             <div
               key={`${idx}-${line.slice(0, 14)}`}
@@ -377,14 +377,14 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
                     size={62}
                     flip={!isPlayerAttack}
                   />
-                  <div className="hidden sm:block text-left">
-                    <div className="text-[11px] font-black uppercase text-amber-300">{battleFx.skillName || (isJa ? '攻撃' : 'Strike')}</div>
-                    <div className="text-xs font-black text-white">{battleFx.attacker?.name}</div>
+                  <div className="hidden sm:block text-left max-w-[125px]">
+                    <div className="text-[11px] font-black uppercase text-amber-300 truncate">{battleFx.skillName || (isJa ? '攻撃' : 'Strike')}</div>
+                    <div className="text-xs font-black text-white truncate">{battleFx.attacker?.name}</div>
                   </div>
                 </motion.div>
 
                 {/* Center Slash Arc & High-Contrast Floating Damage Burst */}
-                <div className="relative flex items-center justify-center min-w-[130px]">
+                <div className="relative flex items-center justify-center min-w-[148px]">
                   <motion.svg
                     width="96"
                     height="68"
@@ -411,7 +411,7 @@ export const BattleClashStage = ({ battleFx, battleLog = [], language = 'en' }) 
                     initial={{ y: 12, scale: 0.6, opacity: 0 }}
                     animate={{ y: -6, scale: battleFx.isCrit ? 1.32 : 1.12, opacity: 1 }}
                     transition={{ duration: 0.25 }}
-                    className={`absolute font-black text-2xl sm:text-3xl px-2.5 py-0.5 rounded-full bg-black/70 border whitespace-nowrap shadow-xl ${battleFx.isCrit ? 'text-yellow-300 border-yellow-400' : 'text-white border-red-400/70'}`}
+                    className={`absolute font-black px-2.5 py-0.5 rounded-full bg-black/80 border whitespace-nowrap shadow-xl ${battleFx.type === 'aoe' ? 'text-sm sm:text-lg' : 'text-2xl sm:text-3xl'} ${battleFx.isCrit ? 'text-yellow-300 border-yellow-400' : 'text-white border-red-400/70'}`}
                   >
                     {battleFx.label}
                   </motion.div>

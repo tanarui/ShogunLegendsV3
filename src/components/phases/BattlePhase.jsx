@@ -128,6 +128,11 @@ const BattlePhase = ({
                 {t('omyoForcesImpacting', language)}
               </h1>
               <p className="text-slate-400 italic text-sm">{t('omyoForcesSubtitle', language)}</p>
+              <p className="text-[11px] text-indigo-300/90 mt-1">
+                {isJa
+                  ? '鉄山・静水→防御/HP · 疾風・迅雷→攻撃/素早さ · 龍炎・陽恵・清流→攻撃/MP/HP · 大地→HP/防御'
+                  : 'Quality/LowVol → DEF & HP · Momentum/Size → ATK & SPD · Growth/Yield/Liquidity → ATK, MP & HP · Value → HP & DEF'}
+              </p>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -454,9 +459,10 @@ const BattlePhase = ({
                             <Radar
                               name="Factor Return"
                               dataKey="returnValue"
-                              stroke="none"
+                              stroke="#10B981"
                               fill="none"
-                              strokeWidth={0}
+                              strokeWidth={1.5}
+                              strokeDasharray="3 3"
                               dot={(props) => {
                                 const { payload, cx, cy } = props;
                                 const returnPercent = payload.returnPercent;
@@ -575,9 +581,9 @@ const BattlePhase = ({
               <>
                 <p><b className="text-orange-400">🔥 Bonus Turn (Chance Step):</b> Knocking out an enemy gives that hero 1 extra action right away!</p>
                 <p><b className="text-emerald-400">🤝 Team Combo (Wa Link-Up):</b> Best friends (61+ Friendship from Tea House!) automatically jump in for a bonus combo hit!</p>
-                <p><b className="text-sky-400">🛡️ Guardian Shield:</b> Guardians automatically protect teammates standing next to them. Click <b>Guard</b> to taunt enemies &amp; gain +15 MP!</p>
+                <p><b className="text-sky-400">🛡️ Tank Cover &amp; Defend:</b> Tanks automatically cover adjacent teammates (-30% basic attack DMG). Click <b>Defend</b> for -40% DMG &amp; +15 MP!</p>
                 <p><b className="text-yellow-300">⚡ Holy &amp; Stun Skills:</b> Holy attacks ignore enemy armor. Stun makes an enemy skip their next turn!</p>
-                <p><b className="text-emerald-300">🔥 / ❄️ Weather Icons:</b> Heroes with 🔥 are powered up by today&apos;s Battlefield Elements!</p>
+                <p><b className="text-emerald-300">🔥 / ❄️ Omyo Icons:</b> 🔥 means today&apos;s Omyo winds boost this hero; ❄️ means they face a stat headwind.</p>
                 <p><b className="text-red-400">💔 Protect Your Leader:</b> If a team&apos;s Crown Leader falls, their squad loses a bit of Attack &amp; Defense.</p>
                 <div className="text-center pt-2 text-amber-300 font-bold">Tap anywhere to jump back in!</div>
               </>
@@ -685,7 +691,7 @@ const BattlePhase = ({
               ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
                   ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click an ALLY below to heal!')
                   : (isJa ? '⭐ 奥義の対象となる敵を選択してください' : '⭐ Click an ENEMY to unleash Skill!'))
-              : (isJa ? '👆 敵をタップで攻撃（下で奥義・防御）' : '👆 Tap any enemy to Attack — or Skill / Guard below')}
+              : (isJa ? '👆 敵をタップで攻撃（下で奥義・防御）' : '👆 Tap any enemy to Attack — or Skill / Defend below')}
           </div>
         )}
         {units.filter(u => !u.isPlayer).map((u) => (

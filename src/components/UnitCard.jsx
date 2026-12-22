@@ -43,16 +43,21 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
     (idx < allies.length - 1 && allies[idx + 1].isGuarding && allies[idx + 1].role === 'Guardian' && allies[idx + 1].currentHp > 0)
   );
 
-  // Damage / Skill / Heal / Kill preview when selecting ANY target!
+  // Damage / Skill / Heal / Guaranteed-Kill preview when selecting ANY target!
   let previewBadge = null;
   let wouldKill = false;
+  let likelyKill = false;
   if (isTargetable && activeUnit && activeUnit.isPlayer) {
     if (selectedAction === 'attack') {
       const preview = calculateDamage(activeUnit, unit, units, { deterministic: true });
-      wouldKill = (unit.currentHp - preview.damage) <= 0;
+      const minPrev = calculateDamage(activeUnit, unit, units, { minRoll: true });
+      wouldKill = (unit.currentHp - minPrev.damage) <= 0;
+      likelyKill = !wouldKill && (unit.currentHp - preview.damage) <= 0;
       previewBadge = wouldKill
-        ? (isJa ? `撃破！（約${preview.damage}）` : `KILL (~${preview.damage})`)
-        : (isJa ? `攻撃（約${preview.damage}）` : `HIT (~${preview.damage})`);
+        ? (isJa ? `確殺！（約${preview.damage}）` : `KILL (~${preview.damage})`)
+        : likelyKill
+          ? (isJa ? `撃破圏（約${preview.damage}）` : `CLOSE (~${preview.damage})`)
+          : (isJa ? `攻撃（約${preview.damage}）` : `HIT (~${preview.damage})`);
     } else if (selectedAction === 'skill') {
       const sp = estimateSkillPreview(activeUnit, unit, units, language);
       if (sp) {
@@ -86,7 +91,7 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
     : ({
         Warlord: '⚔️ War',
         Duelist: '⚡ Duel',
-        Guardian: '🛡️ Guard',
+        Guardian: '🛡️ Tank',
         Tactician: '✨ Magic'
       }[unit.role] || unit.role);
 
@@ -144,14 +149,16 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
 
       {/* Targeting Reticle Banner */}
       {isTargetable && (
-        <div className={`absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap shadow-lg flex items-center gap-1 border ${wouldKill ? 'bg-red-600 border-yellow-300 text-white animate-bounce' : skillMode === 'ally' ? 'bg-emerald-600 border-emerald-200 text-white animate-pulse' : 'bg-red-700 border-red-200 text-white animate-pulse'}`}>
+        <div className={`absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 px-2.5 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap shadow-lg flex items-center gap-1 border ${wouldKill ? 'bg-red-600 border-yellow-300 text-white animate-bounce' : likelyKill ? 'bg-amber-600 border-yellow-200 text-white animate-pulse' : skillMode === 'ally' ? 'bg-emerald-600 border-emerald-200 text-white animate-pulse' : 'bg-red-700 border-red-200 text-white animate-pulse'}`}>
           {wouldKill
             ? <><Skull size={11} /> {previewBadge}</>
-            : skillMode === 'ally'
-              ? (previewBadge || (isJa ? '💚 回復' : '💚 HEAL'))
-              : previewBadge
-                ? <>🎯 {previewBadge}</>
-                : <>🎯 {isJa ? '攻撃対象' : 'TARGET'}</>}
+            : likelyKill
+              ? <>⚡ {previewBadge}</>
+              : skillMode === 'ally'
+                ? (previewBadge || (isJa ? '💚 回復' : '💚 HEAL'))
+                : previewBadge
+                  ? <>🎯 {previewBadge}</>
+                  : <>🎯 {isJa ? '攻撃対象' : 'TARGET'}</>}
         </div>
       )}
 
@@ -214,8 +221,8 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
             </span>
           )}
           {protectedByGuard && !isDead && (
-            <span className="text-[7px] sm:text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title={isJa ? '隣接する守護が通常攻撃の被ダメージを30%軽減' : 'Adjacent Guardian reduces basic attacks by 30%!'}>
-              {isJa ? 'かばう' : 'Guard'}
+            <span className="text-[7px] sm:text-[8px] bg-blue-950/95 text-blue-300 px-1 rounded border border-blue-500/30" title={isJa ? '隣接する守護が通常攻撃の被ダメージを30%軽減' : 'Adjacent Tank reduces basic attacks by 30%!'}>
+              {isJa ? 'かばう' : 'Cover'}
             </span>
           )}
           {unit.status === 'stun' && !isDead && (

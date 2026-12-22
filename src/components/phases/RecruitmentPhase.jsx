@@ -100,22 +100,13 @@ const RecruitmentPhase = ({
                 {isJa ? '編成：' : 'Team: '}
                 <b className={placedUnits.length >= 5 ? 'text-emerald-400' : 'text-amber-300'}>{placedUnits.length}/5</b>
               </span>
-              {omyoState?.currentRegime && (
-                hasOmyoji ? (
-                  <span className="bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-1 rounded-lg text-xs text-indigo-200">
-                    🔮 {omyoState.currentRegime.icon} {getRegimeDisplayName(omyoState.currentRegime, language)}
-                    {placedUnits.length > 0 && squadFit && (
-                      <b className={`ml-1.5 ${squadFit.color}`}>· {squadFit.label}</b>
-                    )}
-                  </span>
-                ) : (
-                  <span
-                    className="bg-purple-950/70 border border-purple-500/40 px-2.5 py-1 rounded-lg text-xs text-purple-200"
-                    title={isJa ? '中盤で陰陽師を招聘すると、戦場の陰陽と部隊相性が可視化されます' : 'Recruit an Omyo-ji in Mid-Phase to foresee Battlefield Omyo & Squad Fit!'}
-                  >
-                    🔮 {isJa ? '陰陽不明（中盤で陰陽師を招聘すると解放）' : 'Omyo Veiled (Recruit Omyo-ji Mid-Phase)'}
-                  </span>
-                )
+              {omyoState?.currentRegime && hasOmyoji && (
+                <span className="bg-indigo-950/80 border border-indigo-500/40 px-2.5 py-1 rounded-lg text-xs text-indigo-200">
+                  🔮 {omyoState.currentRegime.icon} {getRegimeDisplayName(omyoState.currentRegime, language)}
+                  {placedUnits.length > 0 && squadFit && (
+                    <b className={`ml-1.5 ${squadFit.color}`}>· {squadFit.label}</b>
+                  )}
+                </span>
               )}
             </div>
           </div>
@@ -131,16 +122,15 @@ const RecruitmentPhase = ({
                 >
                   <Shield size={13} /> {isJa ? 'バランス編成' : 'Balanced'}
                 </button>
-                <button
-                  disabled={!hasOmyoji}
-                  onClick={() => { if (!hasOmyoji) return; triggerSound('cozy'); autoFillTeam('omyo'); }}
-                  className={`px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors ${hasOmyoji ? 'bg-indigo-700 hover:bg-indigo-600 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'}`}
-                  title={hasOmyoji
-                    ? (isJa ? '今期の陰陽に最も適した武将を自動編成' : "Auto-pick heroes powered up by today's Magic Season")
-                    : (isJa ? '🔒 中盤で陰陽師を招聘すると解放' : '🔒 Recruit an Omyo-ji in Mid-Phase to unlock!')}
-                >
-                  <Flame size={13} /> {hasOmyoji ? (isJa ? '陰陽重視' : 'Best Elements') : (isJa ? '🔒 要・陰陽師' : '🔒 Needs Omyo-ji')}
-                </button>
+                {hasOmyoji && (
+                  <button
+                    onClick={() => { triggerSound('cozy'); autoFillTeam('omyo'); }}
+                    className="px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors bg-indigo-700 hover:bg-indigo-600 text-white"
+                    title={isJa ? '今期の陰陽に最も適した武将を自動編成' : "Auto-pick heroes powered up by today's Magic Season"}
+                  >
+                    <Flame size={13} /> {isJa ? '陰陽重視' : 'Best Elements'}
+                  </button>
+                )}
                 <button
                   onClick={() => { triggerSound('cozy'); autoFillTeam('wa'); }}
                   className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
@@ -186,8 +176,8 @@ const RecruitmentPhase = ({
             <div>
               <b className="text-amber-300">{isJa ? '自動編成：' : 'Fastest Start:'}</b>{' '}
               {isJa
-                ? '「バランス編成」「陰陽重視」「絆重視」を押せば、ワンクリックで5名の部隊を自動編成できます。'
-                : 'Tap Balanced, Best Elements, or Best Friends above to build a cool 5-hero team in 1 click!'}
+                ? (hasOmyoji ? '「バランス編成」「陰陽重視」「絆重視」を押せば、ワンクリックで5名の部隊を自動編成できます。' : '「バランス編成」「絆重視」を押せば、ワンクリックで5名の部隊を自動編成できます。')
+                : (hasOmyoji ? 'Tap Balanced, Best Elements, or Best Friends above to build a 5-hero squad in 1 click!' : 'Tap Balanced or Best Friends above to build a 5-hero squad in 1 click!')}
             </div>
             <div>
               <b className="text-blue-300">{isJa ? '4兵種の特徴：' : 'Team Roles:'}</b>{' '}
@@ -402,13 +392,15 @@ const RecruitmentPhase = ({
                   const isSelected = selectedRecruit?.mbti === c.mbti;
                   const isWaitingLeader = !hasLeader && !c.isLeader;
                   const badge = getPersonalityBadge(c.mbti, language);
-                  const waLabel = wa.text.includes('Perfect')
-                    ? (isJa ? '💚 相性抜群' : '💚 Best Buddy')
-                    : wa.text.includes('Great')
-                      ? (isJa ? '✨ 相性良好' : '✨ Good Friend')
-                      : wa.text.includes('Bad')
-                        ? (isJa ? '💢 好敵手' : '💢 Rival')
-                        : (isJa ? '🙂 普通' : '🙂 Neutral');
+                  const waLabel = c.isLeader || c.mbti === userMBTI
+                    ? (isJa ? '👑 総大将' : '👑 Leader')
+                    : wa.text.includes('Perfect')
+                      ? (isJa ? '💚 相性抜群' : '💚 Best Buddy')
+                      : wa.text.includes('Great')
+                        ? (isJa ? '✨ 相性良好' : '✨ Good Friend')
+                        : wa.text.includes('Bad')
+                          ? (isJa ? '💢 好敵手' : '💢 Rival')
+                          : (isJa ? '🙂 普通' : '🙂 Neutral');
                   return (
                     <div
                       key={c.mbti}
@@ -443,13 +435,14 @@ const RecruitmentPhase = ({
                             {c.isLeader ? '👑 ' : ''}{getHeroName(c.mbti, language)}
                           </div>
                           <div className="text-[9px] text-amber-200/80 truncate">{badge.icon} {badge.label}</div>
-                          <div className="text-[10px] text-amber-300 truncate">★ {getSkillName(c.mbti, language)}</div>
+                          <div className="text-[10px] text-amber-300 truncate">★ {getSkillName(c.mbti, language)} <span className="text-sky-300 font-mono">({c.skillCost}MP)</span></div>
                         </div>
                       </div>
-                      <div className="flex justify-between text-[9px] font-mono bg-black/30 px-2 py-1 rounded">
+                      <div className="flex justify-between text-[9px] font-mono bg-black/30 px-1.5 py-1 rounded">
                         <span className="text-green-400">HP {c.hp}</span>
                         <span className="text-red-400">{isJa ? '攻' : 'ATK'} {c.atk}</span>
                         <span className="text-blue-400">{isJa ? '防' : 'DEF'} {c.def}</span>
+                        <span className="text-amber-300">{isJa ? '速' : 'SPD'} {c.spd}</span>
                       </div>
                     </div>
                   );

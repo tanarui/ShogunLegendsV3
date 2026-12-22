@@ -4,6 +4,7 @@
 
 import { getFactorScoresFromMBTI } from '../utils/gameUtils.js';
 import { REGION_OMYO_AFFINITY } from '../data/mapData.js';
+import { CLAN_ROSTERS } from '../data/gameData.js';
 
 export const FACTORS = ['Quality', 'Momentum', 'Value', 'Growth', 'LowVol', 'Size', 'Yield', 'Liquidity'];
 
@@ -136,12 +137,25 @@ export const createInitialOmyoState = () => {
     cumulativeIndices,
     portfolioIndex: 1.00,
     benchmarkIndex: 1.00,
+    enemyIndices: {
+      ai_takeda: 1.00,
+      ai_uesugi: 1.00,
+      ai_hojo: 1.00,
+      avg: 1.00
+    },
     lastTurnPortfolioReturn: 0,
+    lastTurnEnemyReturn: 0,
     history: [
       {
         turn: 1,
         portfolio: 1.00,
         benchmark: 1.00,
+        enemyAvg: 1.00,
+        takeda: 1.00,
+        uesugi: 1.00,
+        hojo: 1.00,
+        bandLow: 0.96,
+        bandHigh: 1.04,
         regime: regime.name
       }
     ]
@@ -338,7 +352,20 @@ export const evaluateSquadFieldFit = (placedUnits = [], currentReturns = {}, reg
   };
 };
 
-// Advance Omyo state by 1 turn: compound factor indices, squad portfolio vs benchmark, and shift regime periodically
+// Compute weighted single-turn Omyo return for any squad or clan roster
+const computeWeightedOmyoReturn = (roster, turnReturns, scale = 0.6) => {
+  const exp = getSquadFactorExposure(roster);
+  let weightedSum = 0;
+  let weightTotal = 0;
+  FACTORS.forEach(f => {
+    const w = Math.max(0.5, exp[f] || 0);
+    weightedSum += w * (parseFloat(turnReturns?.[f] || 0) * scale);
+    weightTotal += w;
+  });
+  return weightTotal > 0 ? weightedSum / weightTotal : 0;
+};
+
+// Advance Omyo state by 1 turn: compound factor indices, squad portfolio vs enemy clans & growth bands, and shift regime periodically
 export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edict = 'balanced', nextTurnNumber = 2) => {
   const base = prevOmyo || createInitialOmyoState();
   // Shift macro regime every 2 turns so players can actually plan & adapt their squad!
@@ -359,21 +386,30 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
   });
 
   const benchmarkReturn = benchmarkSum / FACTORS.length;
-
-  const squadExp = getSquadFactorExposure(placedUnits);
-  let weightedSum = 0;
-  let weightTotal = 0;
-  FACTORS.forEach(f => {
-    const w = Math.max(0.5, squadExp[f] || 0);
-    weightedSum += w * (parseFloat(turnReturns[f] || 0) * 0.6);
-    weightTotal += w;
-  });
-
   const shrineAlpha = shrineCount * 0.012;
-  const portfolioReturn = (weightTotal > 0 ? weightedSum / weightTotal : benchmarkReturn) + shrineAlpha;
+  const portfolioReturn = (placedUnits && placedUnits.length > 0
+    ? computeWeightedOmyoReturn(placedUnits, turnReturns, 0.6)
+    : benchmarkReturn) + shrineAlpha;
+
+  const prevEnemies = base.enemyIndices || { ai_takeda: 1.00, ai_uesugi: 1.00, ai_hojo: 1.00, avg: 1.00 };
+  const takedaRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_takeda || [], turnReturns, 0.6);
+  const uesugiRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_uesugi || [], turnReturns, 0.6);
+  const hojoRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_hojo || [], turnReturns, 0.6);
+
+  const nextTakeda = Math.max(0.75, Math.round((prevEnemies.ai_takeda || 1.0) * (1 + takedaRet) * 1000) / 1000);
+  const nextUesugi = Math.max(0.75, Math.round((prevEnemies.ai_uesugi || 1.0) * (1 + uesugiRet) * 1000) / 1000);
+  const nextHojo = Math.max(0.75, Math.round((prevEnemies.ai_hojo || 1.0) * (1 + hojoRet) * 1000) / 1000);
+  const nextEnemyAvg = Math.round(((nextTakeda + nextUesugi + nextHojo) / 3) * 1000) / 1000;
+  const enemyAvgRet = (takedaRet + uesugiRet + hojoRet) / 3;
 
   const nextPortfolioIndex = Math.max(0.75, Math.round((base.portfolioIndex || 1.0) * (1 + portfolioReturn) * 1000) / 1000);
   const nextBenchmarkIndex = Math.max(0.75, Math.round((base.benchmarkIndex || 1.0) * (1 + benchmarkReturn) * 1000) / 1000);
+
+  // Smooth long-term growth envelope (±1σ compounding band around neutral trajectory)
+  const stepN = Math.max(1, nextTurnNumber - 1);
+  const bandSpread = Math.min(0.32, 0.045 * Math.sqrt(stepN));
+  const bandLow = Number(Math.max(0.72, nextBenchmarkIndex - bandSpread).toFixed(2));
+  const bandHigh = Number((nextBenchmarkIndex + bandSpread).toFixed(2));
 
   const nextHistory = [
     ...(base.history || []),
@@ -381,6 +417,12 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
       turn: nextTurnNumber,
       portfolio: Number(nextPortfolioIndex.toFixed(2)),
       benchmark: Number(nextBenchmarkIndex.toFixed(2)),
+      enemyAvg: Number(nextEnemyAvg.toFixed(2)),
+      takeda: Number(nextTakeda.toFixed(2)),
+      uesugi: Number(nextUesugi.toFixed(2)),
+      hojo: Number(nextHojo.toFixed(2)),
+      bandLow,
+      bandHigh,
       regime: nextRegime.name
     }
   ].slice(-25);
@@ -392,7 +434,130 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
     cumulativeIndices: nextIndices,
     portfolioIndex: nextPortfolioIndex,
     benchmarkIndex: nextBenchmarkIndex,
+    enemyIndices: {
+      ai_takeda: nextTakeda,
+      ai_uesugi: nextUesugi,
+      ai_hojo: nextHojo,
+      avg: nextEnemyAvg
+    },
     lastTurnPortfolioReturn: Math.round(portfolioReturn * 1000) / 10,
+    lastTurnEnemyReturn: Math.round(enemyAvgRet * 1000) / 10,
     history: nextHistory
+  };
+};
+
+// Build Recharts-ready series combining historical turns + 4-turn projected long-term growth bands
+// plus current-turn 8-factor exposure comparison (Your Squad vs Active Enemy Clans)
+export const buildOmyoChronicleChartData = (omyoState, placedUnits = [], activeRivals = ['ai_takeda', 'ai_uesugi', 'ai_hojo']) => {
+  const base = omyoState || createInitialOmyoState();
+  const rawHistory = base.history && base.history.length > 0 ? base.history : createInitialOmyoState().history;
+  const rivals = activeRivals && activeRivals.length > 0 ? activeRivals : ['ai_takeda', 'ai_uesugi', 'ai_hojo'];
+
+  // Historical points
+  const growthSeries = rawHistory.map((h, idx) => {
+    const bench = Number((h.benchmark ?? 1.0).toFixed(2));
+    const stepN = Math.max(1, (h.turn || idx + 1) - 1);
+    const spread = Math.min(0.32, 0.045 * Math.sqrt(stepN));
+    const low = Number((h.bandLow ?? Math.max(0.72, bench - spread)).toFixed(2));
+    const high = Number((h.bandHigh ?? (bench + spread)).toFixed(2));
+    const enemyVal = Number((
+      h.enemyAvg ??
+      (((h.takeda ?? bench) + (h.uesugi ?? bench) + (h.hojo ?? bench)) / 3)
+    ).toFixed(2));
+    return {
+      label: `T${h.turn}`,
+      turn: h.turn,
+      isForecast: false,
+      you: Number((h.portfolio ?? 1.0).toFixed(2)),
+      enemy: enemyVal,
+      takeda: Number((h.takeda ?? enemyVal).toFixed(2)),
+      uesugi: Number((h.uesugi ?? enemyVal).toFixed(2)),
+      hojo: Number((h.hojo ?? enemyVal).toFixed(2)),
+      benchmark: bench,
+      bandBase: low,
+      bandSpan: Number(Math.max(0.01, high - low).toFixed(2)),
+      bandLow: low,
+      bandHigh: high,
+      youProj: idx === rawHistory.length - 1 ? Number((h.portfolio ?? 1.0).toFixed(2)) : null,
+      enemyProj: idx === rawHistory.length - 1 ? enemyVal : null
+    };
+  });
+
+  // Compute expected drift from current squad vs enemy exposure for the 4-turn long-term growth band projection
+  const last = growthSeries[growthSeries.length - 1];
+  const playerExp = getSquadFactorExposure(placedUnits);
+  const enemyCombinedRoster = rivals.flatMap(cid => CLAN_ROSTERS[cid] || []);
+  const enemyExp = getSquadFactorExposure(enemyCombinedRoster);
+
+  const avgPlayerWeight = FACTORS.reduce((s, f) => s + (playerExp[f] || 5), 0) / FACTORS.length;
+  const avgEnemyWeight = FACTORS.reduce((s, f) => s + (enemyExp[f] || 5), 0) / FACTORS.length;
+  // Subtle long-run drift reflecting compounding advantage + current regime tilt
+  const liveReturns = base.currentReturns || {};
+  const livePlayerTilt = computeWeightedOmyoReturn(placedUnits, liveReturns, 0.35);
+  const liveEnemyTilt = computeWeightedOmyoReturn(enemyCombinedRoster, liveReturns, 0.35);
+
+  let pVal = last.you;
+  let eVal = last.enemy;
+  let bVal = last.benchmark;
+  const baseStep = Math.max(1, last.turn - 1);
+
+  for (let k = 1; k <= 4; k++) {
+    const fTurn = last.turn + k;
+    const decay = Math.pow(0.65, k); // Current season tilt fades as future seasons cycle
+    const bStepDrift = 0.012;
+    const pStepDrift = 0.012 + (livePlayerTilt * decay) + ((avgPlayerWeight - 5) * 0.002);
+    const eStepDrift = 0.012 + (liveEnemyTilt * decay) + ((avgEnemyWeight - 5) * 0.002);
+
+    bVal = Number((bVal * (1 + bStepDrift)).toFixed(2));
+    pVal = Number(Math.max(0.75, pVal * (1 + pStepDrift)).toFixed(2));
+    eVal = Number(Math.max(0.75, eVal * (1 + eStepDrift)).toFixed(2));
+
+    const spread = Math.min(0.36, 0.048 * Math.sqrt(baseStep + k));
+    const low = Number(Math.max(0.72, bVal - spread).toFixed(2));
+    const high = Number((bVal + spread).toFixed(2));
+
+    growthSeries.push({
+      label: `T${fTurn}*`,
+      turn: fTurn,
+      isForecast: true,
+      you: null,
+      enemy: null,
+      takeda: null,
+      uesugi: null,
+      hojo: null,
+      benchmark: bVal,
+      bandBase: low,
+      bandSpan: Number(Math.max(0.01, high - low).toFixed(2)),
+      bandLow: low,
+      bandHigh: high,
+      youProj: pVal,
+      enemyProj: eVal
+    });
+  }
+
+  // Factor-by-factor exposure & live turn impact comparison (Your Squad vs Enemy Avg)
+  const exposureData = FACTORS.map(f => {
+    const retPct = Math.round(parseFloat(liveReturns[f] || 0) * 100);
+    const youExp = Number((playerExp[f] || 0).toFixed(1));
+    const eneExp = Number((enemyExp[f] || 0).toFixed(1));
+    return {
+      factor: f,
+      youExp,
+      enemyExp: eneExp,
+      returnPct: retPct,
+      youImpact: Number(((youExp / 10) * retPct).toFixed(1)),
+      enemyImpact: Number(((eneExp / 10) * retPct).toFixed(1))
+    };
+  });
+
+  return {
+    growthSeries,
+    exposureData,
+    latestYou: last.you,
+    latestEnemy: last.enemy,
+    latestBench: last.benchmark,
+    spreadPct: Math.round((last.you - last.enemy) * 100),
+    turnPlayerReturn: base.lastTurnPortfolioReturn || 0,
+    turnEnemyReturn: base.lastTurnEnemyReturn || 0
   };
 };

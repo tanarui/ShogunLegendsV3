@@ -36,7 +36,6 @@ import VictoryDefeatPhase from './components/phases/VictoryDefeatPhase.jsx';
 import PvPEntryPhase from './components/phases/PvPEntryPhase.jsx';
 import ConquestMapPhase from './components/phases/ConquestMapPhase.jsx';
 import EconomyPhase from './components/phases/EconomyPhase.jsx';
-import TeaHousePhase from './components/phases/TeaHousePhase.jsx';
 
 // Import hooks
 import { useProfile } from './hooks/useProfile.js';
@@ -373,7 +372,7 @@ export default function ShogunLegendsV3() {
     return combined.slice(0, 5);
   };
 
-  // Recruit a Castle visitor or regional warrior into availablePool if not already present
+  // Recruit a Castle visitor or regional warrior into owned clan roster + availablePool
   const recruitHeroIntoPool = (heroKey) => {
     if (!heroKey || !CHARACTERS[heroKey]) return null;
     const alreadyInSquad = placedUnits.some(u => u.mbti === heroKey);
@@ -381,6 +380,11 @@ export default function ShogunLegendsV3() {
     if (!alreadyInSquad && !alreadyInPool) {
       setAvailablePool(prev => [{ ...CHARACTERS[heroKey], mbti: heroKey, isLeader: heroKey === userMBTI }, ...prev]);
     }
+    setCastle(prev => {
+      const cur = prev.recruitedHeroes || [];
+      if (cur.includes(heroKey)) return prev;
+      return { ...prev, recruitedHeroes: [heroKey, ...cur] };
+    });
     return CHARACTERS[heroKey];
   };
 
@@ -388,7 +392,8 @@ export default function ShogunLegendsV3() {
     const status = node?.status || 'hostile';
     if (status === 'rogue') return null;
     const roster = CLAN_ROSTERS[status] || CLAN_ROSTERS.hostile;
-    const candidate = roster.find(k => !placedUnits.some(u => u.mbti === k) && !availablePool.some(u => u.mbti === k));
+    const ownedSet = new Set([...placedUnits.map(u => u.mbti), ...(castle.recruitedHeroes || [])]);
+    const candidate = roster.find(k => !ownedSet.has(k));
     return candidate ? recruitHeroIntoPool(candidate) : null;
   };
 
@@ -427,7 +432,7 @@ export default function ShogunLegendsV3() {
     });
     const lesserKnown = PLAYABLE_HERO_KEYS.filter(k => k.includes('_2'));
     const firstVisitor = lesserKnown[Math.floor(Math.random() * lesserKnown.length)] || 'ISFJ_2';
-    setCastle({ grid: [], unlockedSlots: 10, buildings: [], talkedToday: [], visitorKey: firstVisitor, visitorGreeted: false });
+    setCastle({ grid: [], unlockedSlots: 10, buildings: [], recruitedHeroes: [], talkedToday: [], visitorKey: firstVisitor, visitorGreeted: false });
     setRelations({ scores: {}, decayTimer: 0 });
     setOmyoState(createInitialOmyoState());
     setPlacedUnits([]);
@@ -481,7 +486,9 @@ export default function ShogunLegendsV3() {
   // Shared helper to construct player battle units with Campaign progression (Hero Levels, Captain Level, Castle Adjacency, Wa, Compounded Omyo & Edict)
   const buildPlayerBattleUnits = (teamUnits, leaderMBTI, returns, applyCampaignBonuses = true) => {
     const sortedTeam = [...teamUnits].sort((a, b) => a.coreX - b.coreX);
-    const adjBonuses = applyCampaignBonuses ? computeCastleAdjacencyBonuses(castle, relations) : {};
+    const adjBonuses = applyCampaignBonuses
+      ? computeCastleAdjacencyBonuses(castle, relations, sortedTeam.map(u => u.mbti))
+      : {};
     const capLevel = applyCampaignBonuses ? (conquest.captainLevel || 1) : 1;
     const edictMult = applyCampaignBonuses && conquest.edict === 'standing_army' ? 1.10 : 1.0;
     const portfolioMult = applyCampaignBonuses ? ((omyoState?.portfolioIndex || 1.0) * edictMult) : 1.0;
@@ -556,8 +563,13 @@ export default function ShogunLegendsV3() {
     const leaderChanged = Boolean(forceReset || (placedUnits.length > 0 && !placedUnits.some(u => u.mbti === leaderKey)));
     const activePlaced = leaderChanged ? [] : placedUnits;
     const placedSet = new Set(activePlaced.map(u => u.mbti));
+    // Mid-campaign: restrict Squad bench to owned/recruited clan heroes so recruiting Visitors & capturing lands matters!
+    const hasOwnedCampaignRoster = isCampaignMode && !forceReset && Array.isArray(castle.recruitedHeroes) && castle.recruitedHeroes.length > 0;
+    const candidateKeys = hasOwnedCampaignRoster
+      ? Array.from(new Set([...castle.recruitedHeroes, ...activePlaced.map(u => u.mbti)]))
+      : PLAYABLE_HERO_KEYS;
     const pool = shuffleArray(
-      PLAYABLE_HERO_KEYS.filter(k => k !== leaderKey && !placedSet.has(k))
+      candidateKeys.filter(k => k && CHARACTERS[k] && k !== leaderKey && !placedSet.has(k))
     ).map(k => ({ ...CHARACTERS[k], mbti: k }));
 
     const leaderChar = { ...CHARACTERS[leaderKey], mbti: leaderKey, isLeader: true };
@@ -719,7 +731,7 @@ export default function ShogunLegendsV3() {
     // CAMPAIGN FLOW CHECK: If in Conquest Mode (player owns at least 1 province) and not attacking a specific target node
     const ownedCount = (conquest?.nodes || []).filter(n => n.status === 'owned').length;
     if (ownedCount > 0 && !conquest.targetNodeId) {
-      // Auto-build a cozy starter Castle courtyard if Castle is empty so the player has immediate Wa & Farm bonuses and can jump straight to the Map!
+      // Auto-build a cozy starter Castle courtyard + seed starting owned clan roster (5 squad + 3 retainers)
       if ((castle.buildings || []).length === 0 && placedUnits.length > 0) {
         const starterSpots = [[4, 4], [5, 4], [4, 5], [5, 5], [3, 4]];
         const starterHouses = placedUnits.slice(0, 5).map((u, idx) => ({
@@ -729,7 +741,14 @@ export default function ShogunLegendsV3() {
           y: starterSpots[idx][1]
         }));
         starterHouses.push({ type: 'RicePaddy', id: `RicePaddy_start`, x: 3, y: 5, readyToHarvest: true });
-        setCastle(prev => ({ ...prev, buildings: starterHouses }));
+        const squadKeys = placedUnits.map(u => u.mbti);
+        const extraRetainers = shuffleArray(PLAYABLE_HERO_KEYS.filter(k => !squadKeys.includes(k) && k !== castle.visitorKey)).slice(0, 3);
+        const ownedRoster = Array.from(new Set([...squadKeys, ...extraRetainers]));
+        setCastle(prev => ({
+          ...prev,
+          buildings: starterHouses,
+          recruitedHeroes: (prev.recruitedHeroes && prev.recruitedHeroes.length > 0) ? prev.recruitedHeroes : ownedRoster
+        }));
       }
       setPhase('conquest_map');
       return;
@@ -1249,6 +1268,10 @@ export default function ShogunLegendsV3() {
       unit.currentHp = unit.maxHp;
       unit.atk = Math.max(5, Math.floor(unit.atk * statScale));
       unit.def = Math.max(0, Math.floor(unit.def * statScale));
+      // Prevent unfair Turn-1 double-AoE wipes on starter Tier 1–2 neutral castles before slow squads act!
+      if (!isRogue && tier <= 2 && (node.status || 'hostile') === 'hostile') {
+        unit.currentMp = Math.min(unit.currentMp, 15);
+      }
 
       if (unit.role === 'Guardian') unit.isGuarding = true;
       return unit;
@@ -1414,11 +1437,12 @@ export default function ShogunLegendsV3() {
       setRelations(prev => ({ ...(prev || {}), scores: newRelationScores }));
     }
 
-    const lesserKnownVisitors = PLAYABLE_HERO_KEYS.filter(k => k.includes('_2') && k !== castle.visitorKey && !placedUnits.some(u => u.mbti === k));
-    const fallbackVisitors = PLAYABLE_HERO_KEYS.filter(k => k !== castle.visitorKey);
+    const ownedSetForVisitor = new Set([...placedUnits.map(u => u.mbti), ...(castle.recruitedHeroes || [])]);
+    const lesserKnownVisitors = PLAYABLE_HERO_KEYS.filter(k => k.includes('_2') && k !== castle.visitorKey && !ownedSetForVisitor.has(k));
+    const fallbackVisitors = PLAYABLE_HERO_KEYS.filter(k => k !== castle.visitorKey && !ownedSetForVisitor.has(k));
     const nextVisitor = lesserKnownVisitors.length > 0
       ? lesserKnownVisitors[Math.floor(Math.random() * lesserKnownVisitors.length)]
-      : fallbackVisitors[Math.floor(Math.random() * fallbackVisitors.length)] || 'ISFJ_2';
+      : fallbackVisitors[Math.floor(Math.random() * fallbackVisitors.length)] || null;
 
     setCastle(prev => ({
       ...prev,
@@ -1886,6 +1910,7 @@ export default function ShogunLegendsV3() {
       ownedCount,
       taxRate,
       omyoReturn: nextOmyo.lastTurnPortfolioReturn,
+      omyoSnapshot: nextOmyo,
       aiNotifications,
       turnEvents,
       triggeredInvasion
@@ -2335,7 +2360,7 @@ export default function ShogunLegendsV3() {
         />
       )}
 
-      {phase === 'economy' && (
+      {(phase === 'economy' || phase === 'tea_house') && (
         <EconomyPhase
           language={language}
           setLanguage={setLanguage}
@@ -2346,6 +2371,7 @@ export default function ShogunLegendsV3() {
           placedUnits={placedUnits}
           availablePool={availablePool}
           heroStats={heroStats}
+          setHeroStats={setHeroStats}
           omyoState={omyoState}
           setPhase={setPhase}
           resources={resources}
@@ -2412,23 +2438,6 @@ export default function ShogunLegendsV3() {
                 </button>
             </div>
         </div>
-      )}
-
-      {phase === 'tea_house' && (
-        <TeaHousePhase
-          language={language}
-          setPhase={setPhase}
-          availablePool={availablePool}
-          placedUnits={placedUnits}
-          relations={relations}
-          setRelations={setRelations}
-          resources={resources}
-          setResources={setResources}
-          conquest={conquest}
-          setConquest={setConquest}
-          heroStats={heroStats}
-          setHeroStats={setHeroStats}
-        />
       )}
 
       <OmyoRevealPhase

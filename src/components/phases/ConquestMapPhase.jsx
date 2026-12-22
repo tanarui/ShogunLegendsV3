@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flag, Sword, Shield, Activity, Zap, Crown, X, Users, Bot, HeartHandshake, Wheat, Store, Castle, ArrowRight, Skull } from 'lucide-react';
-import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers } from '../../data/mapData';
+import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid } from 'recharts';
+import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers } from '../../data/mapData';
 import { CLAN_ROSTERS, CHARACTERS } from '../../data/gameData';
 import { getWaBonus } from '../../utils/gameUtils';
 import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS, getClanEdictInfo, getProvinceTenureYield } from '../../modules/economy';
 import { resolveInvasion } from '../../modules/defense';
-import { FACTORS, evaluateSquadFieldFit, getRegimeDisplayName, getRegimeDesc } from '../../modules/factorReturns';
+import { FACTORS, evaluateSquadFieldFit, getRegimeDisplayName, getRegimeDesc, buildOmyoChronicleChartData } from '../../modules/factorReturns';
 import { getRelationScore } from '../../modules/profile';
 import { getHeroName } from '../../modules/translations.js';
 import { getKidRegionDesc, getElementInfo, getShortHeroName } from '../../data/kidFriendly.js';
@@ -134,16 +135,41 @@ const ConquestMapPhase = ({
     const [selectedNode, setSelectedNode] = useState(null);
     const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
     const [showRuleMenu, setShowRuleMenu] = useState(false);
-    const [mapZoom, setMapZoom] = useState('pan'); // 'pan' | 'fit' on mobile portrait
+    const [showOmyoDetails, setShowOmyoDetails] = useState(false);
+    const [mapZoom, setMapZoom] = useState('fit'); // 'fit' | 'pan' — fit full map by default on mobile!
     const [showMobileGuide, setShowMobileGuide] = useState(false);
+    const [mapWidth, setMapWidth] = useState(820);
     const [toast, setToast] = useState(null);
     const [turnChronicle, setTurnChronicle] = useState(null);
+    const [chronicleChartMode, setChronicleChartMode] = useState('growth'); // 'growth' | 'exposure'
+    const [showRivalLines, setShowRivalLines] = useState(false);
     const mapScrollRef = useRef(null);
+    const mapCanvasRef = useRef(null);
 
     const isJa = language === 'ja';
     const getEffectiveTier = (node) => getNodeTier(node, conquest.nodeTiers);
-    const getNodeDiameter = (tier) => 28 + (Math.max(1, Math.min(7, tier || 1)) * 4); // T1=32px .. T7=56px!
+    const mapScale = Math.max(0.46, Math.min(1, mapWidth / 760));
+    const isCompactMap = mapWidth < 560;
+    const getNodeDiameter = (tier) => Math.round((28 + (Math.max(1, Math.min(7, tier || 1)) * 4)) * mapScale); // T1=32px..T7=56px scaled cleanly!
     const topoCells = useMemo(() => buildTopologicalCells(MAP_NODES), []);
+
+    // Measure live map canvas width so circles & labels scale cleanly with zero overlap on phones
+    useEffect(() => {
+        const el = mapCanvasRef.current;
+        if (!el) return;
+        const update = () => {
+            const w = el.clientWidth;
+            if (w > 0) setMapWidth(w);
+        };
+        update();
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(update);
+            ro.observe(el);
+            return () => ro.disconnect();
+        }
+        window.addEventListener('resize', update);
+        return () => window.removeEventListener('resize', update);
+    }, [mapZoom, isSelectingStart]);
 
     const showToast = (message, type = 'info') => {
         setToast({ message, type });
@@ -231,6 +257,7 @@ const ConquestMapPhase = ({
             tenureKokuBonus: res.tenureKokuBonus || 0,
             tenureGoldBonus: res.tenureGoldBonus || 0,
             turnEvents: res.turnEvents || [],
+            omyoSnapshot: res.omyoSnapshot || omyoState,
             triggeredInvasion: res.triggeredInvasion || null
         });
     };
@@ -459,7 +486,7 @@ const ConquestMapPhase = ({
 
         let totalWaBonus = 0;
         let totalLevels = 0;
-        const adjBonuses = computeCastleAdjacencyBonuses(castle, relations);
+        const adjBonuses = computeCastleAdjacencyBonuses(castle, relations, placedUnits.map(u => u.mbti));
         let castlePower = 0;
 
         placedUnits.forEach(unit => {
@@ -503,6 +530,7 @@ const ConquestMapPhase = ({
 
     const handleNodeClick = (node) => {
         const status = getNodeStatus(node.id);
+        setShowOmyoDetails(false);
         setSelectedNode({ ...node, status });
     };
 
@@ -832,8 +860,184 @@ const ConquestMapPhase = ({
                                 </div>
                             </div>
 
-                            {/* Staggered Animated Enemy Clan Dialog Cards */}
-                            <div className="flex-1 overflow-y-auto py-3 space-y-2.5 pr-1">
+                            {/* Staggered Animated Enemy Clan Dialog Cards + End-of-Turn Omyo Growth Bands & Exposure Chart */}
+                            <div className="flex-1 overflow-y-auto py-3 space-y-3 pr-1">
+                                {/* END-OF-TURN OMYO IMPACT CHART: Your Team Exposure vs Enemy + Long-Term Growth Bands */}
+                                {(() => {
+                                    const activeRivals = ['ai_takeda', 'ai_uesugi', 'ai_hojo'].filter(cid =>
+                                        (conquest.nodes || []).some(n => n.status === cid)
+                                    );
+                                    const chartSnap = turnChronicle.omyoSnapshot || omyoState;
+                                    const chartBundle = buildOmyoChronicleChartData(chartSnap, placedUnits, activeRivals);
+                                    const exposureChartRows = chartBundle.exposureData.map(row => {
+                                        const info = getElementInfo(row.factor, language);
+                                        return {
+                                            ...row,
+                                            shortLabel: `${info.icon}${info.short}`
+                                        };
+                                    });
+                                    const spreadPos = chartBundle.spreadPct >= 0;
+                                    const youTurnRet = chartBundle.turnPlayerReturn || 0;
+                                    const enemyTurnRet = chartBundle.turnEnemyReturn || 0;
+                                    const allYVals = chartBundle.growthSeries.flatMap(pt => [pt.bandLow, pt.bandHigh, pt.you, pt.enemy, pt.youProj, pt.enemyProj, pt.takeda, pt.uesugi, pt.hojo].filter(v => typeof v === 'number'));
+                                    const yMin = Math.max(0.5, Math.floor((Math.min(...allYVals, 0.94) - 0.03) * 20) / 20);
+                                    const yMax = Math.ceil((Math.max(...allYVals, 1.08) + 0.03) * 20) / 20;
+
+                                    return (
+                                        <div className="bg-slate-950/90 border border-indigo-400/45 rounded-2xl p-3 sm:p-3.5 space-y-2.5 shadow-inner">
+                                            {/* Chart Header & Mode Switcher */}
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <div className="text-[10px] font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                                                        <span>☯️</span>
+                                                        {isJa ? '陰陽インパクト（収入・戦力倍率）＆長期成長バンド' : 'Omyo Index (Income & Power Mult) · Growth Bands'}
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono">
+                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 font-bold">
+                                                            {isJa ? '自軍' : 'You'}: {chartBundle.latestYou.toFixed(2)}x ({youTurnRet >= 0 ? '+' : ''}{youTurnRet.toFixed(1)}%)
+                                                        </span>
+                                                        <span className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 text-rose-300 font-bold">
+                                                            {isJa ? '敵平均' : 'Enemy'}: {chartBundle.latestEnemy.toFixed(2)}x ({enemyTurnRet >= 0 ? '+' : ''}{enemyTurnRet.toFixed(1)}%)
+                                                        </span>
+                                                        <span className={`px-1.5 py-0.5 rounded border font-black ${spreadPos ? 'bg-emerald-900/60 border-emerald-400/60 text-emerald-200' : 'bg-amber-950/80 border-amber-400/60 text-amber-200'}`}>
+                                                            {spreadPos ? '▲' : '▼'} {spreadPos ? '+' : ''}{chartBundle.spreadPct}% {isJa ? '差' : 'Edge'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-[10px] font-bold">
+                                                    <button
+                                                        onClick={() => setChronicleChartMode('growth')}
+                                                        className={`px-2 py-1 rounded-md transition-colors ${chronicleChartMode === 'growth' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                                                    >
+                                                        {isJa ? '📈 成長バンド' : '📈 Growth Bands'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setChronicleChartMode('exposure')}
+                                                        className={`px-2 py-1 rounded-md transition-colors ${chronicleChartMode === 'exposure' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                                                    >
+                                                        {isJa ? '⚖️ 編成露出' : '⚖️ Team Exposure'}
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {chronicleChartMode === 'growth' ? (
+                                                <>
+                                                    <div className="h-44 sm:h-48 w-full">
+                                                        <ResponsiveContainer width="100%" height="100%">
+                                                            <ComposedChart data={chartBundle.growthSeries} margin={{ top: 6, right: 8, left: -18, bottom: 0 }}>
+                                                                <defs>
+                                                                    <linearGradient id="omyoBandGrad" x1="0" y1="0" x2="0" y2="1">
+                                                                        <stop offset="0%" stopColor="#818cf8" stopOpacity={0.32} />
+                                                                        <stop offset="100%" stopColor="#34d399" stopOpacity={0.08} />
+                                                                    </linearGradient>
+                                                                </defs>
+                                                                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                                                                <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={{ stroke: '#334155' }} tickLine={false} />
+                                                                <YAxis
+                                                                    domain={[yMin, yMax]}
+                                                                    allowDataOverflow={true}
+                                                                    tick={{ fill: '#94a3b8', fontSize: 10 }}
+                                                                    axisLine={{ stroke: '#334155' }}
+                                                                    tickLine={false}
+                                                                    tickFormatter={(v) => `${Number(v).toFixed(2)}x`}
+                                                                />
+                                                                <ReferenceLine y={1.0} stroke="#475569" strokeDasharray="4 4" />
+                                                                <Tooltip
+                                                                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#4f46e5', borderRadius: 12, fontSize: 11 }}
+                                                                    labelStyle={{ color: '#fbbf24', fontWeight: 800 }}
+                                                                    formatter={(val, name) => {
+                                                                        if (val === null || val === undefined) return [null, null];
+                                                                        if (name === 'bandBase' || name === 'bandSpan') return [null, null];
+                                                                        const labelMap = {
+                                                                            you: isJa ? '自軍（実績）' : 'Your Squad',
+                                                                            enemy: isJa ? '敵大名平均' : 'Enemy Avg',
+                                                                            youProj: isJa ? '自軍（長期予測）' : 'Your Forecast',
+                                                                            enemyProj: isJa ? '敵軍（長期予測）' : 'Enemy Forecast',
+                                                                            bandHigh: isJa ? '成長バンド上限' : 'Upper Growth Band',
+                                                                            bandLow: isJa ? '成長バンド下限' : 'Lower Growth Band',
+                                                                            takeda: isJa ? '武田家' : 'Takeda',
+                                                                            uesugi: isJa ? '上杉家' : 'Uesugi',
+                                                                            hojo: isJa ? '北条家' : 'Hojo'
+                                                                        };
+                                                                        return [`${Number(val).toFixed(2)}x`, labelMap[name] || name];
+                                                                    }}
+                                                                />
+                                                                {/* Stacked transparent base + shaded long-term growth band corridor */}
+                                                                <Area type="monotone" dataKey="bandBase" stackId="band" stroke="none" fill="transparent" isAnimationActive={false} />
+                                                                <Area type="monotone" dataKey="bandSpan" stackId="band" stroke="none" fill="url(#omyoBandGrad)" isAnimationActive={false} />
+                                                                <Line type="monotone" dataKey="bandHigh" stroke="#818cf8" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
+                                                                <Line type="monotone" dataKey="bandLow" stroke="#818cf8" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
+
+                                                                {/* Optional Individual Rival Clan Lines */}
+                                                                {showRivalLines && (
+                                                                    <>
+                                                                        <Line type="monotone" dataKey="takeda" stroke="#fbbf24" strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+                                                                        <Line type="monotone" dataKey="uesugi" stroke="#38bdf8" strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+                                                                        <Line type="monotone" dataKey="hojo" stroke="#c084fc" strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
+                                                                    </>
+                                                                )}
+
+                                                                {/* Forward 4-turn Projected Paths (dashed) */}
+                                                                <Line type="monotone" dataKey="youProj" stroke="#34d399" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 2, fill: '#34d399' }} isAnimationActive={false} />
+                                                                <Line type="monotone" dataKey="enemyProj" stroke="#fb7185" strokeWidth={1.8} strokeDasharray="4 4" dot={{ r: 2, fill: '#fb7185' }} isAnimationActive={false} />
+
+                                                                {/* Realized Historical Curves */}
+                                                                <Line type="monotone" dataKey="enemy" stroke="#fb7185" strokeWidth={2.2} dot={{ r: 3, fill: '#fb7185' }} isAnimationActive={false} />
+                                                                <Line type="monotone" dataKey="you" stroke="#34d399" strokeWidth={2.8} dot={{ r: 3.5, fill: '#34d399', stroke: '#ffffff', strokeWidth: 1 }} isAnimationActive={false} />
+                                                            </ComposedChart>
+                                                        </ResponsiveContainer>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300 pt-0.5">
+                                                        <div className="flex flex-wrap items-center gap-2.5">
+                                                            <span className="flex items-center gap-1 font-bold text-emerald-300"><span className="w-2.5 h-0.5 bg-emerald-400 inline-block" /> {isJa ? '自軍' : 'Your Team'}</span>
+                                                            <span className="flex items-center gap-1 font-bold text-rose-300"><span className="w-2.5 h-0.5 bg-rose-400 inline-block" /> {isJa ? '敵大名平均' : 'Enemy Avg'}</span>
+                                                            <span className="flex items-center gap-1 text-indigo-300"><span className="w-2.5 h-2 rounded-sm bg-indigo-400/35 border border-indigo-400/60 inline-block" /> {isJa ? '長期成長バンド (T*＝予測)' : 'Growth Band (T* = Forecast)'}</span>
+                                                        </div>
+                                                        <button
+                                                            onClick={() => setShowRivalLines(v => !v)}
+                                                            className={`px-2 py-0.5 rounded border text-[9px] font-bold transition-colors ${showRivalLines ? 'bg-amber-950/80 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'}`}
+                                                        >
+                                                            {showRivalLines ? (isJa ? '✓ 武田・上杉・北条を表示中' : '✓ Showing Takeda/Uesugi/Hojo') : (isJa ? '+ 諸大名別に表示' : '+ Split Rivals')}
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div className="h-44 sm:h-48 w-full">
+                                                        <ResponsiveContainer width="100%" height="100%">
+                                                            <BarChart data={exposureChartRows} margin={{ top: 6, right: 6, left: -20, bottom: 0 }}>
+                                                                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                                                                <XAxis dataKey="shortLabel" tick={{ fill: '#cbd5e1', fontSize: 9 }} axisLine={{ stroke: '#334155' }} tickLine={false} interval={0} />
+                                                                <YAxis domain={[0, 10]} tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={{ stroke: '#334155' }} tickLine={false} />
+                                                                <Tooltip
+                                                                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#4f46e5', borderRadius: 12, fontSize: 11 }}
+                                                                    labelStyle={{ color: '#fbbf24', fontWeight: 800 }}
+                                                                    formatter={(val, name) => [
+                                                                        `${Number(val).toFixed(1)} / 10`,
+                                                                        name === 'youExp' ? (isJa ? '自軍の属性露出' : 'Your Exposure') : (isJa ? '敵大名平均の露出' : 'Enemy Exposure')
+                                                                    ]}
+                                                                />
+                                                                <Bar dataKey="youExp" fill="#34d399" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                                                <Bar dataKey="enemyExp" fill="#fb7185" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                                                            </BarChart>
+                                                        </ResponsiveContainer>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300 pt-0.5">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="flex items-center gap-1 font-bold text-emerald-300"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block" /> {isJa ? '自軍の属性露出 (0–10)' : 'Your Squad Exposure (0–10)'}</span>
+                                                            <span className="flex items-center gap-1 font-bold text-rose-300"><span className="w-2.5 h-2.5 rounded-sm bg-rose-400 inline-block" /> {isJa ? '敵大名の属性露出' : 'Enemy Avg Exposure'}</span>
+                                                        </div>
+                                                        <span className="text-[9px] text-slate-400">
+                                                            {isJa ? '露出が高い属性ほど陰陽の恩恵・影響が大きく乗る' : 'Higher exposure amplifies Omyo gains & swings'}
+                                                        </span>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
+
                                 {turnChronicle.turnEvents && turnChronicle.turnEvents.length > 0 ? (
                                     turnChronicle.turnEvents.map((ev, idx) => {
                                         const cardBorder = ev.type === 'invasion'
@@ -963,13 +1167,9 @@ const ConquestMapPhase = ({
                                         <span className="bg-slate-800 px-2 py-0.5 rounded border border-blue-500/40 text-blue-200">
                                             {isJa ? `城代 Lv.${conquest.captainLevel || 1}` : `Captain Lv.${conquest.captainLevel || 1}`}
                                         </span>
-                                        {hasOmyoji && defenderFit ? (
+                                        {hasOmyoji && defenderFit && (
                                             <span className={`px-2 py-0.5 rounded border font-bold ${defenderFit.rating === 'STRONG' || defenderFit.rating === 'GOOD' ? 'bg-emerald-950/90 border-emerald-400/60 text-emerald-300' : defenderFit.rating === 'WEAK' ? 'bg-red-950/90 border-red-400/60 text-red-300' : 'bg-slate-800 border-slate-600 text-slate-200'}`}>
                                                 {isJa ? `自軍相性: ${defenderFit.label} (${defenderFit.powerDeltaPct >= 0 ? '+' : ''}${defenderFit.powerDeltaPct}%)` : `Your Fit: ${defenderFit.label} (${defenderFit.powerDeltaPct >= 0 ? '+' : ''}${defenderFit.powerDeltaPct}%)`}
-                                            </span>
-                                        ) : (
-                                            <span className="bg-purple-950/85 px-2 py-0.5 rounded border border-purple-400/50 text-purple-200 font-bold">
-                                                {isJa ? '🔮 陰陽相性：不明（陰陽師未招聘）' : '🔮 Omyo Impact: Veiled (No Omyo-ji)'}
                                             </span>
                                         )}
                                     </div>
@@ -1048,18 +1248,18 @@ const ConquestMapPhase = ({
             {/* HUD */}
             {isSelectingStart ? (
                 <div className="py-2 sm:py-3 bg-gradient-to-r from-amber-950 via-black to-amber-950 flex flex-wrap items-center px-3 sm:px-6 justify-between gap-2 z-10 border-b border-amber-500/40 shrink-0">
-                    <div>
+                    <div className="min-w-0">
                         <div className="text-[10px] sm:text-xs uppercase tracking-widest text-amber-400 font-bold">
                             {isJa ? '出陣準備（1 / 3）' : 'Adventure Setup — Step 1 of 3'}
                         </div>
                         <h2 className="text-base sm:text-lg font-black text-white leading-tight">
                             {isJa ? '🏯 本拠地を選択' : '🏯 Pick Your Home Castle!'}
                         </h2>
-                        <p className="text-[11px] sm:text-xs text-slate-200 hidden sm:block">
+                        <p className="text-[11px] sm:text-xs text-slate-200 leading-snug">
                             {isJa ? (
-                                <>全国{MAP_NODES.length}領国（城格は毎回ランダム・円の大きさで表示）。<b className="text-amber-300">★1</b>＝安定開始・<b className="text-red-400">★7</b>＝大要塞（長く治めるほど増収）。</>
+                                <>円の大きさが城格（<b className="text-amber-300">★1</b>＝安定開始 〜 <b className="text-red-400">★7</b>＝高収入の大要塞）。好きな城をタップ！</>
                             ) : (
-                                <>Japan spans {MAP_NODES.length} lands with randomized Tiers shown by circle size (<b className="text-amber-300">T1</b> = Starter · <b className="text-red-400">T7</b> = Grand Fortress — grows richer the longer you hold it!).</>
+                                <>Circle size = Castle Tier (<b className="text-amber-300">T1</b> Starter → <b className="text-red-400">T7</b> Grand Fortress). Tap any castle!</>
                             )}
                         </p>
                     </div>
@@ -1086,8 +1286,8 @@ const ConquestMapPhase = ({
                         <div className="flex items-center gap-1 text-emerald-400 font-bold bg-emerald-950/60 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-emerald-500/40" title={isJa ? '統一した城の数' : 'Castles United'}>
                             <Crown size={13} /> {ownedCount}/{MAP_NODES.length}
                         </div>
-                        <span className="text-[11px] sm:text-xs text-slate-300 font-bold">
-                            {isJa ? `${(conquest.gameTime || 0) + 1}T目` : `T${(conquest.gameTime || 0) + 1}`}
+                        <span className="text-[11px] sm:text-xs text-slate-300 font-bold whitespace-nowrap">
+                            {isJa ? `${(conquest.gameTime || 0) + 1}ターン目` : `Turn ${(conquest.gameTime || 0) + 1}`}
                         </span>
                         <span className="text-yellow-400 font-bold" title={isJa ? '小判（内政・建設・鍛錬に使用）' : 'Gold'}>🪙{resources.gold}</span>
                         <span className="text-blue-300 font-bold" title={isJa ? '兵糧（出陣に使用）' : 'Rice (Feeds armies on the march)'}>🍚{resources.koku}</span>
@@ -1099,34 +1299,6 @@ const ConquestMapPhase = ({
                         >
                             {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'}{happiness}%
                         </span>
-                        {omyoState?.currentRegime && (() => {
-                            const turnsLeft = 2 - ((omyoState.seasonIndex || 0) % 2);
-                            if (!hasOmyoji) {
-                                return (
-                                    <button
-                                        onClick={() => setPhase('economy')}
-                                        className="hidden sm:flex items-center gap-1 bg-purple-950/80 hover:bg-purple-900 border border-purple-400/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
-                                        title={isJa ? '陰陽師を招聘すると戦場の陰陽と敵大名の動向を看破できます' : 'Recruit a Master Omyo-ji in Mid-Phase to foresee Battlefield Omyo!'}
-                                    >
-                                        <span>🔮</span>
-                                        <span className="font-sans font-bold text-purple-200">{isJa ? '陰陽の霧' : 'Omyo Veiled'}</span>
-                                        <span className="font-bold text-emerald-400">{portfolioIndex.toFixed(2)}x</span>
-                                    </button>
-                                );
-                            }
-                            return (
-                                <button
-                                    onClick={() => setPhase('economy')}
-                                    className="hidden sm:flex items-center gap-1 bg-indigo-950/80 hover:bg-indigo-900 border border-indigo-500/50 px-2.5 py-0.5 rounded-full text-xs transition-colors"
-                                    title={isJa ? `${getRegimeDesc(omyoState.currentRegime, 'ja')} · あと${turnsLeft}ターンで交代` : `${omyoState.currentRegime.desc} · Changes in ${turnsLeft} turn(s)`}
-                                >
-                                    <span>🔮{omyoState.currentRegime.icon}</span>
-                                    <span className="font-sans font-bold text-indigo-200">{getRegimeDisplayName(omyoState.currentRegime, language)}</span>
-                                    <span className="font-bold text-emerald-400">{portfolioIndex.toFixed(2)}x</span>
-                                    <span className="text-[10px] text-indigo-300/80">({isJa ? `残${turnsLeft}` : `${turnsLeft}t`})</span>
-                                </button>
-                            );
-                        })()}
                     </div>
                     <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center w-full sm:w-auto justify-between sm:justify-end">
                         {/* Compact Clan Rule Switcher right inside Top HUD */}
@@ -1141,20 +1313,27 @@ const ConquestMapPhase = ({
                             {showRuleMenu && (
                                 <div className="absolute left-0 sm:left-auto sm:right-0 top-9 z-40 w-64 bg-slate-900 border-2 border-amber-400/60 rounded-xl p-2 shadow-2xl space-y-1">
                                     <div className="text-[10px] font-black uppercase text-amber-300 px-2 py-0.5">
-                                        {isJa ? '国策の切り替え（無料）' : 'Clan Rule (Free Switch)'}
+                                        {conquest.lastEdictTurn === (conquest.gameTime || 0)
+                                            ? (isJa ? '国策（今ターン変更済・次ターン再変更可）' : 'Clan Rule (Switched this turn · Resets next turn)')
+                                            : (isJa ? '国策の切り替え（1ターン1回）' : 'Clan Rule (1 Switch / Turn)')}
                                     </div>
                                     {Object.keys(CLAN_EDICTS).map(eId => {
                                         const e = getClanEdictInfo(eId, language);
+                                        const lockedThisTurn = conquest.lastEdictTurn === (conquest.gameTime || 0) && edict !== e.id;
                                         return (
                                             <button
                                                 key={e.id}
+                                                disabled={lockedThisTurn}
                                                 onClick={() => {
+                                                    if (lockedThisTurn) return;
                                                     triggerSound('click');
-                                                    setConquest(prev => ({ ...prev, edict: e.id }));
+                                                    if (edict !== e.id) {
+                                                        setConquest(prev => ({ ...prev, edict: e.id, lastEdictTurn: prev.gameTime || 0 }));
+                                                        showToast(isJa ? `国策を「${e.icon} ${e.name}」に変更！（次の変更は次ターン）` : `Switched Rule to ${e.icon} ${e.name}! (1 switch per turn)`, 'success');
+                                                    }
                                                     setShowRuleMenu(false);
-                                                    showToast(isJa ? `国策を「${e.icon} ${e.name}」に変更！` : `Switched Rule to ${e.icon} ${e.name}!`, 'success');
                                                 }}
-                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${edict === e.id ? 'bg-amber-500/25 border border-amber-400 text-white' : 'hover:bg-slate-800 text-slate-200'}`}
+                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${edict === e.id ? 'bg-amber-500/25 border border-amber-400 text-white' : lockedThisTurn ? 'opacity-45 cursor-not-allowed text-slate-400' : 'hover:bg-slate-800 text-slate-200'}`}
                                             >
                                                 <div className="font-bold">{e.icon} {e.name}</div>
                                                 <div className="text-[10px] text-emerald-300">{e.short}</div>
@@ -1182,7 +1361,7 @@ const ConquestMapPhase = ({
                             className="bg-blue-600 hover:bg-blue-500 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
                             onClick={() => { triggerSound('click'); setPhase('economy'); }}
                         >
-                            {isJa ? '城下町' : 'Town'} 🏯
+                            {isJa ? '城下・茶屋' : 'Tea Town'} 🍵
                         </button>
                         <button
                             className="bg-slate-700 hover:bg-slate-600 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
@@ -1208,39 +1387,30 @@ const ConquestMapPhase = ({
 
             {/* MAP + SIDEBAR BODY */}
             <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
-            <div ref={mapScrollRef} className="flex-1 bg-slate-900 relative overflow-auto no-scrollbar px-2 sm:px-4 py-2 sm:py-2.5 flex flex-col items-start sm:items-center">
-                {!isSelectingStart && (
+            <div ref={mapScrollRef} className={`flex-1 min-w-0 bg-slate-900 relative overflow-auto no-scrollbar px-2 sm:px-4 py-2 sm:py-2.5 flex flex-col items-center ${isSelectingStart ? 'lg:justify-center' : ''}`}>
+                {!isSelectingStart && (hasOmyoji || omyojiUnlocked || conquest.coalitionActive) && (
                     <div className="w-full max-w-[920px] mb-2 space-y-1">
-                        {/* Single Sleek Turn Omyo / Omyo-ji Strip (No cluttered legends above the map!) */}
-                        {omyoState?.currentRegime && (!hasOmyoji ? (
-                            <div className={`bg-gradient-to-r ${omyojiUnlocked ? 'from-purple-950/95 via-indigo-950/95 to-amber-950/80 border-2 border-amber-400/75 shadow-[0_0_16px_rgba(251,191,36,0.2)]' : 'from-slate-900/95 via-purple-950/80 to-slate-900/95 border border-purple-500/45'} rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs`}>
+                        {/* Single Sleek Turn Omyo / Omyo-ji Strip (Hidden completely until Omyo-ji unlocks!) */}
+                        {omyoState?.currentRegime && (hasOmyoji || omyojiUnlocked) && (!hasOmyoji ? (
+                            <div className="bg-gradient-to-r from-purple-950/95 via-indigo-950/95 to-amber-950/80 border-2 border-amber-400/75 shadow-[0_0_16px_rgba(251,191,36,0.2)] rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span>🔮</span>
-                                    <span className="font-black text-purple-200">{isJa ? '陰陽の霧' : 'Omyo Veiled'}</span>
-                                    <span className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/50 text-rose-200 text-[10px] font-bold">
-                                        {isJa ? '👁️ 敵大名は常に陰陽を看破' : '👁️ Rivals Always See Omyo'}
+                                    <span className="font-black text-amber-200">{isJa ? '陰陽師が招聘可能に！' : 'Master Omyo-ji Available!'}</span>
+                                    <span className="text-[10px] text-purple-200 hidden sm:inline">
+                                        {isJa ? '戦場の陰陽と敵大名の動向を看破' : 'Foresee battlefield Omyo & rival surges'}
                                     </span>
                                 </div>
 
-                                {omyojiUnlocked ? (
-                                    <button
-                                        onClick={handleClickRecruitOmyoji}
-                                        disabled={!canAffordOmyoji}
-                                        className={`shrink-0 px-3 py-1 rounded-lg font-black text-xs flex items-center gap-1.5 transition-all shadow-lg ${canAffordOmyoji
-                                            ? 'bg-gradient-to-r from-amber-400 to-purple-400 hover:from-amber-300 hover:to-purple-300 text-black animate-pulse'
-                                            : 'bg-slate-800 border border-purple-500/40 text-purple-300 cursor-not-allowed'}`}
-                                        title={isJa ? '陰陽師を招聘すると出陣前に戦場の陰陽と敵の動向を看破可能' : 'Recruit Omyo-ji to foresee battlefield Omyo & rival surges before marching!'}
-                                    >
-                                        🔮 {isJa ? '陰陽師を招聘（70🪙＋1🍵）' : 'Recruit Omyo-ji (70🪙+1🍵)'}
-                                    </button>
-                                ) : (
-                                    <div
-                                        className="shrink-0 px-2 py-0.5 rounded-lg bg-slate-950/90 border border-purple-500/40 text-[10px] font-bold text-purple-200"
-                                        title={isJa ? '4ターン目、または4領国制圧で陰陽師の招聘が解放されます' : 'Recruit Master Omyo-ji at Turn 4 or 4 Castles to unlock Omyo Vision!'}
-                                    >
-                                        🔒 {isJa ? `陰陽師解放：4ターン目／4領国（現在 ${ownedCount}/4・${(conquest.gameTime || 0) + 1}ターン目）` : `Omyo-ji: T4 or 4 Castles (${ownedCount}/4 · T${(conquest.gameTime || 0) + 1})`}
-                                    </div>
-                                )}
+                                <button
+                                    onClick={handleClickRecruitOmyoji}
+                                    disabled={!canAffordOmyoji}
+                                    className={`shrink-0 px-3 py-1 rounded-lg font-black text-xs flex items-center gap-1.5 transition-all shadow-lg ${canAffordOmyoji
+                                        ? 'bg-gradient-to-r from-amber-400 to-purple-400 hover:from-amber-300 hover:to-purple-300 text-black animate-pulse'
+                                        : 'bg-slate-800 border border-purple-500/40 text-purple-300 cursor-not-allowed'}`}
+                                    title={isJa ? '陰陽師を招聘すると出陣前に戦場の陰陽と敵の動向を看破可能' : 'Recruit Omyo-ji to foresee battlefield Omyo & rival surges before marching!'}
+                                >
+                                    🔮 {isJa ? '陰陽師を招聘（70🪙＋1🍵）' : 'Recruit Omyo-ji (70🪙+1🍵)'}
+                                </button>
                             </div>
                         ) : (() => {
                             const turnsLeft = 2 - ((omyoState.seasonIndex || 0) % 2);
@@ -1251,97 +1421,35 @@ const ConquestMapPhase = ({
                             const topFavored = rankedFactors.filter(f => f.val >= 0.01).slice(0, 2);
                             const topDisfavored = rankedFactors.filter(f => f.val <= -0.01).slice(-2).reverse();
 
-                            const activeRivals = ['ai_takeda', 'ai_uesugi', 'ai_hojo'].filter(cid =>
-                                (conquest.nodes || []).some(n => n.status === cid)
-                            );
-
                             return (
-                                <div className="bg-gradient-to-r from-indigo-950/90 via-slate-900/95 to-purple-950/85 border border-indigo-400/50 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-lg">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <div className="flex items-center gap-1.5 pr-2 border-r border-indigo-500/35">
-                                            <span className="text-base leading-none">{omyoState.currentRegime.icon}</span>
-                                            <div>
-                                                <div className="text-[10px] uppercase tracking-wider font-black text-indigo-300 leading-none">
-                                                    {isJa ? `🔮 陰陽師・今期の陰陽（残${turnsLeft}ターン）` : `🔮 Omyo-ji · Turn Omyo (${turnsLeft}t)`}
-                                                </div>
-                                                <div className="font-black text-white text-xs leading-tight">
-                                                    {getRegimeDisplayName(omyoState.currentRegime, language)}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Favored Elements */}
-                                        <div className="flex items-center gap-1 flex-wrap">
-                                            <span className="text-[10px] font-black text-emerald-300 uppercase">
-                                                {isJa ? '🔥強化:' : '🔥Up:'}
-                                            </span>
-                                            {topFavored.map(f => (
-                                                <span
-                                                    key={f.key}
-                                                    className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 font-bold text-[11px]"
-                                                    title={`${f.info.name}: ${f.info.effect}`}
-                                                >
-                                                    {f.info.icon}{f.info.short} +{(f.val * 100).toFixed(0)}%
-                                                </span>
-                                            ))}
-                                        </div>
-
-                                        {/* Disfavored Elements */}
-                                        <div className="flex items-center gap-1 flex-wrap">
-                                            <span className="text-[10px] font-black text-rose-300 uppercase">
-                                                {isJa ? '❄️弱化:' : '❄️Down:'}
-                                            </span>
-                                            {topDisfavored.map(f => (
-                                                <span
-                                                    key={f.key}
-                                                    className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 text-rose-200 font-bold text-[11px]"
-                                                    title={`${f.info.name}: ${f.info.effect}`}
-                                                >
-                                                    {f.info.icon}{f.info.short} {(f.val * 100).toFixed(0)}%
-                                                </span>
-                                            ))}
-                                        </div>
+                                <div className="bg-gradient-to-r from-indigo-950/90 via-slate-900/95 to-purple-950/85 border border-indigo-400/50 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-lg">
+                                    <div className="flex items-center gap-1.5" title={isJa ? `${getRegimeDesc(omyoState.currentRegime, 'ja')} · あと${turnsLeft}ターンで交代` : `${omyoState.currentRegime.desc} · Changes in ${turnsLeft}t`}>
+                                        <span className="text-sm leading-none">🔮{omyoState.currentRegime.icon}</span>
+                                        <span className="font-black text-white text-xs">{getRegimeDisplayName(omyoState.currentRegime, language)}</span>
+                                        <span className="font-mono font-bold text-emerald-400 text-[11px]">{portfolioIndex.toFixed(2)}x</span>
+                                        <span className="text-[10px] text-indigo-300/80">({isJa ? `残${turnsLeft}T` : `${turnsLeft}t`})</span>
                                     </div>
 
-                                    {/* Rival Clan Omyo Aggression Radar */}
-                                    {activeRivals.length > 0 && (
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                            <span className="text-[10px] font-black text-amber-300 uppercase">
-                                                {isJa ? '大名の勢い:' : 'AI Mood:'}
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        {topFavored.map(f => (
+                                            <span
+                                                key={f.key}
+                                                className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/60 text-emerald-200 font-bold text-[10px] sm:text-[11px]"
+                                                title={`${f.info.name}: ${f.info.effect}`}
+                                            >
+                                                🔥{f.info.icon}{f.info.short} +{(f.val * 100).toFixed(0)}%
                                             </span>
-                                            {activeRivals.map(cid => {
-                                                const fit = evaluateSquadFieldFit(CLAN_ROSTERS[cid] || [], liveReturns, null, language);
-                                                const shortClan = isJa
-                                                    ? (cid === 'ai_takeda' ? '武田' : cid === 'ai_uesugi' ? '上杉' : '北条')
-                                                    : (cid === 'ai_takeda' ? 'Takeda' : cid === 'ai_uesugi' ? 'Uesugi' : 'Hojo');
-                                                const badgeCls = fit.rating === 'STRONG'
-                                                    ? 'bg-orange-600/90 border-amber-300 text-white animate-pulse'
-                                                    : fit.rating === 'GOOD'
-                                                        ? 'bg-amber-900/80 border-amber-400/70 text-amber-200'
-                                                        : fit.rating === 'WEAK'
-                                                            ? 'bg-sky-950/80 border-sky-500/40 text-sky-300'
-                                                            : 'bg-slate-800/80 border-slate-600 text-slate-300';
-                                                const moodText = fit.rating === 'STRONG'
-                                                    ? (isJa ? '🔥猛攻' : '🔥Surge')
-                                                    : fit.rating === 'GOOD'
-                                                        ? (isJa ? '▲好調' : '▲Active')
-                                                        : fit.rating === 'WEAK'
-                                                            ? (isJa ? '❄️守勢' : '❄️Cautious')
-                                                            : (isJa ? '•平常' : '•Steady');
-                                                return (
-                                                    <span
-                                                        key={cid}
-                                                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-black ${badgeCls}`}
-                                                        title={isJa
-                                                            ? `${getFactionLabel(cid, 'ja')}の今ターン陰陽相性（${fit.powerDeltaPct >= 0 ? '+' : ''}${fit.powerDeltaPct}%）— 追い風の勢力は積極的に侵攻してくる！`
-                                                            : `${getFactionLabel(cid, 'en')} Omyo fit (${fit.powerDeltaPct >= 0 ? '+' : ''}${fit.powerDeltaPct}%) — Surging clans invade much more often!`}
-                                                    >
-                                                        {shortClan} {moodText}
-                                                    </span>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
+                                        ))}
+                                        {topDisfavored.map(f => (
+                                            <span
+                                                key={f.key}
+                                                className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 text-rose-200 font-bold text-[10px] sm:text-[11px]"
+                                                title={`${f.info.name}: ${f.info.effect}`}
+                                            >
+                                                ❄️{f.info.icon}{f.info.short} {(f.val * 100).toFixed(0)}%
+                                            </span>
+                                        ))}
+                                    </div>
                                 </div>
                             );
                         })())}
@@ -1356,18 +1464,21 @@ const ConquestMapPhase = ({
                     </div>
                 )}
 
-                <div className={`relative w-full max-w-[920px] aspect-[10/7] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0 ${mapZoom === 'pan' ? 'min-w-[660px] sm:min-w-0 min-h-[450px] sm:min-h-[420px]' : 'min-w-0 min-h-[260px]'}`}>
-                    {/* Mobile Portrait Zoom / Fit Toggle + Drag Hint */}
-                    <div className="sm:hidden sticky top-2 left-2 z-20 inline-flex items-center gap-1.5 m-2 pointer-events-auto">
+                <div
+                    ref={mapCanvasRef}
+                    className={`relative w-full max-w-[920px] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0 ${mapZoom === 'pan' ? 'self-start sm:self-center aspect-[10/7] min-w-[700px] sm:min-w-0 min-h-[460px] sm:min-h-[420px]' : 'aspect-[10/8.2] sm:aspect-[10/7] min-w-0'}`}
+                >
+                    {/* Mobile Portrait Zoom / Fit Toggle tucked cleanly in empty NW Sea of Japan corner */}
+                    <div className="sm:hidden absolute top-1.5 left-1.5 z-30 inline-flex items-center gap-1 pointer-events-auto">
                         <button
                             onClick={() => setMapZoom(z => z === 'pan' ? 'fit' : 'pan')}
-                            className="px-2.5 py-1 rounded-full bg-slate-950/90 border border-amber-400/60 text-[10px] font-black text-amber-200 shadow-lg backdrop-blur-sm"
+                            className="px-2 py-0.5 rounded-full bg-slate-950/90 border border-amber-400/60 text-[10px] font-black text-amber-200 shadow-lg backdrop-blur-sm"
                         >
-                            {mapZoom === 'pan' ? (isJa ? '🔍 全体表示' : '🔍 Fit Map') : (isJa ? '🔍 拡大操作' : '🔍 Zoom Pan')}
+                            {mapZoom === 'pan' ? (isJa ? '🔍 全体表示' : '🔍 Fit All') : (isJa ? '🔍 拡大' : '🔍 Zoom')}
                         </button>
                         {mapZoom === 'pan' && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-600 text-[9px] text-slate-300">
-                                {isJa ? '↔ スワイプで移動' : '↔ Drag to pan'}
+                            <span className="px-1.5 py-0.5 rounded-full bg-slate-950/80 border border-slate-600 text-[9px] text-slate-300">
+                                {isJa ? '↔ スワイプ' : '↔ Pan'}
                             </span>
                         )}
                     </div>
@@ -1418,15 +1529,13 @@ const ConquestMapPhase = ({
                         })}
                     </svg>
 
-                    {/* ON-MAP CLAN TERRITORY WATERMARK BANNERS (Intuitive faction labeling directly on each colored zone!) */}
-                    {(() => {
+                    {/* ON-MAP CLAN TERRITORY WATERMARK BANNERS (Skipped during start-select so rival labels never collide with neighbor provinces!) */}
+                    {!isSelectingStart && (() => {
                         const groups = {};
                         MAP_NODES.forEach(node => {
-                            const st = isSelectingStart
-                                ? (node.id === 'kai' ? 'ai_takeda' : node.id === 'echizen' ? 'ai_uesugi' : node.id === 'sagami' ? 'ai_hojo' : 'hostile')
-                                : getNodeStatus(node.id);
+                            const st = getNodeStatus(node.id);
                             if (st === 'hostile') return;
-                            if (!groups[st]) groups[st] = { sumX: 0, sumY: 0, count: 0 };
+                            if (!groups[st]) groups[st] = { sumX: 0, sumY: 0, count: 0, firstNode: node };
                             groups[st].sumX += getDisplayX(node.x);
                             groups[st].sumY += node.y;
                             groups[st].count += 1;
@@ -1434,17 +1543,24 @@ const ConquestMapPhase = ({
                         return Object.entries(groups).map(([factionKey, g]) => {
                             const st = TERRITORY_STYLE[factionKey];
                             if (!st || !st.en || g.count === 0) return null;
-                            // Skip single-province YOUR CLAN banner since 👑 HQ already clearly marks your home castle without overlapping
-                            if (factionKey === 'owned' && g.count === 1) return null;
+                            if (factionKey === 'owned' && g.count <= 2) return null;
                             const avgX = g.sumX / g.count;
-                            const avgY = Math.max(6, Math.min(93, (g.sumY / g.count) - (g.count === 1 ? 6.5 : 0)));
+                            const singleOffset = g.count === 1
+                                ? (g.firstNode?.labelPos === 'top' ? 8.2 : -7.2)
+                                : 0;
+                            const avgY = Math.max(6, Math.min(93, (g.sumY / g.count) + singleOffset));
+                            let moodIcon = '';
+                            if (hasOmyoji && factionKey.startsWith('ai_')) {
+                                const rFit = evaluateSquadFieldFit(CLAN_ROSTERS[factionKey] || [], omyoState?.currentReturns || {}, null, language);
+                                moodIcon = rFit.rating === 'STRONG' ? ' 🔥' : rFit.rating === 'GOOD' ? ' ▲' : rFit.rating === 'WEAK' ? ' ❄️' : '';
+                            }
                             return (
                                 <div
                                     key={`clan-banner-${factionKey}`}
                                     style={{ left: `${avgX}%`, top: `${avgY}%` }}
-                                    className={`absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[5] px-2 py-0.5 rounded-full border text-[10px] font-black tracking-widest uppercase shadow-md backdrop-blur-[2px] opacity-90 ${st.textCls}`}
+                                    className={`absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[5] rounded-full border font-black tracking-wider uppercase shadow-md backdrop-blur-[2px] opacity-90 whitespace-nowrap ${isCompactMap ? 'px-1.5 py-0 text-[7px]' : 'px-2 py-0.5 text-[10px]'} ${st.textCls}`}
                                 >
-                                    {isJa ? st.ja : st.en}
+                                    {isJa ? st.ja : st.en}{moodIcon}
                                 </div>
                             );
                         });
@@ -1544,6 +1660,7 @@ const ConquestMapPhase = ({
                         const dev = conquest.provinceDev?.[node.id];
                         const devTotal = dev ? (dev.farms || 0) + (dev.markets || 0) + (dev.forts || 0) : 0;
                         const displayName = getProvinceName(node, language);
+                        const mapLabel = getShortProvinceName(node, language);
                         const nodeTier = getEffectiveTier(node);
                         const nodeDiameter = getNodeDiameter(nodeTier);
                         const isGeneralHere = !isSelectingStart && status === 'owned' && node.id === generalNodeId;
@@ -1551,17 +1668,23 @@ const ConquestMapPhase = ({
                         const nodeFit = (hasOmyoji && isAdjacent && placedUnits && placedUnits.length >= 5)
                             ? evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, node.region, language)
                             : null;
+                        const placeLabelTop = !isGeneralHere && node.labelPos === 'top';
+                        const labelAlignCls = node.x <= 9
+                            ? 'left-0 translate-x-0'
+                            : node.x >= 89
+                                ? 'right-0 translate-x-0'
+                                : 'left-1/2 -translate-x-1/2';
 
                         return (
                             <div key={node.id} style={{ left: `${getDisplayX(node.x)}%`, top: `${node.y}%` }} className={`absolute -translate-x-1/2 -translate-y-1/2 ${isGeneralHere || isSelected ? 'z-20' : 'z-10'}`}>
                                 {/* Floating Main General Avatar Marker! */}
                                 {isGeneralHere && (
                                     <div
-                                        className="absolute -top-7 left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-0.5 bg-gradient-to-r from-amber-500 to-yellow-400 text-black px-1.5 py-0.5 rounded-full border border-white shadow-[0_0_12px_rgba(251,191,36,0.9)] whitespace-nowrap z-30"
+                                        className={`absolute left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-0.5 bg-gradient-to-r from-amber-500 to-yellow-400 text-black rounded-full border border-white shadow-[0_0_12px_rgba(251,191,36,0.9)] whitespace-nowrap z-30 ${isCompactMap ? '-top-6 px-1 py-0' : '-top-8 px-1.5 py-0.5'}`}
                                         title={isJa ? '大将の本陣（ここに大将がいる！）' : 'Main General Headquarters'}
                                     >
-                                        <SamuraiSprite role={CHARACTERS[userMBTI]?.role || 'Warlord'} heroKey={userMBTI || 'ENTJ'} isPlayer={true} size={18} />
-                                        <span className="text-[8px] font-black">{isJa ? '大将' : 'HQ'}</span>
+                                        <SamuraiSprite role={CHARACTERS[userMBTI]?.role || 'Warlord'} heroKey={userMBTI || 'ENTJ'} isPlayer={true} size={isCompactMap ? 14 : 18} />
+                                        <span className={isCompactMap ? 'text-[7px] font-black' : 'text-[8px] font-black'}>{isJa ? '大将' : 'HQ'}</span>
                                     </div>
                                 )}
                                 <button
@@ -1576,23 +1699,23 @@ const ConquestMapPhase = ({
                                                 : nodeFit
                                                     ? `${displayName} (T${nodeTier}) — ${nodeFit.label} (${nodeFit.powerDeltaPct >= 0 ? '+' : ''}${nodeFit.powerDeltaPct}%)`
                                                     : `${displayName} (T${nodeTier})`}
-                                    className={`relative rounded-full border-2 ${meta.color} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : wasJustCapturedByRival ? 'ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
+                                    className={`relative rounded-full border-2 ${isCompactMap ? "before:content-[''] before:absolute before:-inset-1.5" : ''} ${meta.color} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-2 sm:ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : wasJustCapturedByRival ? 'ring-2 sm:ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
                                 >
-                                    {status === 'owned' && (isGeneralHere ? <Crown size={Math.max(14, Math.round(nodeDiameter * 0.42))} className="text-amber-200 drop-shadow-md" /> : <Flag size={Math.max(13, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
-                                    {status === 'rogue' && <Skull size={Math.max(14, Math.round(nodeDiameter * 0.4))} className="text-orange-200 drop-shadow-md" />}
-                                    {status === 'revolting' && <Activity size={15} className="text-black drop-shadow-md" />}
-                                    {status !== 'owned' && status !== 'revolting' && status !== 'rogue' && <Sword size={Math.max(12, Math.round(nodeDiameter * 0.34))} className="text-white drop-shadow-md" />}
+                                    {status === 'owned' && (isGeneralHere ? <Crown size={Math.max(9, Math.round(nodeDiameter * 0.42))} className="text-amber-200 drop-shadow-md" /> : <Flag size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
+                                    {status === 'rogue' && <Skull size={Math.max(9, Math.round(nodeDiameter * 0.4))} className="text-orange-200 drop-shadow-md" />}
+                                    {status === 'revolting' && <Activity size={isCompactMap ? 10 : 15} className="text-black drop-shadow-md" />}
+                                    {status !== 'owned' && status !== 'revolting' && status !== 'rogue' && <Sword size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />}
 
                                     {status === 'rogue' ? (
-                                        <div className="absolute -top-1.5 -right-2 bg-orange-950/95 px-1 rounded-full border border-orange-300 text-[8px] font-black text-orange-200">
+                                        <div className={`absolute bg-orange-950/95 rounded-full border border-orange-300 font-black text-orange-200 leading-none ${isCompactMap ? '-top-1 -right-1.5 px-0.5 py-[1px] text-[6.5px]' : '-top-1.5 -right-2 px-1 text-[8px]'}`}>
                                             Lv{rogueLv}
                                         </div>
                                     ) : status !== 'owned' ? (
-                                        <div className="absolute -top-1.5 -right-1.5 bg-slate-950/95 px-1 rounded-full border border-slate-500 text-[9px] font-bold text-amber-300">
+                                        <div className={`absolute bg-slate-950/95 rounded-full border border-slate-500 font-bold text-amber-300 leading-none ${isCompactMap ? '-top-1 -right-1 px-0.5 py-[1px] text-[6.5px]' : '-top-1.5 -right-1.5 px-1 text-[9px]'}`}>
                                             {isJa ? `★${nodeTier}` : `T${nodeTier}`}
                                         </div>
                                     ) : (
-                                        <div className="absolute -top-1.5 -right-1.5 bg-emerald-950 px-1 rounded-full border border-emerald-400 text-[8px] font-bold text-emerald-300">
+                                        <div className={`absolute bg-emerald-950 rounded-full border border-emerald-400 font-bold text-emerald-300 leading-none ${isCompactMap ? '-top-1 -right-1 px-0.5 py-[1px] text-[6.5px]' : '-top-1.5 -right-1.5 px-1 text-[8px]'}`}>
                                             {isJa ? `★${nodeTier}` : `T${nodeTier}`}{devTotal > 0 ? `+${devTotal}` : ''}
                                         </div>
                                     )}
@@ -1600,7 +1723,7 @@ const ConquestMapPhase = ({
                                     {/* Reachable Node Omyo Fit Badge (bottom-right) */}
                                     {nodeFit && (nodeFit.rating === 'STRONG' || nodeFit.rating === 'GOOD' || nodeFit.rating === 'WEAK') && (
                                         <div
-                                            className={`absolute -bottom-1.5 -right-2 px-1 rounded-full border text-[9px] font-black shadow-md leading-tight ${nodeFit.rating === 'STRONG'
+                                            className={`absolute rounded-full border font-black shadow-md leading-tight ${isCompactMap ? '-bottom-1 -right-1.5 px-0.5 text-[7px]' : '-bottom-1.5 -right-2 px-1 text-[9px]'} ${nodeFit.rating === 'STRONG'
                                                 ? 'bg-emerald-500 border-white text-black'
                                                 : nodeFit.rating === 'GOOD'
                                                     ? 'bg-green-700 border-green-300 text-white'
@@ -1612,30 +1735,134 @@ const ConquestMapPhase = ({
                                     )}
 
                                     {wasJustCapturedByRival && (
-                                        <div className="absolute -top-2 -left-2.5 bg-pink-500 px-1.5 rounded-full border border-white text-[8px] font-black text-white shadow">
+                                        <div className={`absolute bg-pink-500 rounded-full border border-white font-black text-white shadow leading-none ${isCompactMap ? '-bottom-1.5 -left-1.5 px-1 py-[1px] text-[6px]' : '-bottom-2 -left-2.5 px-1.5 text-[8px]'}`}>
                                             {isJa ? '制圧！' : 'NEW!'}
                                         </div>
                                     )}
                                     {!wasJustCapturedByRival && truceTurns > 0 && (
-                                        <div className="absolute -top-2 -left-2.5 bg-emerald-700 px-1 rounded-full border border-emerald-200 text-[8px] font-black text-white shadow" title={isJa ? `停戦協定：残り${truceTurns}ターン` : `Peace Truce: ${truceTurns} turn(s) left`}>
+                                        <div className={`absolute bg-emerald-700 rounded-full border border-emerald-200 font-black text-white shadow leading-none ${isCompactMap ? '-bottom-1.5 -left-1.5 px-0.5 text-[6px]' : '-bottom-2 -left-2.5 px-1.5 text-[8px]'}`} title={isJa ? `停戦協定：残り${truceTurns}ターン` : `Peace Truce: ${truceTurns} turn(s) left`}>
                                             🕊️{truceTurns}
                                         </div>
                                     )}
-                                    {setupRivalTag && (
-                                        <div className="absolute -top-2.5 -left-3 bg-slate-950/95 px-1.5 rounded-full border border-amber-300 text-[7px] font-black text-amber-200 shadow">
-                                            {setupRivalTag.label}
-                                        </div>
-                                    )}
                                 </button>
-                                <div style={{ top: `${nodeDiameter + 2}px` }} className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap pointer-events-none">
-                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider text-white border backdrop-blur-sm shadow-xl ${isGeneralHere ? 'bg-amber-900/95 border-amber-300 text-amber-100' : isAdjacent ? 'bg-amber-950/90 border-amber-400/70' : 'bg-slate-900/85 border-slate-700'}`}>
-                                        {displayName}
+                                <div
+                                    style={placeLabelTop ? { bottom: `${nodeDiameter + 2}px` } : { top: `${nodeDiameter + 1}px` }}
+                                    className={`absolute ${labelAlignCls} whitespace-nowrap pointer-events-none`}
+                                >
+                                    <span className={`inline-block rounded font-bold text-white border backdrop-blur-sm shadow-md leading-tight ${isCompactMap ? 'px-1 py-[0.5px] text-[7px] tracking-normal' : 'px-1.5 py-0.5 text-[9px] tracking-wider'} ${isGeneralHere ? 'bg-amber-900/95 border-amber-300 text-amber-100' : setupRivalTag ? `${setupRivalTag.cls} text-white` : isAdjacent ? 'bg-amber-950/90 border-amber-400/70' : 'bg-slate-950/85 border-slate-700/90'}`}>
+                                        {mapLabel}{setupRivalTag ? (isJa ? `・${setupRivalTag.label}` : ` · ${setupRivalTag.label}`) : ''}
                                     </span>
                                 </div>
                             </div>
                         );
                     })}
                 </div>
+
+                {/* PRE-TAP HOME CASTLE GUIDE & T1–T7 EXPLAINER (Mobile below map so zero empty void!) */}
+                {isSelectingStart && !selectedNode && (() => {
+                    const tieredNodes = MAP_NODES.map(n => ({ node: n, tier: getEffectiveTier(n) }));
+                    const starterPick = tieredNodes.find(x => x.node.id === 'yamashiro' && x.tier <= 2)
+                        || tieredNodes.filter(x => x.tier <= 2).sort((a, b) => a.tier - b.tier)[0]
+                        || tieredNodes[0];
+                    const balancedPick = tieredNodes.filter(x => x.tier >= 3 && x.tier <= 4 && !['kai', 'echizen', 'sagami'].includes(x.node.id))[0]
+                        || tieredNodes.filter(x => x.tier >= 3 && x.tier <= 4)[0];
+                    const fortressPick = tieredNodes.filter(x => x.tier >= 5).sort((a, b) => b.tier - a.tier)[0];
+                    const quickPicks = [
+                        starterPick && { ...starterPick, tag: isJa ? '初心者おすすめ' : 'Easy Start', tagCls: 'text-emerald-300 bg-emerald-950/80 border-emerald-500/40' },
+                        balancedPick && { ...balancedPick, tag: isJa ? 'バランス型' : 'Balanced', tagCls: 'text-amber-300 bg-amber-950/80 border-amber-500/40' },
+                        fortressPick && { ...fortressPick, tag: isJa ? '大要塞ボーナス' : 'Rich Fortress', tagCls: 'text-rose-300 bg-rose-950/80 border-rose-500/40' }
+                    ].filter(Boolean);
+
+                    return (
+                        <div className="lg:hidden w-full max-w-[920px] mt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2.5">
+                            {/* T1–T7 Visual Circle Scale Guide */}
+                            <div className="bg-slate-950/90 border border-amber-500/40 rounded-2xl p-3 space-y-2 shadow-lg">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="text-xs font-black text-amber-300">
+                                        {isJa ? '🏯 城格（★1〜★7）の見方' : '🏯 Castle Tiers (T1–T7) Guide'}
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 font-bold">
+                                        {isJa ? '円の大きさ＝城格' : 'Bigger circle = Higher Tier'}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                                    <div className="bg-slate-900/90 border border-emerald-500/35 rounded-xl p-2 flex flex-col items-center text-center gap-1">
+                                        <div className="h-7 flex items-center justify-center">
+                                            <span className="w-4 h-4 rounded-full bg-red-700/90 border-2 border-red-400 inline-flex items-center justify-center text-[7px] font-black text-amber-200">
+                                                {isJa ? '1' : 'T1'}
+                                            </span>
+                                        </div>
+                                        <div className="font-black text-emerald-300 leading-tight">{isJa ? '★1〜★2 安定' : 'T1–T2 Starter'}</div>
+                                        <div className="text-[9px] text-slate-300 leading-tight">
+                                            {isJa ? '周辺が穏やかで広げやすい' : 'Gentler neighbors, easy opening'}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-900/90 border border-amber-500/35 rounded-xl p-2 flex flex-col items-center text-center gap-1">
+                                        <div className="h-7 flex items-center justify-center">
+                                            <span className="w-5 h-5 rounded-full bg-red-700/90 border-2 border-amber-300 inline-flex items-center justify-center text-[7px] font-black text-amber-200">
+                                                {isJa ? '4' : 'T4'}
+                                            </span>
+                                        </div>
+                                        <div className="font-black text-amber-300 leading-tight">{isJa ? '★3〜★4 中堅' : 'T3–T4 Balanced'}</div>
+                                        <div className="text-[9px] text-slate-300 leading-tight">
+                                            {isJa ? '初期軍資金＋成長収入あり' : 'Extra start 🪙/🍚 & solid yield'}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-900/90 border border-rose-500/40 rounded-xl p-2 flex flex-col items-center text-center gap-1">
+                                        <div className="h-7 flex items-center justify-center">
+                                            <span className="w-7 h-7 rounded-full bg-red-700/90 border-2 border-rose-300 inline-flex items-center justify-center text-[8px] font-black text-amber-200">
+                                                {isJa ? '7' : 'T7'}
+                                            </span>
+                                        </div>
+                                        <div className="font-black text-rose-300 leading-tight">{isJa ? '★5〜★7 大要塞' : 'T5–T7 Fortress'}</div>
+                                        <div className="text-[9px] text-slate-300 leading-tight">
+                                            {isJa ? '城代Lv.2＆長期領有で大増収' : 'Captain Lv.2 & huge growth'}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/10 text-[10px] text-slate-300">
+                                    <span className="font-bold text-slate-400">{isJa ? '三大名の本拠：' : 'Rival Clans:'}</span>
+                                    <div className="flex items-center gap-2 font-bold">
+                                        <span className="text-amber-300">● {isJa ? '武田' : 'Takeda'}</span>
+                                        <span className="text-cyan-300">● {isJa ? '上杉' : 'Uesugi'}</span>
+                                        <span className="text-purple-300">● {isJa ? '北条' : 'Hojo'}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Quick-Pick Starting Castles */}
+                            <div className="space-y-1.5">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-1">
+                                    {isJa ? '👆 マップ上の城をタップ、またはおすすめから選択' : '👆 Tap any castle above, or quick-pick:'}
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {quickPicks.map(p => (
+                                        <button
+                                            key={p.node.id}
+                                            onClick={() => { triggerSound('click'); handleNodeClick(p.node); }}
+                                            className="bg-slate-800/95 hover:bg-slate-700 active:scale-[0.98] border border-slate-600 hover:border-amber-400 rounded-xl p-2 text-left transition-all flex flex-col justify-between gap-1"
+                                        >
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className={`px-1 py-0.5 rounded border text-[8px] font-black ${p.tagCls}`}>
+                                                    {p.tag}
+                                                </span>
+                                                <span className="text-[9px] font-mono font-black text-amber-300">
+                                                    {isJa ? `★${p.tier}` : `T${p.tier}`}
+                                                </span>
+                                            </div>
+                                            <div className="text-xs font-black text-white truncate">
+                                                {getShortProvinceName(p.node, language)}
+                                            </div>
+                                            <div className="text-[9px] font-mono text-slate-300">
+                                                {p.tier > 1 ? `+${(p.tier - 1) * 12}🪙 +${(p.tier - 1) * 18}🍚` : (isJa ? '基本軍資金' : 'Standard')}
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })()}
             </div>
 
             {/* SIDEBAR PANEL */}
@@ -1663,7 +1890,7 @@ const ConquestMapPhase = ({
                         className="fixed inset-0 bg-black/50 z-30 lg:hidden"
                         onClick={() => setSelectedNode(null)}
                     />
-                    <div className="fixed inset-x-0 bottom-0 max-h-[68dvh] rounded-t-2xl border-t-2 border-amber-400/70 z-40 lg:static lg:inset-auto lg:w-88 lg:max-h-none lg:rounded-none lg:border-t-0 lg:border-l lg:border-white/15 shrink-0 bg-slate-900/98 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-md overflow-y-auto">
+                    <div className="fixed inset-x-0 bottom-0 max-h-[68dvh] rounded-t-2xl border-t-2 border-amber-400/70 z-40 lg:static lg:inset-auto lg:w-[330px] lg:max-h-none lg:rounded-none lg:border-t-0 lg:border-l lg:border-white/15 shrink-0 bg-slate-900/98 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-md overflow-y-auto">
                         {/* Mobile Bottom-Sheet Drag Pill */}
                         <div className="lg:hidden flex justify-center mb-2">
                             <div className="w-10 h-1 rounded-full bg-slate-600" />
@@ -1684,37 +1911,24 @@ const ConquestMapPhase = ({
                         </div>
 
                         <div className="space-y-3">
-                            {/* Prominent Team Omyo Matchup Card (Requires Omyo-ji!) */}
-                            {!isSelectingStart && liveStatus !== 'owned' && hasFullSquad ? (!hasOmyoji ? (
-                                <div className={`p-3.5 rounded-xl space-y-2 ${omyojiUnlocked ? 'bg-gradient-to-br from-purple-950/95 via-indigo-950/90 to-slate-900 border-2 border-amber-400/75 shadow-[0_0_18px_rgba(251,191,36,0.2)]' : 'bg-purple-950/55 border border-purple-500/45'}`}>
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="text-xs font-black text-purple-200 flex items-center gap-1.5">
-                                            <span>🔮</span> {isJa ? '戦場の陰陽：霧の中（不明）' : 'Battlefield Omyo: Veiled'}
-                                        </div>
-                                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-purple-500/40 text-[10px] font-mono font-bold text-purple-300">
-                                            ??? {isJa ? '戦力' : 'PWR'}
-                                        </span>
+                            {/* Prominent Team Omyo Matchup Card (Hidden completely until Omyo-ji unlocks!) */}
+                            {!isSelectingStart && liveStatus !== 'owned' && hasFullSquad && (hasOmyoji || omyojiUnlocked) ? (!hasOmyoji ? (
+                                <div className="p-3.5 rounded-xl space-y-2 bg-gradient-to-br from-purple-950/95 via-indigo-950/90 to-slate-900 border-2 border-amber-400/75 shadow-[0_0_18px_rgba(251,191,36,0.2)]">
+                                    <div className="text-xs font-black text-amber-200 flex items-center gap-1.5">
+                                        <span>🔮</span> {isJa ? '陰陽師の招聘が可能！' : 'Omyo-ji Ready to Recruit!'}
                                     </div>
-                                    <p className="text-[11px] text-slate-300 leading-snug">
-                                        {isJa ? '陰陽師が不在のため相性不明（敵は常に把握）' : 'Omyo buffs/debuffs hidden until Omyo-ji is hired.'}
+                                    <p className="text-[11px] text-slate-200 leading-snug">
+                                        {isJa ? '陰陽師を招くと、この戦場の陰陽と部隊相性を出陣前に見抜けます。' : 'Hire an Omyo-ji to foresee this battlefield’s Omyo buffs & squad fit before marching.'}
                                     </p>
-                                    {omyojiUnlocked ? (
-                                        <button
-                                            onClick={handleClickRecruitOmyoji}
-                                            disabled={!canAffordOmyoji}
-                                            className={`w-full py-2 px-3 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 transition-all ${canAffordOmyoji
-                                                ? 'bg-gradient-to-r from-amber-400 to-purple-400 hover:from-amber-300 hover:to-purple-300 text-black shadow-lg'
-                                                : 'bg-slate-800 border border-purple-500/40 text-purple-300 cursor-not-allowed'}`}
-                                        >
-                                            🔮 {isJa ? '陰陽師を招聘して看破（70🪙＋1🍵）' : 'Recruit Omyo-ji to Foresee (70🪙 + 1🍵)'}
-                                        </button>
-                                    ) : (
-                                        <div className="text-[10px] font-bold text-purple-300 bg-slate-950/75 px-2.5 py-1.5 rounded-lg border border-purple-500/30">
-                                            🔒 {isJa
-                                                ? `中盤（4ターン目 または 4領国制圧）で招聘解放（現在 ${ownedCount}/4領国・${(conquest.gameTime || 0) + 1}ターン目）`
-                                                : `Unlocks Mid-Phase (Turn 4 or 4 Castles · Now ${ownedCount}/4, Turn ${(conquest.gameTime || 0) + 1})`}
-                                        </div>
-                                    )}
+                                    <button
+                                        onClick={handleClickRecruitOmyoji}
+                                        disabled={!canAffordOmyoji}
+                                        className={`w-full py-2 px-3 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 transition-all ${canAffordOmyoji
+                                            ? 'bg-gradient-to-r from-amber-400 to-purple-400 hover:from-amber-300 hover:to-purple-300 text-black shadow-lg'
+                                            : 'bg-slate-800 border border-purple-500/40 text-purple-300 cursor-not-allowed'}`}
+                                    >
+                                        🔮 {isJa ? '陰陽師を招聘して看破（70🪙＋1🍵）' : 'Recruit Omyo-ji to Foresee (70🪙 + 1🍵)'}
+                                    </button>
                                 </div>
                             ) : (() => {
                                 const nodeRanked = FACTORS
@@ -1748,91 +1962,101 @@ const ConquestMapPhase = ({
                                             : 'bg-slate-700 text-slate-100';
 
                                 return (
-                                    <div className={`p-3 rounded-xl space-y-2.5 ${cardStyle}`}>
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div>
-                                                <div className="text-[10px] font-black uppercase tracking-wider text-slate-300">
-                                                    {isJa ? '☯️ 戦場の陰陽 × 自軍相性' : '☯️ Node Omyo × Squad Fit'}
-                                                </div>
-                                                <div className={`text-xs sm:text-sm font-black leading-tight mt-0.5 ${fieldFit.rating === 'STRONG' ? 'text-emerald-300' : fieldFit.rating === 'GOOD' ? 'text-green-300' : fieldFit.rating === 'WEAK' ? 'text-rose-300' : 'text-indigo-200'}`}>
+                                    <div className={`p-2.5 rounded-xl space-y-2 ${cardStyle}`}>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className={`text-xs font-black leading-tight truncate ${fieldFit.rating === 'STRONG' ? 'text-emerald-300' : fieldFit.rating === 'GOOD' ? 'text-green-300' : fieldFit.rating === 'WEAK' ? 'text-rose-300' : 'text-indigo-200'}`}>
                                                     {headline}
                                                 </div>
                                             </div>
-                                            <span className={`shrink-0 px-2 py-1 rounded-lg text-xs font-black font-mono shadow ${deltaPillCls}`}>
-                                                {fieldFit.powerDeltaPct >= 0 ? '+' : ''}{fieldFit.powerDeltaPct}% {isJa ? '戦力' : 'PWR'}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-black font-mono shadow ${deltaPillCls}`}>
+                                                    ☯️ {fieldFit.powerDeltaPct >= 0 ? '+' : ''}{fieldFit.powerDeltaPct}%
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowOmyoDetails(v => !v)}
+                                                    className="px-1.5 py-0.5 rounded bg-black/40 hover:bg-black/60 border border-white/20 text-[10px] font-bold text-slate-200"
+                                                >
+                                                    {showOmyoDetails ? (isJa ? '閉じる▲' : 'Hide ▲') : (isJa ? '詳細▾' : 'Details ▾')}
+                                                </button>
+                                            </div>
                                         </div>
 
-                                        {/* Combined Season + Region Node Elements */}
-                                        <div className="flex flex-wrap gap-1 text-[10px]">
-                                            {nodeTop.map(f => (
-                                                <span key={f.key} className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 font-bold">
-                                                    🔥{f.info.icon}{f.info.short} +{(f.val * 100).toFixed(0)}%
-                                                </span>
-                                            ))}
-                                            {nodeLow.map(f => (
-                                                <span key={f.key} className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/45 text-rose-200 font-bold">
-                                                    ❄️{f.info.icon}{f.info.short} {(f.val * 100).toFixed(0)}%
-                                                </span>
-                                            ))}
-                                        </div>
+                                        {showOmyoDetails && (
+                                            <div className="space-y-2 pt-1 border-t border-white/10">
+                                                {/* Combined Season + Region Node Elements */}
+                                                <div className="flex flex-wrap gap-1 text-[10px]">
+                                                    {nodeTop.map(f => (
+                                                        <span key={f.key} className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 font-bold">
+                                                            🔥{f.info.icon}{f.info.short} +{(f.val * 100).toFixed(0)}%
+                                                        </span>
+                                                    ))}
+                                                    {nodeLow.map(f => (
+                                                        <span key={f.key} className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/45 text-rose-200 font-bold">
+                                                            ❄️{f.info.icon}{f.info.short} {(f.val * 100).toFixed(0)}%
+                                                        </span>
+                                                    ))}
+                                                </div>
 
-                                        {/* 5-Hero Individual Omyo Fit Preview Strip */}
-                                        <div className="grid grid-cols-5 gap-1 pt-0.5">
-                                            {placedUnits.slice(0, 5).map((u, idx) => {
-                                                const hf = fieldFit.heroFits?.[idx];
-                                                const role = u.role || CHARACTERS[u.mbti]?.role || 'Duelist';
-                                                const heroCls = hf?.rating === 'STRONG'
-                                                    ? 'bg-emerald-900/75 border-emerald-400 text-emerald-200'
-                                                    : hf?.rating === 'GOOD'
-                                                        ? 'bg-green-950/80 border-green-500/60 text-green-200'
-                                                        : hf?.rating === 'WEAK'
-                                                            ? 'bg-rose-950/85 border-rose-400/75 text-rose-200'
-                                                            : 'bg-slate-800/80 border-slate-600 text-slate-300';
-                                                return (
-                                                    <div
-                                                        key={`${u.mbti}-${idx}`}
-                                                        className={`rounded-lg border p-1 flex flex-col items-center text-center ${heroCls}`}
-                                                        title={`${getHeroName(u.mbti, language)}: HP ${hf?.mods?.hp >= 0 ? '+' : ''}${hf?.mods?.hp || 0}, ATK ${hf?.mods?.atk >= 0 ? '+' : ''}${hf?.mods?.atk || 0}, DEF ${hf?.mods?.def >= 0 ? '+' : ''}${hf?.mods?.def || 0}, SPD ${hf?.mods?.spd >= 0 ? '+' : ''}${hf?.mods?.spd || 0}`}
-                                                    >
-                                                        <SamuraiSprite role={role} heroKey={u.mbti} isPlayer={true} size={26} />
-                                                        <span className="text-[9px] font-bold text-white truncate w-full leading-tight mt-0.5">
-                                                            {getShortHeroName(u.mbti, u.name, language)}
-                                                        </span>
-                                                        <span className="text-[9px] font-black font-mono leading-tight">
-                                                            {hf?.rating === 'STRONG' ? '🔥' : hf?.rating === 'WEAK' ? '❄️' : ''}{hf?.topDelta || '±0'}
-                                                        </span>
+                                                {/* 5-Hero Individual Omyo Fit Preview Strip */}
+                                                <div className="grid grid-cols-5 gap-1">
+                                                    {placedUnits.slice(0, 5).map((u, idx) => {
+                                                        const hf = fieldFit.heroFits?.[idx];
+                                                        const role = u.role || CHARACTERS[u.mbti]?.role || 'Duelist';
+                                                        const heroCls = hf?.rating === 'STRONG'
+                                                            ? 'bg-emerald-900/75 border-emerald-400 text-emerald-200'
+                                                            : hf?.rating === 'GOOD'
+                                                                ? 'bg-green-950/80 border-green-500/60 text-green-200'
+                                                                : hf?.rating === 'WEAK'
+                                                                    ? 'bg-rose-950/85 border-rose-400/75 text-rose-200'
+                                                                    : 'bg-slate-800/80 border-slate-600 text-slate-300';
+                                                        return (
+                                                            <div
+                                                                key={`${u.mbti}-${idx}`}
+                                                                className={`rounded-lg border p-1 flex flex-col items-center text-center ${heroCls}`}
+                                                                title={`${getHeroName(u.mbti, language)}: HP ${hf?.mods?.hp >= 0 ? '+' : ''}${hf?.mods?.hp || 0}, ATK ${hf?.mods?.atk >= 0 ? '+' : ''}${hf?.mods?.atk || 0}, DEF ${hf?.mods?.def >= 0 ? '+' : ''}${hf?.mods?.def || 0}, SPD ${hf?.mods?.spd >= 0 ? '+' : ''}${hf?.mods?.spd || 0}`}
+                                                            >
+                                                                <SamuraiSprite role={role} heroKey={u.mbti} isPlayer={true} size={26} />
+                                                                <span className="text-[9px] font-bold text-white truncate w-full leading-tight mt-0.5">
+                                                                    {getShortHeroName(u.mbti, u.name, language)}
+                                                                </span>
+                                                                <span className="text-[9px] font-black font-mono leading-tight">
+                                                                    {hf?.rating === 'STRONG' ? '🔥' : hf?.rating === 'WEAK' ? '❄️' : ''}{hf?.topDelta || '±0'}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {regionOmyo && (
+                                                    <div className="text-[10px] text-slate-300 leading-snug">
+                                                        {getKidRegionDesc(liveNode.region, language) || (isJa ? regionOmyo.jaDesc : regionOmyo.desc)}
                                                     </div>
-                                                );
-                                            })}
-                                        </div>
+                                                )}
 
-                                        {regionOmyo && (
-                                            <div className="text-[10px] text-slate-300 leading-snug">
-                                                {getKidRegionDesc(liveNode.region, language) || (isJa ? regionOmyo.jaDesc : regionOmyo.desc)}
+                                                {startRecruit && fieldFit.rating !== 'WEAK' && (
+                                                    <button
+                                                        onClick={() => { triggerSound('click'); startRecruit(); }}
+                                                        className="text-[10px] text-amber-300/90 hover:text-amber-200 underline"
+                                                    >
+                                                        {isJa ? '部隊編成を調整する →' : 'Adjust squad in War Council →'}
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
 
-                                        {startRecruit && (
-                                            fieldFit.rating === 'WEAK' ? (
-                                                <button
-                                                    onClick={() => { triggerSound('click'); startRecruit(); }}
-                                                    className="w-full py-1.5 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow transition-colors"
-                                                >
-                                                    🔄 {isJa ? '陰陽に合わせて編成を見直す →' : 'Swap Squad for Better Omyo Fit →'}
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={() => { triggerSound('click'); startRecruit(); }}
-                                                    className="text-[10px] text-amber-300/90 hover:text-amber-200 underline"
-                                                >
-                                                    {isJa ? '部隊編成を調整する →' : 'Adjust squad in War Council →'}
-                                                </button>
-                                            )
+                                        {startRecruit && fieldFit.rating === 'WEAK' && (
+                                            <button
+                                                onClick={() => { triggerSound('click'); startRecruit(); }}
+                                                className="w-full py-1.5 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow transition-colors"
+                                            >
+                                                🔄 {isJa ? '陰陽に合わせて編成を見直す →' : 'Swap Squad for Better Omyo Fit →'}
+                                            </button>
                                         )}
                                     </div>
                                 );
-                            })()) : regionOmyo && !isSelectingStart && (
+                            })()) : hasOmyoji && regionOmyo && !isSelectingStart && (
                                 <div className="bg-indigo-950/60 p-3 rounded-lg border border-indigo-500/40 text-xs">
                                     <div className="flex items-center justify-between mb-1">
                                         <span className="font-bold text-indigo-300">{isJa ? '🌤️ この土地の気配' : '🌤️ Region Weather'}</span>
@@ -1866,6 +2090,15 @@ const ConquestMapPhase = ({
                                                         <span className="text-emerald-300">{isJa ? '🛡️城代Lv.2開始' : '🛡️Captain Lv.2'}</span>
                                                     )}
                                                 </div>
+                                            </div>
+                                        )}
+                                        {(['kai', 'echizen', 'sagami'].includes(liveNode.id)) && (
+                                            <div className="bg-slate-800/90 border border-cyan-500/40 rounded-xl px-3 py-2 text-[11px] text-cyan-200">
+                                                {liveNode.id === 'kai'
+                                                    ? (isJa ? '※ 甲斐を選ぶと武田家は信濃から開始します。' : 'Note: Starting in Kai relocates Takeda Clan next door to Shinano.')
+                                                    : liveNode.id === 'echizen'
+                                                        ? (isJa ? '※ 越前を選ぶと上杉家は上野から開始します。' : 'Note: Starting in Echizen relocates Uesugi Clan to Kozuke.')
+                                                        : (isJa ? '※ 相模を選ぶと北条家は武蔵から開始します。' : 'Note: Starting in Sagami relocates Hojo Clan next door to Musashi.')}
                                             </div>
                                         )}
                                         <button
@@ -2065,8 +2298,8 @@ const ConquestMapPhase = ({
                                             if (isCoalition) {
                                                 return isJa ? '💡 大名包囲網で敵が強化中。城代鍛錬や手動指揮で突破しよう。' : '💡 Coalition buffs this clan — train Captain or fight manually.';
                                             }
-                                            if (!hasOmyoji) {
-                                                return isJa ? '💡 陰陽不明。手動指揮で挑むか、中盤で陰陽師を招聘しよう。' : '💡 Omyo unseen — fight manually or recruit Omyo-ji Mid-Phase.';
+                                            if (!hasOmyoji && omyojiUnlocked) {
+                                                return isJa ? '💡 陰陽師を招聘すると、出陣前に戦場の有利不利を見抜ける。' : '💡 Recruit the Omyo-ji to foresee battlefield buffs before marching.';
                                             }
                                             return isJa ? '💡 接戦予想。手動指揮で奥義や回復を的確に活かそう。' : '💡 Close match — manual skills & healing can tip the battle!';
                                         })();
@@ -2076,15 +2309,12 @@ const ConquestMapPhase = ({
                                                 <div className="flex items-center justify-between gap-1">
                                                     <span className="font-black text-white">{verdictLabel}</span>
                                                     <span className={`font-mono font-black ${isEasyOdds ? 'text-emerald-300' : isHardOdds ? 'text-rose-300' : 'text-amber-300'}`}>
-                                                        {hasOmyoji ? `${(winChance * 100).toFixed(0)}%` : `~${(winChance * 100).toFixed(0)}%?`}
+                                                        {hasOmyoji ? `${(winChance * 100).toFixed(0)}%` : `~${(winChance * 100).toFixed(0)}%`}
                                                     </span>
                                                 </div>
                                                 <div className="flex flex-wrap gap-1 text-[10px] font-mono font-bold">
                                                     <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${lvDiff <= -1.5 ? 'border-rose-400 text-rose-200' : lvDiff >= 0.5 ? 'border-emerald-400 text-emerald-200' : 'border-slate-600 text-slate-200'}`}>
-                                                        ⭐ Lv.{myAvgLv.toFixed(1)} vs {estEnemyLv}
-                                                    </span>
-                                                    <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${!hasOmyoji ? 'border-purple-400/60 text-purple-200' : fieldFit.powerDeltaPct >= 8 ? 'border-emerald-400 text-emerald-200' : fieldFit.powerDeltaPct <= -8 ? 'border-rose-400 text-rose-200' : 'border-slate-600 text-slate-200'}`}>
-                                                        ☯️ {hasOmyoji ? `${fieldFit.powerDeltaPct >= 0 ? '+' : ''}${fieldFit.powerDeltaPct}%` : '???'}
+                                                        ⭐ {isJa ? `平均Lv.${myAvgLv.toFixed(1)} vs 敵Lv.${estEnemyLv}` : `Squad Lv.${myAvgLv.toFixed(1)} vs Enemy Lv.${estEnemyLv}`}
                                                     </span>
                                                     {isCoalition && (
                                                         <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-400 text-red-200">
@@ -2191,7 +2421,7 @@ const ConquestMapPhase = ({
                                                         ? (isJa ? `簡易合戦（${marchDisabledReason}）` : `Quick Battle (${marchDisabledReason})`)
                                                         : hasOmyoji
                                                             ? (isJa ? `簡易合戦で制圧（勝率 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (${(winChance * 100).toFixed(0)}% Win Chance)`)
-                                                            : (isJa ? `簡易合戦で制圧（目安 ${(winChance * 100).toFixed(0)}%・陰陽不明）` : `Quick Battle (~${(winChance * 100).toFixed(0)}% + Omyo ?)`)}
+                                                            : (isJa ? `簡易合戦で制圧（勝率目安 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (~${(winChance * 100).toFixed(0)}% Win Est.)`)}
                                                 </button>
 
                                                 {/* 3. Peaceful Invite */}
@@ -2217,6 +2447,90 @@ const ConquestMapPhase = ({
                         </div>
                     </div>
                     </>
+                );
+            })()}
+
+            {/* DESKTOP HOME CASTLE T1–T7 GUIDE SIDEBAR when no castle is selected yet */}
+            {isSelectingStart && !selectedNode && (() => {
+                const tieredNodes = MAP_NODES.map(n => ({ node: n, tier: getEffectiveTier(n) }));
+                const starterPick = tieredNodes.find(x => x.node.id === 'yamashiro' && x.tier <= 2)
+                    || tieredNodes.filter(x => x.tier <= 2).sort((a, b) => a.tier - b.tier)[0]
+                    || tieredNodes[0];
+                const balancedPick = tieredNodes.filter(x => x.tier >= 3 && x.tier <= 4 && !['kai', 'echizen', 'sagami'].includes(x.node.id))[0]
+                    || tieredNodes.filter(x => x.tier >= 3 && x.tier <= 4)[0];
+                const fortressPick = tieredNodes.filter(x => x.tier >= 5).sort((a, b) => b.tier - a.tier)[0];
+                const quickPicks = [
+                    starterPick && { ...starterPick, tag: isJa ? '初心者おすすめ' : 'Easy Start', tagCls: 'text-emerald-300 bg-emerald-950/80 border-emerald-500/40' },
+                    balancedPick && { ...balancedPick, tag: isJa ? 'バランス型' : 'Balanced', tagCls: 'text-amber-300 bg-amber-950/80 border-amber-500/40' },
+                    fortressPick && { ...fortressPick, tag: isJa ? '大要塞ボーナス' : 'Rich Fortress', tagCls: 'text-rose-300 bg-rose-950/80 border-rose-500/40' }
+                ].filter(Boolean);
+
+                return (
+                    <div className="hidden lg:flex w-[300px] shrink-0 bg-slate-900/95 border-l border-white/10 p-4 flex-col justify-between gap-4 z-10 overflow-y-auto">
+                        <div className="space-y-3">
+                            <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                                    {isJa ? '🏯 城格（★1〜★7）ガイド' : '🏯 Castle Tiers (T1–T7)'}
+                                </div>
+                                <p className="text-[11px] text-slate-300 mt-0.5">
+                                    {isJa ? '城格は毎回ランダム。円の大きさが強さと豊かさを表します。' : 'Tiers randomize each run. Circle size shows strength & wealth.'}
+                                </p>
+                            </div>
+                            <div className="space-y-2 text-xs">
+                                <div className="bg-slate-800/80 border border-emerald-500/35 rounded-xl p-2.5 flex items-center gap-2.5">
+                                    <span className="w-5 h-5 shrink-0 rounded-full bg-red-700/90 border-2 border-red-400 inline-flex items-center justify-center text-[8px] font-black text-amber-200">{isJa ? '1' : 'T1'}</span>
+                                    <div>
+                                        <div className="font-bold text-emerald-300">{isJa ? '★1〜★2：安定スタート' : 'T1–T2: Starter Castle'}</div>
+                                        <div className="text-[10px] text-slate-300">{isJa ? '周囲の城が穏やかで序盤の拡大がスムーズ。' : 'Gentler neighbors for a smooth early campaign.'}</div>
+                                    </div>
+                                </div>
+                                <div className="bg-slate-800/80 border border-amber-500/35 rounded-xl p-2.5 flex items-center gap-2.5">
+                                    <span className="w-7 h-7 shrink-0 rounded-full bg-red-700/90 border-2 border-amber-300 inline-flex items-center justify-center text-[9px] font-black text-amber-200">{isJa ? '4' : 'T4'}</span>
+                                    <div>
+                                        <div className="font-bold text-amber-300">{isJa ? '★3〜★4：中堅の要衝' : 'T3–T4: Balanced Keep'}</div>
+                                        <div className="text-[10px] text-slate-300">{isJa ? '初期軍資金ボーナス（+12🪙/+18🍚×格差）付き。' : 'Bonus starting Gold & Rice (+12🪙/+18🍚 per tier).'}</div>
+                                    </div>
+                                </div>
+                                <div className="bg-slate-800/80 border border-rose-500/40 rounded-xl p-2.5 flex items-center gap-2.5">
+                                    <span className="w-9 h-9 shrink-0 rounded-full bg-red-700/90 border-2 border-rose-300 inline-flex items-center justify-center text-[10px] font-black text-amber-200">{isJa ? '7' : 'T7'}</span>
+                                    <div>
+                                        <div className="font-bold text-rose-300">{isJa ? '★5〜★7：大要塞' : 'T5–T7: Grand Fortress'}</div>
+                                        <div className="text-[10px] text-slate-300">{isJa ? '城代Lv.2開始＆長く治めるほど莫大な増収！' : 'Starts with Captain Lv.2 & huge tenure growth!'}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-1.5 pt-1">
+                                <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                    {isJa ? 'おすすめの本拠地' : 'Quick-Pick Castles'}
+                                </div>
+                                {quickPicks.map(p => (
+                                    <button
+                                        key={p.node.id}
+                                        onClick={() => { triggerSound('click'); handleNodeClick(p.node); }}
+                                        className="w-full bg-slate-800/90 hover:bg-slate-700 border border-slate-600 hover:border-amber-400 rounded-xl px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-xs font-black text-white truncate">{getProvinceName(p.node, language)}</span>
+                                            </div>
+                                            <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded border text-[9px] font-black ${p.tagCls}`}>{p.tag}</span>
+                                        </div>
+                                        <span className="text-xs font-mono font-black text-amber-300 shrink-0">{isJa ? `★${p.tier}` : `T${p.tier}`}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="bg-slate-950/80 border border-slate-700/80 rounded-xl p-2.5 space-y-1 text-[10px]">
+                            <div className="font-black text-slate-400 uppercase">{isJa ? '三大名の初期領地' : 'Rival Starting Clans'}</div>
+                            <div className="flex flex-wrap gap-2 font-bold">
+                                <span className="text-amber-300">● {isJa ? '武田（甲斐）' : 'Takeda'}</span>
+                                <span className="text-cyan-300">● {isJa ? '上杉（越前）' : 'Uesugi'}</span>
+                                <span className="text-purple-300">● {isJa ? '北条（相模）' : 'Hojo'}</span>
+                            </div>
+                        </div>
+                    </div>
                 );
             })()}
 
@@ -2313,10 +2627,11 @@ const ConquestMapPhase = ({
                         <div className="bg-slate-950/80 border border-slate-700/80 rounded-xl p-2.5 space-y-1.5 text-[10px]">
                             <div className="font-black text-slate-400 uppercase">{isJa ? '資源の用途' : 'Resource Key'}</div>
                             <div className="grid grid-cols-2 gap-1.5 font-bold">
-                                <span className="text-blue-300">🍚 {isJa ? '出陣費用' : 'March'}</span>
-                                <span className="text-yellow-300">🪙 {isJa ? '内政・鍛錬' : 'Build/Train'}</span>
-                                <span className="text-pink-300">✨ {isJa ? '帰順勧告' : 'Invite'}</span>
-                                <span className="text-green-300">🍵 {isJa ? '外交・陰陽師' : 'Truce/Omyo-ji'}</span>
+                                <span className="text-blue-300">🍚 {isJa ? '出陣兵糧' : 'March Rice'}</span>
+                                <span className="text-yellow-300">🪙 {isJa ? '出陣/建設/鍛錬' : 'March/Build'}</span>
+                                <span className="text-pink-300">✨ {isJa ? '帰順勧告' : 'Peace Invite'}</span>
+                                <span className="text-green-300">🍵 {hasOmyoji || omyojiUnlocked ? (isJa ? '外交・陰陽師' : 'Tea/Omyo-ji') : (isJa ? '茶会・外交' : 'Tea/Truce')}</span>
+                                <span className="text-emerald-300 col-span-2">😊 {isJa ? '民心（60%以上で防衛↑・30%未満で一揆）' : 'Mood (≥60% +Def · <30% unrest)'}</span>
                             </div>
                         </div>
                     </div>

@@ -216,60 +216,146 @@ export const calculateTurnIncome = (conquest = {}, castle = {}, omyoState = null
     };
 };
 
-// Compute combat stat bonuses for every housed hero from Castle Grid adjacency & Wa relations
-export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores: {} }) => {
+// Build a clean default 8-corner Octagon layout from the player's squad & owned town facilities
+export const buildDefaultOctagonSlots = (placedUnits = [], buildings = []) => {
+    const heroKeys = (placedUnits || []).filter(u => u?.mbti).map(u => u.mbti).slice(0, 5);
+    const facs = (buildings || [])
+        .filter(b => b && b.type !== 'House')
+        .map(b => b.type);
+    const slots = Array(8).fill(null);
+    // Spread up to 5 squad heroes around the octagon with adjacent pairs for immediate visible bond arcs!
+    const heroIndices = [0, 1, 3, 5, 7];
+    heroKeys.forEach((mbti, i) => {
+        if (heroIndices[i] !== undefined) {
+            slots[heroIndices[i]] = { kind: 'hero', id: mbti };
+        }
+    });
+    // Place owned facilities (or starter RicePaddy/TeaGarden/Sakura hints) on remaining corners
+    const facIndices = [2, 4, 6, 7, 5, 3, 1, 0];
+    let fCursor = 0;
+    for (const idx of facIndices) {
+        if (slots[idx]) continue;
+        if (fCursor < facs.length) {
+            slots[idx] = { kind: 'facility', id: facs[fCursor++] };
+        }
+    }
+    return slots;
+};
+
+// Compute combat stat bonuses for every hero from Octagon Corner Adjacency, Town Tea Festivals & Town Upgrades
+export const computeCastleAdjacencyBonuses = (castle = {}, relations = { scores: {} }, squadMbtis = []) => {
     const bonuses = {};
     const buildings = castle.buildings || [];
     const houses = buildings.filter(b => b.type === 'House' && b.id);
+    const shrineCount = buildings.filter(b => b.type === 'Shrine').length;
+    const sakuraCount = buildings.filter(b => b.type === 'SakuraGarden').length;
+    const townBuffs = castle.townBuffs || { hp: 0, atk: 0, def: 0, mp: 0 };
+    const octSlots = Array.isArray(castle.octagonSlots) && castle.octagonSlots.length === 8
+        ? castle.octagonSlots
+        : null;
 
-    houses.forEach(house => {
-        const mbti = house.id;
+    // Global town upgrade & tea festival baseline applied to all active squad heroes
+    const globalHp = Math.min(60, (townBuffs.hp || 0) + (sakuraCount * 5) + (shrineCount * 7));
+    const globalAtk = Math.min(24, (townBuffs.atk || 0) + (shrineCount * 2));
+    const globalDef = Math.min(20, (townBuffs.def || 0) + (sakuraCount * 2) + (shrineCount * 2));
+    const globalMp = Math.min(35, (townBuffs.mp || 0) + (sakuraCount * 4) + (shrineCount * 5));
+
+    const targetKeys = new Set([
+        ...houses.map(h => h.id),
+        ...(octSlots ? octSlots.filter(s => s?.kind === 'hero' && s.id).map(s => s.id) : []),
+        ...(squadMbtis || [])
+    ]);
+
+    targetKeys.forEach(mbti => {
+        if (!mbti) return;
         const pureMbti = getPureMBTI(mbti);
-        const statBonus = { hp: 0, atk: 0, def: 0, mp: 0, goodLinks: 0, neutralLinks: 0, badLinks: 0, shrineLinks: 0, sakuraLinks: 0, koiLink: false };
+        const statBonus = {
+            hp: globalHp,
+            atk: globalAtk,
+            def: globalDef,
+            mp: globalMp,
+            goodLinks: 0,
+            neutralLinks: 0,
+            badLinks: 0,
+            shrineLinks: 0,
+            sakuraLinks: 0,
+            farmLinks: 0,
+            koiLink: false
+        };
 
-        if ((house.x === 7 && house.y <= 1) || (house.y === 2 && house.x >= 8)) {
-            statBonus.hp += 8;
-            statBonus.mp += 6;
-            statBonus.koiLink = true;
-        }
-
-        buildings.forEach(other => {
-            if (other === house) return;
-            const dist = Math.abs(house.x - other.x) + Math.abs(house.y - other.y);
-            if (dist !== 1) return;
-
-            if (other.type === 'House' && other.id) {
-                const score = getRelationScore(relations, mbti, other.id);
-                const level = getWaLevel(score);
-                if (level === 'GOOD') {
-                    statBonus.hp += 14;
-                    statBonus.atk += 5;
-                    statBonus.def += 3;
-                    statBonus.goodLinks += 1;
-                } else if (level === 'NEUTRAL') {
-                    statBonus.hp += 5;
-                    statBonus.atk += 2;
-                    statBonus.def += 1;
-                    statBonus.neutralLinks += 1;
-                } else {
-                    statBonus.hp -= 3;
-                    statBonus.atk -= 2;
-                    statBonus.badLinks += 1;
-                }
-            } else if (other.type === 'Shrine') {
-                const isSpiritual = ['INFJ', 'INFP', 'ENFJ', 'ENFP'].includes(pureMbti);
-                statBonus.hp += 14;
-                statBonus.def += 4;
-                statBonus.mp += 12;
-                if (isSpiritual) statBonus.atk += 5;
-                statBonus.shrineLinks += 1;
-            } else if (other.type === 'SakuraGarden') {
-                statBonus.hp += 10;
-                statBonus.mp += 8;
-                statBonus.def += 2;
-                statBonus.sakuraLinks += 1;
+        // 1. Primary: 8-Corner Octagon Ring Adjacency! (Relocating/replacing heroes on the octagon directly changes battle stats!)
+        if (octSlots) {
+            const idx = octSlots.findIndex(s => s?.kind === 'hero' && s.id === mbti);
+            if (idx !== -1) {
+                const neighborIndices = [(idx + 7) % 8, (idx + 1) % 8];
+                neighborIndices.forEach(ni => {
+                    const nb = octSlots[ni];
+                    if (!nb) return;
+                    if (nb.kind === 'hero' && nb.id && nb.id !== mbti) {
+                        const score = getRelationScore(relations, mbti, nb.id);
+                        const level = getWaLevel(score);
+                        if (level === 'GOOD') {
+                            statBonus.hp += 16;
+                            statBonus.atk += 6;
+                            statBonus.def += 4;
+                            statBonus.goodLinks += 1;
+                        } else if (level === 'NEUTRAL') {
+                            statBonus.hp += 6;
+                            statBonus.atk += 2;
+                            statBonus.def += 2;
+                            statBonus.neutralLinks += 1;
+                        } else {
+                            statBonus.hp += 2;
+                            statBonus.atk += 1;
+                            statBonus.badLinks += 1;
+                        }
+                    } else if (nb.kind === 'facility') {
+                        if (nb.id === 'Shrine') {
+                            const isSpiritual = ['INFJ', 'INFP', 'ENFJ', 'ENFP'].includes(pureMbti);
+                            statBonus.hp += 14;
+                            statBonus.atk += isSpiritual ? 6 : 3;
+                            statBonus.def += 4;
+                            statBonus.mp += 12;
+                            statBonus.shrineLinks += 1;
+                        } else if (nb.id === 'SakuraGarden') {
+                            statBonus.hp += 10;
+                            statBonus.def += 3;
+                            statBonus.mp += 8;
+                            statBonus.sakuraLinks += 1;
+                        } else if (nb.id === 'RicePaddy' || nb.id === 'TeaGarden') {
+                            statBonus.hp += 6;
+                            statBonus.mp += 4;
+                            statBonus.farmLinks += 1;
+                        }
+                    }
+                });
             }
-        });
+        } else {
+            // Fallback for legacy saved games without octagonSlots yet
+            const house = houses.find(h => h.id === mbti);
+            if (house) {
+                buildings.forEach(other => {
+                    if (other === house) return;
+                    const dist = Math.abs(house.x - other.x) + Math.abs(house.y - other.y);
+                    if (dist !== 1) return;
+                    if (other.type === 'House' && other.id) {
+                        const score = getRelationScore(relations, mbti, other.id);
+                        const level = getWaLevel(score);
+                        if (level === 'GOOD') {
+                            statBonus.hp += 14;
+                            statBonus.atk += 5;
+                            statBonus.def += 3;
+                            statBonus.goodLinks += 1;
+                        } else if (level === 'NEUTRAL') {
+                            statBonus.hp += 5;
+                            statBonus.atk += 2;
+                            statBonus.def += 1;
+                            statBonus.neutralLinks += 1;
+                        }
+                    }
+                });
+            }
+        }
 
         bonuses[mbti] = statBonus;
     });

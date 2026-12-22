@@ -11,37 +11,37 @@ export const REGION_OMYO_AFFINITY = {
 
 export const MAP_NODES = [
     // Kansai & West
-    { id: 'harima', x: 6, y: 48, name: 'Harima (Hyogo)', jaName: '播磨（兵庫）', baseDifficulty: 2, region: 'Kansai' },
-    { id: 'yamashiro', x: 15, y: 55, name: 'Yamashiro (Kyoto)', jaName: '山城（京都）', baseDifficulty: 1, region: 'Kansai' },
-    { id: 'settsu', x: 8, y: 65, name: 'Settsu (Osaka)', jaName: '摂津（大阪）', baseDifficulty: 2, region: 'Kansai' },
-    { id: 'yamato', x: 18, y: 70, name: 'Yamato (Nara)', jaName: '大和（奈良）', baseDifficulty: 1, region: 'Kansai' },
-    { id: 'omi', x: 25, y: 45, name: 'Omi (Shiga)', jaName: '近江（滋賀）', baseDifficulty: 2, region: 'Kansai' },
+    { id: 'harima', x: 6, y: 46, name: 'Harima (Hyogo)', jaName: '播磨（兵庫）', baseDifficulty: 2, region: 'Kansai', labelPos: 'top' },
+    { id: 'yamashiro', x: 17, y: 54, name: 'Yamashiro (Kyoto)', jaName: '山城（京都）', baseDifficulty: 1, region: 'Kansai', labelPos: 'top' },
+    { id: 'settsu', x: 7, y: 63, name: 'Settsu (Osaka)', jaName: '摂津（大阪）', baseDifficulty: 2, region: 'Kansai', labelPos: 'bottom' },
+    { id: 'yamato', x: 19, y: 70, name: 'Yamato (Nara)', jaName: '大和（奈良）', baseDifficulty: 1, region: 'Kansai', labelPos: 'bottom' },
+    { id: 'omi', x: 26, y: 44, name: 'Omi (Shiga)', jaName: '近江（滋賀）', baseDifficulty: 2, region: 'Kansai', labelPos: 'bottom' },
     // Shikoku & Kinki
-    { id: 'awa', x: 6, y: 80, name: 'Awa (Tokushima)', jaName: '阿波（徳島）', baseDifficulty: 3, region: 'Shikoku' },
-    { id: 'kii', x: 20, y: 84, name: 'Kii (Wakayama)', jaName: '紀伊（和歌山）', baseDifficulty: 2, region: 'Kinki' },
-    { id: 'ise', x: 32, y: 72, name: 'Ise (Mie)', jaName: '伊勢（三重）', baseDifficulty: 2, region: 'Kinki' },
+    { id: 'awa', x: 6, y: 82, name: 'Awa (Tokushima)', jaName: '阿波（徳島）', baseDifficulty: 3, region: 'Shikoku', labelPos: 'bottom' },
+    { id: 'kii', x: 20, y: 86, name: 'Kii (Wakayama)', jaName: '紀伊（和歌山）', baseDifficulty: 2, region: 'Kinki', labelPos: 'bottom' },
+    { id: 'ise', x: 33, y: 74, name: 'Ise (Mie)', jaName: '伊勢（三重）', baseDifficulty: 2, region: 'Kinki', labelPos: 'bottom' },
     // Hokuriku
-    { id: 'wakasa', x: 17, y: 33, name: 'Wakasa (Obama)', jaName: '若狭（小浜）', baseDifficulty: 2, region: 'Hokuriku' },
-    { id: 'echizen', x: 28, y: 25, name: 'Echizen (Fukui)', jaName: '越前（福井）', baseDifficulty: 3, region: 'Hokuriku' },
-    { id: 'kaga', x: 43, y: 19, name: 'Kaga (Ishikawa)', jaName: '加賀（石川）', baseDifficulty: 4, region: 'Hokuriku' },
-    { id: 'echigo', x: 62, y: 16, name: 'Echigo (Niigata)', jaName: '越後（新潟）', baseDifficulty: 5, region: 'Hokuriku' },
+    { id: 'wakasa', x: 17, y: 31, name: 'Wakasa (Obama)', jaName: '若狭（小浜）', baseDifficulty: 2, region: 'Hokuriku', labelPos: 'top' },
+    { id: 'echizen', x: 29, y: 24, name: 'Echizen (Fukui)', jaName: '越前（福井）', baseDifficulty: 3, region: 'Hokuriku', labelPos: 'top' },
+    { id: 'kaga', x: 44, y: 18, name: 'Kaga (Ishikawa)', jaName: '加賀（石川）', baseDifficulty: 4, region: 'Hokuriku', labelPos: 'top' },
+    { id: 'echigo', x: 62, y: 15, name: 'Echigo (Niigata)', jaName: '越後（新潟）', baseDifficulty: 5, region: 'Hokuriku', labelPos: 'top' },
     // Chubu
-    { id: 'mino', x: 38, y: 40, name: 'Mino (Gifu)', jaName: '美濃（岐阜）', baseDifficulty: 3, region: 'Chubu' },
-    { id: 'owari', x: 41, y: 52, name: 'Owari (Nagoya)', jaName: '尾張（名古屋）', baseDifficulty: 4, region: 'Chubu' },
-    { id: 'mikawa', x: 48, y: 63, name: 'Mikawa', jaName: '三河', baseDifficulty: 3, region: 'Chubu' },
-    { id: 'totomi', x: 56, y: 67, name: 'Totomi', jaName: '遠江', baseDifficulty: 3, region: 'Chubu' },
-    { id: 'shinano', x: 58, y: 34, name: 'Shinano (Nagano)', jaName: '信濃（長野）', baseDifficulty: 5, region: 'Chubu' },
-    { id: 'suruga', x: 64, y: 61, name: 'Suruga', jaName: '駿河', baseDifficulty: 4, region: 'Chubu' },
-    { id: 'kai', x: 68, y: 47, name: 'Kai (Yamanashi)', jaName: '甲斐（山梨）', baseDifficulty: 6, region: 'Chubu' },
+    { id: 'mino', x: 39, y: 38, name: 'Mino (Gifu)', jaName: '美濃（岐阜）', baseDifficulty: 3, region: 'Chubu', labelPos: 'top' },
+    { id: 'owari', x: 41, y: 53, name: 'Owari (Nagoya)', jaName: '尾張（名古屋）', baseDifficulty: 4, region: 'Chubu', labelPos: 'bottom' },
+    { id: 'mikawa', x: 48, y: 65, name: 'Mikawa', jaName: '三河', baseDifficulty: 3, region: 'Chubu', labelPos: 'bottom' },
+    { id: 'totomi', x: 56, y: 74, name: 'Totomi', jaName: '遠江', baseDifficulty: 3, region: 'Chubu', labelPos: 'bottom' },
+    { id: 'shinano', x: 58, y: 33, name: 'Shinano (Nagano)', jaName: '信濃（長野）', baseDifficulty: 5, region: 'Chubu', labelPos: 'top' },
+    { id: 'suruga', x: 65, y: 61, name: 'Suruga', jaName: '駿河', baseDifficulty: 4, region: 'Chubu', labelPos: 'bottom' },
+    { id: 'kai', x: 67, y: 46, name: 'Kai (Yamanashi)', jaName: '甲斐（山梨）', baseDifficulty: 6, region: 'Chubu', labelPos: 'top' },
     // Kanto & Tohoku
-    { id: 'sagami', x: 78, y: 66, name: 'Sagami (Kanagawa)', jaName: '相模（神奈川）', baseDifficulty: 5, region: 'Kanto' },
-    { id: 'musashi', x: 85, y: 52, name: 'Musashi (Edo)', jaName: '武蔵（江戸）', baseDifficulty: 7, region: 'Kanto' },
-    { id: 'kozuke', x: 77, y: 34, name: 'Kozuke (Gunma)', jaName: '上野（群馬）', baseDifficulty: 4, region: 'Kanto' },
-    { id: 'shimotsuke', x: 85, y: 24, name: 'Shimotsuke (Tochigi)', jaName: '下野（栃木）', baseDifficulty: 4, region: 'Kanto' },
-    { id: 'kazusa', x: 92, y: 63, name: 'Kazusa (Chiba)', jaName: '上総（千葉）', baseDifficulty: 3, region: 'Kanto' },
-    { id: 'shimosa', x: 94, y: 48, name: 'Shimosa', jaName: '下総', baseDifficulty: 3, region: 'Kanto' },
-    { id: 'hitachi', x: 95, y: 34, name: 'Hitachi (Ibaraki)', jaName: '常陸（茨城）', baseDifficulty: 4, region: 'Kanto' },
-    { id: 'mutsu', x: 84, y: 11, name: 'Mutsu (Sendai)', jaName: '陸奥（仙台）', baseDifficulty: 5, region: 'Tohoku' }
+    { id: 'sagami', x: 77, y: 69, name: 'Sagami (Kanagawa)', jaName: '相模（神奈川）', baseDifficulty: 5, region: 'Kanto', labelPos: 'bottom' },
+    { id: 'musashi', x: 83, y: 52, name: 'Musashi (Edo)', jaName: '武蔵（江戸）', baseDifficulty: 7, region: 'Kanto', labelPos: 'top' },
+    { id: 'kozuke', x: 75, y: 33, name: 'Kozuke (Gunma)', jaName: '上野（群馬）', baseDifficulty: 4, region: 'Kanto', labelPos: 'top' },
+    { id: 'shimotsuke', x: 86, y: 23, name: 'Shimotsuke (Tochigi)', jaName: '下野（栃木）', baseDifficulty: 4, region: 'Kanto', labelPos: 'top' },
+    { id: 'kazusa', x: 91, y: 66, name: 'Kazusa (Chiba)', jaName: '上総（千葉）', baseDifficulty: 3, region: 'Kanto', labelPos: 'bottom' },
+    { id: 'shimosa', x: 94, y: 50, name: 'Shimosa', jaName: '下総', baseDifficulty: 3, region: 'Kanto', labelPos: 'bottom' },
+    { id: 'hitachi', x: 95, y: 34, name: 'Hitachi (Ibaraki)', jaName: '常陸（茨城）', baseDifficulty: 4, region: 'Kanto', labelPos: 'top' },
+    { id: 'mutsu', x: 83, y: 10, name: 'Mutsu (Sendai)', jaName: '陸奥（仙台）', baseDifficulty: 5, region: 'Tohoku', labelPos: 'top' }
 ];
 
 // Generate randomized province tiers each campaign so every map feels fresh!
@@ -74,6 +74,11 @@ export const getProvinceName = (nodeOrId, lang = 'en') => {
     const node = typeof nodeOrId === 'string' ? MAP_NODES.find(n => n.id === nodeOrId) : nodeOrId;
     if (!node) return typeof nodeOrId === 'string' ? nodeOrId : '';
     return lang === 'ja' ? (node.jaName || node.name) : node.name;
+};
+
+export const getShortProvinceName = (nodeOrId, lang = 'en') => {
+    const full = getProvinceName(nodeOrId, lang);
+    return full.replace(/\s*\([^)]*\)\s*/g, '').replace(/（[^）]*）/g, '').trim();
 };
 
 export const getRegionName = (region, lang = 'en') => {
