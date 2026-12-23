@@ -109,6 +109,118 @@ const buildTopologicalCells = (nodes) => {
     return cells;
 };
 
+// Visual Fortress & Guard Captain Bastion SVG rendered around fortified owned castles on the map & sidebar!
+const FortressBastionSvg = ({ fortLv = 0, captainLv = 1, size = 56 }) => {
+    const hasFort = fortLv > 0;
+    const hasCap = captainLv >= 2;
+    if (!hasFort && !hasCap) return null;
+
+    const isGrand = fortLv >= 3 || (fortLv >= 2 && captainLv >= 7);
+    const isHeavy = fortLv >= 2 || captainLv >= 5;
+    const isBanditProof = captainLv >= 4;
+
+    const wallStroke = isGrand ? '#fbbf24' : isHeavy ? '#38bdf8' : hasFort ? '#c084fc' : isBanditProof ? '#34d399' : '#93c5fd';
+    const turretFill = isGrand ? '#f59e0b' : isHeavy ? '#0ea5e9' : hasFort ? '#a855f7' : isBanditProof ? '#10b981' : '#60a5fa';
+    const turretCount = fortLv >= 3 ? 8 : fortLv === 2 ? 6 : hasFort ? 4 : captainLv >= 7 ? 6 : 4;
+
+    // Build regular polygon points for outer bastion walls
+    const sides = fortLv >= 3 ? 8 : fortLv >= 1 ? 8 : 6;
+    const outerR = fortLv >= 3 ? 46 : fortLv === 2 ? 44 : 42;
+    const polyPts = Array.from({ length: sides }, (_, i) => {
+        const ang = (i / sides) * Math.PI * 2 - Math.PI / 2;
+        const r = (fortLv >= 3 && i % 2 === 1) ? outerR - 4.5 : outerR;
+        return `${(50 + Math.cos(ang) * r).toFixed(1)},${(50 + Math.sin(ang) * r).toFixed(1)}`;
+    }).join(' ');
+
+    const turrets = Array.from({ length: turretCount }, (_, i) => {
+        const ang = (i / turretCount) * Math.PI * 2 - Math.PI / 2;
+        const tr = fortLv >= 2 ? 44 : 42;
+        return {
+            cx: 50 + Math.cos(ang) * tr,
+            cy: 50 + Math.sin(ang) * tr
+        };
+    });
+
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 100 100"
+            className="pointer-events-none select-none overflow-visible"
+        >
+            {/* Outer Bastion Halo */}
+            {(isGrand || isHeavy || isBanditProof) && (
+                <circle
+                    cx="50"
+                    cy="50"
+                    r={fortLv >= 3 ? 47 : 44}
+                    fill="none"
+                    stroke={wallStroke}
+                    strokeOpacity={isGrand ? 0.42 : 0.28}
+                    strokeWidth={isGrand ? 6 : 4}
+                />
+            )}
+            {/* Stone / Aegis Bastion Wall Polygon */}
+            <polygon
+                points={polyPts}
+                fill={isGrand ? 'rgba(245,158,11,0.14)' : isHeavy ? 'rgba(56,189,248,0.12)' : 'rgba(16,185,129,0.10)'}
+                stroke={wallStroke}
+                strokeWidth={fortLv >= 3 ? 3.8 : fortLv >= 1 ? 3.0 : 2.3}
+                strokeDasharray={hasFort ? 'none' : '5 3'}
+                strokeLinejoin="round"
+            />
+            {/* Inner Rampart Ring for Fortress Lv.2+ or Captain Lv.4+ */}
+            {(fortLv >= 2 || captainLv >= 4) && (
+                <circle
+                    cx="50"
+                    cy="50"
+                    r="36"
+                    fill="none"
+                    stroke={isGrand ? '#fde68a' : '#a7f3d0'}
+                    strokeOpacity="0.65"
+                    strokeWidth="2"
+                    strokeDasharray={fortLv >= 2 ? 'none' : '4 3'}
+                />
+            )}
+            {/* Corner Turrets / Watchtowers */}
+            {turrets.map((t, idx) => (
+                hasFort ? (
+                    <rect
+                        key={idx}
+                        x={t.cx - (fortLv >= 3 ? 4.4 : 3.6)}
+                        y={t.cy - (fortLv >= 3 ? 4.4 : 3.6)}
+                        width={fortLv >= 3 ? 8.8 : 7.2}
+                        height={fortLv >= 3 ? 8.8 : 7.2}
+                        rx="1.8"
+                        fill={turretFill}
+                        stroke="#0f172a"
+                        strokeWidth="1.6"
+                    />
+                ) : (
+                    <circle
+                        key={idx}
+                        cx={t.cx}
+                        cy={t.cy}
+                        r={captainLv >= 7 ? 4.2 : 3.2}
+                        fill={turretFill}
+                        stroke="#0f172a"
+                        strokeWidth="1.4"
+                    />
+                )
+            ))}
+            {/* Golden Shachihoko Crown Accent on Lv.3 Grand Citadel */}
+            {fortLv >= 3 && (
+                <path
+                    d="M42 9 L50 2 L58 9 L54 13 L46 13 Z"
+                    fill="#fde047"
+                    stroke="#78350f"
+                    strokeWidth="1.4"
+                />
+            )}
+        </svg>
+    );
+};
+
 const getFactionLabel = (status, lang = 'en') => {
     const meta = FACTION_META[status] || FACTION_META.hostile;
     return lang === 'ja' ? meta.jaLabel : meta.label;
@@ -2026,15 +2138,25 @@ const ConquestMapPhase = ({
                                 : getNodeStatus(node.id);
                             const style = TERRITORY_STYLE[status] || TERRITORY_STYLE.hostile;
                             const isClaimed = status !== 'hostile';
+                            const cellFortLv = status === 'owned' ? (conquest.provinceDev?.[node.id]?.forts || 0) : 0;
+                            const cellCapLv = status === 'owned' ? (conquest.captainLevel || 1) : 1;
+                            const isFortifiedCell = status === 'owned' && (cellFortLv > 0 || cellCapLv >= 4);
+                            const cellStroke = cellFortLv >= 3
+                                ? '#fbbf24'
+                                : cellFortLv >= 2
+                                    ? '#38bdf8'
+                                    : cellFortLv >= 1
+                                        ? '#c084fc'
+                                        : style.stroke;
                             return (
                                 <g key={`topo-${node.id}`}>
                                     <polygon
                                         points={cell.outerPts}
                                         fill={style.fill}
-                                        fillOpacity={style.fillOpacity}
-                                        stroke={style.stroke}
-                                        strokeOpacity={style.strokeOpacity}
-                                        strokeWidth={isClaimed ? '0.45' : '0.22'}
+                                        fillOpacity={isFortifiedCell ? Math.min(0.42, style.fillOpacity + (cellFortLv * 0.04) + (cellCapLv >= 4 ? 0.04 : 0)) : style.fillOpacity}
+                                        stroke={cellStroke}
+                                        strokeOpacity={isFortifiedCell ? 0.92 : style.strokeOpacity}
+                                        strokeWidth={cellFortLv >= 3 ? '0.78' : cellFortLv >= 2 ? '0.66' : isFortifiedCell ? '0.56' : isClaimed ? '0.45' : '0.22'}
                                         strokeDasharray={status === 'rogue' ? '1.2 0.8' : isClaimed ? 'none' : '1 1'}
                                         filter={isClaimed ? 'url(#territorySoft)' : undefined}
                                     />
@@ -2042,10 +2164,10 @@ const ConquestMapPhase = ({
                                         <polygon
                                             points={cell.innerPts}
                                             fill="none"
-                                            stroke={style.stroke}
-                                            strokeOpacity={0.28}
-                                            strokeWidth="0.25"
-                                            strokeDasharray="1.4 1"
+                                            stroke={cellStroke}
+                                            strokeOpacity={isFortifiedCell ? 0.62 : 0.28}
+                                            strokeWidth={cellFortLv >= 2 ? '0.42' : isFortifiedCell ? '0.32' : '0.25'}
+                                            strokeDasharray={cellFortLv >= 2 ? 'none' : '1.4 1'}
                                         />
                                     )}
                                 </g>
@@ -2192,10 +2314,29 @@ const ConquestMapPhase = ({
                         const truceTurns = !isSelectingStart && status.startsWith('ai_') ? (conquest.diplomacy?.[status]?.truceTurns || 0) : 0;
                         const dev = conquest.provinceDev?.[node.id];
                         const devTotal = dev ? (dev.farms || 0) + (dev.markets || 0) + (dev.forts || 0) : 0;
+                        const fortLv = status === 'owned' ? (dev?.forts || 0) : 0;
+                        const capLv = status === 'owned' ? (conquest.captainLevel || 1) : 1;
+                        const hasVisualDefenseUpgrade = status === 'owned' && (fortLv > 0 || capLv >= 2);
+                        const ownedStrongholdCls = status === 'owned'
+                            ? (fortLv >= 3
+                                ? 'bg-gradient-to-br from-amber-500 via-emerald-600 to-purple-800 border-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.65)]'
+                                : fortLv === 2
+                                    ? 'bg-gradient-to-br from-emerald-500 via-teal-600 to-indigo-700 border-cyan-200 shadow-[0_0_14px_rgba(56,189,248,0.55)]'
+                                    : fortLv === 1
+                                        ? 'bg-gradient-to-br from-emerald-600 via-teal-700 to-purple-700 border-purple-200 shadow-[0_0_12px_rgba(192,132,252,0.45)]'
+                                        : capLv >= 7
+                                            ? 'bg-gradient-to-br from-emerald-500 via-cyan-600 to-amber-600 border-amber-200 shadow-[0_0_14px_rgba(251,191,36,0.5)]'
+                                            : capLv >= 4
+                                                ? 'bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700 border-emerald-200 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                                                : capLv >= 2
+                                                    ? 'bg-gradient-to-br from-emerald-600 to-blue-700 border-sky-200 shadow-[0_0_10px_rgba(96,165,250,0.4)]'
+                                                    : meta.color)
+                            : meta.color;
                         const displayName = getProvinceName(node, language);
                         const mapLabel = getShortProvinceName(node, language);
                         const nodeTier = getEffectiveTier(node);
                         const nodeDiameter = getNodeDiameter(nodeTier);
+                        const bastionSize = Math.round(nodeDiameter + (fortLv >= 3 ? 24 : fortLv >= 1 ? 18 : 14) * mapScale);
                         const isGeneralHere = !isSelectingStart && status === 'owned' && node.id === generalNodeId;
                         const isEnemyBaseHere = !isSelectingStart && status.startsWith('ai_') && aiBases[status] === node.id;
                         const isMovableOwned = !isSelectingStart && status === 'owned' && !isGeneralHere && isAdjacentToBase(node);
@@ -2222,13 +2363,24 @@ const ConquestMapPhase = ({
                                         <span className={isCompactMap ? 'text-[7px] font-black' : 'text-[8px] font-black'}>{isJa ? '大将' : 'HQ'}</span>
                                     </div>
                                 )}
+                                {/* Visual Fortress Walls & Guard Captain Bastion Aura around Upgraded Owned Castles */}
+                                {hasVisualDefenseUpgrade && (
+                                    <div
+                                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-0"
+                                        style={{ width: `${bastionSize}px`, height: `${bastionSize}px` }}
+                                    >
+                                        <FortressBastionSvg fortLv={fortLv} captainLv={capLv} size={bastionSize} />
+                                    </div>
+                                )}
                                 <button
                                     onClick={() => handleNodeClick(node)}
                                     style={{ width: `${nodeDiameter}px`, height: `${nodeDiameter}px` }}
                                     title={setupRivalTag
                                         ? (isJa ? `${displayName} (★${nodeTier}) — ${setupRivalTag.label}家の本拠地！` : `${displayName} (T${nodeTier}) — ${setupRivalTag.label} Clan starts here!`)
                                         : isGeneralHere
-                                            ? (isJa ? `${displayName} (★${nodeTier}) — 👑大将駐屯中！` : `${displayName} (T${nodeTier}) — 👑 Main General Here!`)
+                                            ? (isJa ? `${displayName} (★${nodeTier}) — 👑大将駐屯中！${fortLv > 0 ? ` 城砦Lv.${fortLv}` : ''} 城代Lv.${capLv}` : `${displayName} (T${nodeTier}) — 👑 Main General Here!${fortLv > 0 ? ` Walls Lv.${fortLv}` : ''} Captain Lv.${capLv}`)
+                                            : status === 'owned' && hasVisualDefenseUpgrade
+                                                ? (isJa ? `${displayName} (★${nodeTier}) — 🏯 城砦Lv.${fortLv} · 🛡️ 城代Lv.${capLv}（強固な防衛拠点！）` : `${displayName} (T${nodeTier}) — 🏯 Walls Lv.${fortLv} · 🛡️ Guard Captain Lv.${capLv} Stronghold!`)
                                             : isEnemyBaseHere
                                                 ? (isJa ? `${displayName} (★${nodeTier}) — 🏯${getFactionLabel(status, 'ja')}の本陣（ここから1マス侵攻）` : `${displayName} (T${nodeTier}) — 🏯 ${getFactionLabel(status, 'en')} Base (1-node reach)`)
                                                 : status === 'rogue'
@@ -2236,9 +2388,15 @@ const ConquestMapPhase = ({
                                                     : nodeFit
                                                         ? `${displayName} (${isJa ? `★${nodeTier}` : `T${nodeTier}`}) — ${nodeFit.label} (${nodeFit.powerDeltaPct >= 0 ? '+' : ''}${nodeFit.powerDeltaPct}%)`
                                                         : `${displayName} (${isJa ? `★${nodeTier}` : `T${nodeTier}`})`}
-                                    className={`relative rounded-full border-2 ${isCompactMap ? "before:content-[''] before:absolute before:-inset-1.5" : ''} ${meta.color} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-2 sm:ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : isEnemyBaseHere ? 'ring-2 ring-white/80' : wasJustCapturedByRival ? 'ring-2 sm:ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : isMovableOwned ? 'ring-1 ring-amber-300/75' : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
+                                    className={`relative z-10 rounded-full border-2 ${isCompactMap ? "before:content-[''] before:absolute before:-inset-1.5" : ''} ${ownedStrongholdCls} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-2 sm:ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : isEnemyBaseHere ? 'ring-2 ring-white/80' : wasJustCapturedByRival ? 'ring-2 sm:ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : isMovableOwned ? 'ring-1 ring-amber-300/75' : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
                                 >
-                                    {status === 'owned' && (isGeneralHere ? <Crown size={Math.max(9, Math.round(nodeDiameter * 0.42))} className="text-amber-200 drop-shadow-md" /> : <Flag size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
+                                    {status === 'owned' && (isGeneralHere
+                                        ? <Crown size={Math.max(9, Math.round(nodeDiameter * 0.42))} className="text-amber-200 drop-shadow-md" />
+                                        : fortLv >= 1
+                                            ? <Castle size={Math.max(10, Math.round(nodeDiameter * 0.44))} className={`${fortLv >= 3 ? 'text-amber-200' : 'text-white'} drop-shadow-md`} />
+                                            : capLv >= 2
+                                                ? <Shield size={Math.max(9, Math.round(nodeDiameter * 0.42))} className={`${capLv >= 7 ? 'text-amber-200' : capLv >= 4 ? 'text-emerald-100' : 'text-sky-100'} drop-shadow-md`} />
+                                                : <Flag size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
                                     {status === 'rogue' && <Skull size={Math.max(9, Math.round(nodeDiameter * 0.4))} className="text-orange-200 drop-shadow-md" />}
                                     {status === 'revolting' && <Activity size={isCompactMap ? 10 : 15} className="text-black drop-shadow-md" />}
                                     {status !== 'owned' && status !== 'revolting' && status !== 'rogue' && (isEnemyBaseHere ? <Crown size={Math.max(8, Math.round(nodeDiameter * 0.38))} className="text-yellow-200 drop-shadow-md" /> : <Sword size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
@@ -2274,6 +2432,19 @@ const ConquestMapPhase = ({
                                     {node.id === 'trump_citadel' && status !== 'owned' && (
                                         <div className={`absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-full bg-gradient-to-r from-rose-600 via-amber-500 to-cyan-500 text-black font-black border border-white shadow-[0_0_14px_rgba(244,63,94,0.9)] animate-bounce ${isCompactMap ? 'px-1 py-0 text-[7px]' : 'px-2 py-0.5 text-[9px]'}`}>
                                             {isJa ? '🗽 BOSS: トランプ＆ドロイド' : '🗽 BOSS: TRUMP & DROIDS'}
+                                        </div>
+                                    )}
+                                    {status === 'owned' && hasVisualDefenseUpgrade && (
+                                        <div
+                                            className={`absolute rounded-full border font-black shadow leading-none whitespace-nowrap ${isCompactMap ? '-bottom-1.5 -left-1.5 px-1 py-[1px] text-[6px]' : '-bottom-2 -left-2.5 px-1.5 py-[1px] text-[8px]'} ${fortLv >= 3 || capLv >= 7
+                                                ? 'bg-amber-950/95 border-amber-300 text-amber-200'
+                                                : fortLv >= 2
+                                                    ? 'bg-indigo-950/95 border-cyan-300 text-cyan-200'
+                                                    : fortLv >= 1
+                                                        ? 'bg-purple-950/95 border-purple-300 text-purple-200'
+                                                        : 'bg-sky-950/95 border-sky-300 text-sky-200'}`}
+                                        >
+                                            {fortLv > 0 ? `🏯${fortLv}` : ''}{fortLv > 0 && capLv >= 2 ? '·' : ''}{capLv >= 2 ? `🛡️${capLv}` : ''}
                                         </div>
                                     )}
                                     {wasJustCapturedByRival && (
@@ -2715,6 +2886,56 @@ const ConquestMapPhase = ({
                                             )}
                                         </div>
                                     </div>
+
+                                    {/* Visual Stronghold & Guard Captain Defense Card */}
+                                    {(() => {
+                                        const curFort = dev.forts || 0;
+                                        const curCap = conquest.captainLevel || 1;
+                                        const tierTitle = curFort >= 3
+                                            ? (isJa ? '🏯 金城湯池・大天守要塞' : '🏯 Imperial Grand Citadel')
+                                            : curFort === 2
+                                                ? (isJa ? '🏰 二重石垣・堅城' : '🏰 Reinforced Twin-Wall Keep')
+                                                : curFort === 1
+                                                    ? (isJa ? '🛡️ 石垣整備・城砦' : '🛡️ Stone-Walled Fortress')
+                                                    : curCap >= 4
+                                                        ? (isJa ? '🛡️ 精鋭城代・守備拠点' : '🛡️ Elite Captain Garrison')
+                                                        : curCap >= 2
+                                                            ? (isJa ? '🛡️ 城代配置・防衛拠点' : '🛡️ Guarded Outpost')
+                                                            : (isJa ? '🚩 領地拠点（未強化）' : '🚩 Frontier Outpost');
+                                        return (
+                                            <div className={`rounded-xl p-2.5 border flex items-center gap-3 ${curFort >= 3 ? 'bg-gradient-to-r from-amber-950/80 via-emerald-950/80 to-purple-950/80 border-amber-400/70' : curFort >= 1 || curCap >= 4 ? 'bg-gradient-to-r from-emerald-950/80 to-indigo-950/80 border-cyan-400/50' : 'bg-slate-800/75 border-slate-700'}`}>
+                                                <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+                                                    <div className="absolute inset-0 flex items-center justify-center">
+                                                        <FortressBastionSvg fortLv={curFort} captainLv={curCap} size={56} />
+                                                    </div>
+                                                    <div className={`relative z-10 w-8 h-8 rounded-full border-2 flex items-center justify-center ${curFort >= 3 ? 'bg-gradient-to-br from-amber-500 via-emerald-600 to-purple-800 border-amber-200' : curFort >= 1 ? 'bg-gradient-to-br from-emerald-500 to-indigo-700 border-cyan-200' : curCap >= 2 ? 'bg-gradient-to-br from-emerald-600 to-blue-700 border-sky-200' : 'bg-green-700 border-green-300'}`}>
+                                                        {curFort >= 1 ? <Castle size={16} className={curFort >= 3 ? 'text-amber-200' : 'text-white'} /> : curCap >= 2 ? <Shield size={15} className="text-sky-100" /> : <Flag size={14} className="text-white" />}
+                                                    </div>
+                                                </div>
+                                                <div className="min-w-0 flex-1 space-y-1">
+                                                    <div className="text-xs font-black text-white truncate">{tierTitle}</div>
+                                                    <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                                                        <span className="px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400/50 text-purple-200">
+                                                            🏯 {isJa ? `城砦Lv.${curFort}` : `Walls Lv.${curFort}`}
+                                                        </span>
+                                                        <span className="px-1.5 py-0.5 rounded bg-blue-950/90 border border-sky-400/50 text-sky-200">
+                                                            🛡️ {isJa ? `城代Lv.${curCap}` : `Captain Lv.${curCap}`}
+                                                        </span>
+                                                        {curFort >= 2 && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/60 text-emerald-300">
+                                                                ✅ {isJa ? '奇襲防止' : 'Flank-Proof'}
+                                                            </span>
+                                                        )}
+                                                        {curCap >= 4 && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400/60 text-amber-200">
+                                                                ✅ {isJa ? '山賊防止' : 'Revolt-Proof'}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
 
                                     {/* Upgrade Town */}
                                     <div className="bg-slate-800/90 p-3 rounded-lg border border-slate-700 space-y-2">
