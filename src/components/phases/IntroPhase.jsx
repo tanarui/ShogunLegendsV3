@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sword, Sparkles, Bot, Trash2, Play, Compass } from 'lucide-react';
-import { CHARACTERS, MBTI_TYPES } from '../../data/gameData.js';
+import { CHARACTERS, MBTI_TYPES, HERO_HOME_PROVINCE } from '../../data/gameData.js';
+import { getShortProvinceName } from '../../data/mapData.js';
 import { hasProfile, loadProfile } from '../../modules/profile.js';
 import { getRoleColor } from '../../utils/gameUtils.js';
 import { t, getHeroName, getSkillName, getSkillDesc } from '../../modules/translations.js';
@@ -19,12 +20,14 @@ const IntroPhase = ({
   handleClearProfile,
   handleMBTISelect,
   startRecruit,
-  startNewConquest
+  startNewConquest,
+  startExtraTrumpMap,
+  conquestCleared = false
 }) => {
   if (!['intro', 'select_mbti', 'test', 'result'].includes(phase)) return null;
 
   const isJa = language === 'ja';
-  const isConquestSetup = Boolean(conquest?.nodes?.some(n => n.status === 'owned'));
+  const isConquestSetup = Boolean(conquest?.isSettingUp || conquest?.nodes?.some(n => n.status === 'owned'));
 
   return (
     <div
@@ -101,7 +104,7 @@ const IntroPhase = ({
                 <button
                   onClick={() => {
                     triggerSound('click');
-                    (startNewConquest || (() => setPhase('conquest_start_select')))();
+                    (startNewConquest ? () => startNewConquest('normal') : () => setPhase('conquest_start_select'))();
                   }}
                   className="w-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black font-black text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
                 >
@@ -151,6 +154,52 @@ const IntroPhase = ({
               )}
             </div>
 
+            {/* POST-CONQUEST UNLOCKS: Super Hard Mode & Secret Trump + Droids Extra Map! */}
+            {conquestCleared ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <button
+                  onClick={() => { triggerSound('click'); if (startNewConquest) startNewConquest('super_hard'); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-red-900/90 via-rose-900/90 to-orange-900/80 hover:from-red-800 hover:to-orange-800 border-2 border-amber-400/70 text-left flex items-center justify-between gap-2 transition-transform hover:scale-[1.01] shadow-lg"
+                >
+                  <div>
+                    <div className="text-xs font-black text-amber-300 uppercase tracking-wider">
+                      🔥 {isJa ? 'クリア特典：超高難度' : 'Post-Conquest Unlock'}
+                    </div>
+                    <div className="text-sm sm:text-base font-black text-white">
+                      {isJa ? '修羅モード（天下統一・超難関）' : 'Super Hard Mode (Shura)'}
+                    </div>
+                    <div className="text-[11px] text-rose-200">
+                      {isJa ? '敵全軍強化・陰陽耐性・苛烈な連合反撃！' : 'Stronger rivals, Omyo Hedge & relentless counter-attacks!'}
+                    </div>
+                  </div>
+                  <span className="text-2xl shrink-0">👹</span>
+                </button>
+                <button
+                  onClick={() => { triggerSound('click'); if (startExtraTrumpMap) startExtraTrumpMap(); }}
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-900/90 via-purple-900/90 to-amber-900/80 hover:from-indigo-800 hover:to-amber-800 border-2 border-cyan-400/70 text-left flex items-center justify-between gap-2 transition-transform hover:scale-[1.01] shadow-lg"
+                >
+                  <div>
+                    <div className="text-xs font-black text-cyan-300 uppercase tracking-wider">
+                      🛸 {isJa ? 'クリア特典：隠し外伝マップ' : 'Secret Extra Map'}
+                    </div>
+                    <div className="text-sm sm:text-base font-black text-white">
+                      {isJa ? '黒船要塞：トランプ＆ドロイド軍団' : 'Black Ship: Trump & Droids Boss!'}
+                    </div>
+                    <div className="text-[11px] text-cyan-100">
+                      {isJa ? '隠しボスが待つ7つの要塞を攻略せよ！' : 'Storm 7 cyber fortresses & face Hidden Boss Trump + Droids!'}
+                    </div>
+                  </div>
+                  <span className="text-2xl shrink-0">🗽</span>
+                </button>
+              </div>
+            ) : (
+              <div className="text-center text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-1.5">
+                🔒 {isJa
+                  ? '天下統一を達成すると「🔥 修羅モード」＆「🛸 隠し外伝マップ（トランプ＆ドロイド要塞）」が解放！'
+                  : 'Beat Conquest Mode once to unlock 🔥 Super Hard Mode & 🛸 Secret Extra Map (Trump & Droids)!'}
+              </div>
+            )}
+
             {/* Secondary Modes Strip */}
             <div className="flex flex-wrap justify-center gap-3 pt-1">
               <button
@@ -183,16 +232,25 @@ const IntroPhase = ({
               <div>
                 {isConquestSetup && (
                   <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">
-                    {isJa ? '出陣準備（2 / 3）' : 'Adventure Setup — Step 2 of 3'}
+                    {conquest?.isSettingUp
+                      ? (isJa ? '出陣準備（1 / 2）— 総大将＆本拠地を選択' : 'Adventure Setup — Step 1 of 2 (Hero & Historical Home)')
+                      : (isJa ? '出陣準備（2 / 3）' : 'Adventure Setup — Step 2 of 3')}
                   </div>
                 )}
                 <h2 className="text-2xl font-black text-white">
-                  {isJa ? '総大将を選択' : 'Choose Your Leader!'}
+                  {isJa ? 'あなたの分身（総大将）を選択' : 'Choose Your Leader Portrait!'}
                 </h2>
+                {conquest?.isSettingUp && (
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    {isJa
+                      ? '選んだ武将のゆかりの地からスタートし、同陣営の家臣を率いて敵対大名と戦います！'
+                      : 'Start in your hero’s historical homeland with loyal retainers — rival clans adapt dynamically!'}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <button
-                  onClick={() => setPhase(isConquestSetup ? 'conquest_start_select' : 'intro')}
+                  onClick={() => setPhase(conquest?.isSettingUp ? 'intro' : (isConquestSetup ? 'conquest_start_select' : 'intro'))}
                   className="text-xs text-slate-300 hover:text-white px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-600 font-bold"
                 >
                   {isJa ? '← 戻る' : '← Back'}
@@ -223,6 +281,8 @@ const IntroPhase = ({
             {MBTI_TYPES.map(typeKey => {
               const char = CHARACTERS[typeKey];
               const badge = getPersonalityBadge(typeKey, language);
+              const homeId = HERO_HOME_PROVINCE[typeKey] || 'yamashiro';
+              const homeName = getShortProvinceName(homeId, language);
               return (
                 <button
                   key={typeKey}
@@ -235,6 +295,9 @@ const IntroPhase = ({
                       <div className="flex items-center gap-1 flex-wrap">
                         <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border border-current ${getRoleColor(char.role, false)}`}>
                           {ROLE_EXPLAINER[char.role]?.icon} {getRoleName(char.role, language)}
+                        </span>
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-200">
+                          🏯 {homeName}
                         </span>
                       </div>
                       <div className="font-bold text-sm text-white truncate group-hover:text-amber-300 mt-0.5">

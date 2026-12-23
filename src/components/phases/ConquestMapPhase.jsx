@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flag, Sword, Shield, Activity, Zap, Crown, X, Users, Bot, HeartHandshake, Wheat, Store, Castle, ArrowRight, Skull } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid } from 'recharts';
-import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers, areNodesAdjacent, getShortestPathNextStep } from '../../data/mapData';
+import { MAP_NODES, getActiveMapNodes, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers, areNodesAdjacent, getShortestPathNextStep } from '../../data/mapData';
 import { CLAN_ROSTERS, CHARACTERS } from '../../data/gameData';
 import { grantHeroExp, CLAN_EDICTS, getClanEdictInfo, getProvinceTenureYield } from '../../modules/economy';
 import { resolveInvasion } from '../../modules/defense';
@@ -18,6 +18,8 @@ const CLAN_LEADER_SPRITE = {
     ai_takeda: { heroKey: 'ESTP', role: 'Guardian' },
     ai_uesugi: { heroKey: 'INFJ', role: 'Duelist' },
     ai_hojo: { heroKey: 'ESTJ_2', role: 'Guardian' },
+    ai_oda: { heroKey: 'ENTJ', role: 'Warlord' },
+    ai_tokugawa: { heroKey: 'INTJ', role: 'Guardian' },
     rogue: { heroKey: 'SANZOKU_1', role: 'Warlord' }
 };
 
@@ -28,17 +30,21 @@ const FACTION_META = {
     ai_takeda: { label: 'Takeda Clan', jaLabel: '武田家', color: 'bg-amber-700/95 border-amber-300', badge: 'text-amber-400' },
     ai_uesugi: { label: 'Uesugi Clan', jaLabel: '上杉家', color: 'bg-cyan-700/95 border-cyan-300', badge: 'text-cyan-400' },
     ai_hojo: { label: 'Hojo Clan', jaLabel: '北条家', color: 'bg-purple-700/95 border-purple-300', badge: 'text-purple-400' },
+    ai_oda: { label: 'Oda Clan', jaLabel: '織田家', color: 'bg-rose-700/95 border-rose-300', badge: 'text-rose-400' },
+    ai_tokugawa: { label: 'Tokugawa Clan', jaLabel: '徳川家', color: 'bg-blue-700/95 border-blue-300', badge: 'text-blue-400' },
     revolting: { label: 'Revolting!', jaLabel: '一揆発生！', color: 'bg-yellow-500 border-yellow-200 animate-pulse', badge: 'text-yellow-300' }
 };
 
 // Topological Voronoi territory visual themes (rendered directly on the Japan map!)
 const TERRITORY_STYLE = {
-    owned:     { fill: '#10b981', fillOpacity: 0.28, stroke: '#34d399', strokeOpacity: 0.65, textCls: 'text-emerald-200 border-emerald-400/70 bg-emerald-950/80', en: 'YOUR CLAN', ja: '自軍領' },
-    ai_takeda: { fill: '#d97706', fillOpacity: 0.36, stroke: '#fbbf24', strokeOpacity: 0.72, textCls: 'text-amber-200 border-amber-400/75 bg-amber-950/85',     en: 'TAKEDA',    ja: '武田家' },
-    ai_uesugi: { fill: '#06b6d4', fillOpacity: 0.36, stroke: '#67e8f9', strokeOpacity: 0.72, textCls: 'text-cyan-200 border-cyan-400/75 bg-cyan-950/85',        en: 'UESUGI',    ja: '上杉家' },
-    ai_hojo:   { fill: '#9333ea', fillOpacity: 0.36, stroke: '#c084fc', strokeOpacity: 0.72, textCls: 'text-purple-200 border-purple-400/75 bg-purple-950/85',  en: 'HOJO',      ja: '北条家' },
-    rogue:     { fill: '#ea580c', fillOpacity: 0.38, stroke: '#fb923c', strokeOpacity: 0.80, textCls: 'text-orange-200 border-orange-400/80 bg-orange-950/85',  en: '🏴‍☠️ SANZOKU', ja: '🏴‍☠️ 山賊' },
-    hostile:   { fill: '#475569', fillOpacity: 0.08, stroke: '#94a3b8', strokeOpacity: 0.16, textCls: '', en: '', ja: '' }
+    owned:       { fill: '#10b981', fillOpacity: 0.28, stroke: '#34d399', strokeOpacity: 0.65, textCls: 'text-emerald-200 border-emerald-400/70 bg-emerald-950/80', en: 'YOUR CLAN', ja: '自軍領' },
+    ai_takeda:   { fill: '#d97706', fillOpacity: 0.36, stroke: '#fbbf24', strokeOpacity: 0.72, textCls: 'text-amber-200 border-amber-400/75 bg-amber-950/85',     en: 'TAKEDA',    ja: '武田家' },
+    ai_uesugi:   { fill: '#06b6d4', fillOpacity: 0.36, stroke: '#67e8f9', strokeOpacity: 0.72, textCls: 'text-cyan-200 border-cyan-400/75 bg-cyan-950/85',        en: 'UESUGI',    ja: '上杉家' },
+    ai_hojo:     { fill: '#9333ea', fillOpacity: 0.36, stroke: '#c084fc', strokeOpacity: 0.72, textCls: 'text-purple-200 border-purple-400/75 bg-purple-950/85',  en: 'HOJO',      ja: '北条家' },
+    ai_oda:      { fill: '#e11d48', fillOpacity: 0.36, stroke: '#fb7185', strokeOpacity: 0.72, textCls: 'text-rose-200 border-rose-400/75 bg-rose-950/85',        en: 'ODA',       ja: '織田家' },
+    ai_tokugawa: { fill: '#2563eb', fillOpacity: 0.36, stroke: '#60a5fa', strokeOpacity: 0.72, textCls: 'text-blue-200 border-blue-400/75 bg-blue-950/85',        en: 'TOKUGAWA',  ja: '徳川家' },
+    rogue:       { fill: '#ea580c', fillOpacity: 0.38, stroke: '#fb923c', strokeOpacity: 0.80, textCls: 'text-orange-200 border-orange-400/80 bg-orange-950/85',  en: '🏴‍☠️ SANZOKU', ja: '🏴‍☠️ 山賊' },
+    hostile:     { fill: '#475569', fillOpacity: 0.08, stroke: '#94a3b8', strokeOpacity: 0.16, textCls: '', en: '', ja: '' }
 };
 
 // Compute clipped Voronoi topological territory polygons for all 27 provinces (in 0..100 SVG coordinates)
@@ -152,11 +158,14 @@ const ConquestMapPhase = ({
     const councilLossesRef = useRef(0);
 
     const isJa = language === 'ja';
+    const isSuperHard = conquest.difficulty === 'super_hard';
+    const isExtraMap = conquest.mapMode === 'trump_extra';
+    const activeNodes = useMemo(() => getActiveMapNodes(conquest), [conquest?.mapMode]);
     const getEffectiveTier = (node) => getNodeTier(node, conquest.nodeTiers);
     const mapScale = Math.max(0.46, Math.min(1, mapWidth / 760));
     const isCompactMap = mapWidth < 560;
     const getNodeDiameter = (tier) => Math.round((28 + (Math.max(1, Math.min(7, tier || 1)) * 4)) * mapScale); // T1=32px..T7=56px scaled cleanly!
-    const topoCells = useMemo(() => buildTopologicalCells(MAP_NODES), []);
+    const topoCells = useMemo(() => buildTopologicalCells(activeNodes), [activeNodes]);
 
     // Measure live map canvas width so circles & labels scale cleanly with zero overlap on phones
     useEffect(() => {
@@ -200,10 +209,21 @@ const ConquestMapPhase = ({
     const lastTurnLog = conquest.lastTurnLog || [];
     const hasOmyoji = Boolean(conquest.hasOmyoji);
     const hasOmyoCouncil = Boolean(conquest.hasOmyoCouncil);
-    const councilRequiredNodes = Math.ceil(MAP_NODES.length * 0.20); // 20% of Japan (6 of 27 provinces)
-    const ownedPct = Math.round((ownedCount / MAP_NODES.length) * 100);
+    const playerShare = activeNodes.length > 0 ? (ownedCount / activeNodes.length) : 0;
+    const councilRequiredNodes = Math.ceil(activeNodes.length * 0.20); // 20% of active map
+    const ownedPct = Math.round(playerShare * 100);
     const councilUnlocked = hasOmyoji && ownedCount >= councilRequiredNodes;
-    const canAffordCouncil = (resources.gold || 0) >= 90 && (resources.teaLeaves || 0) >= 1;
+    const canAffordCouncil = (resources.gold || 0) >= 160 && (resources.teaLeaves || 0) >= 2 && (resources.socialCapital || 0) >= 50;
+    const councilMaxTurns = isSuperHard ? 3 : 4;
+    const councilCooldownTurns = isSuperHard ? 3 : 2;
+    const councilFeeGold = isSuperHard ? 65 : 45;
+    const councilFeeKoku = isSuperHard ? 55 : 40;
+    const councilFeeTea = 1;
+    const councilUpkeepGold = isSuperHard ? 28 : 20;
+    const councilUpkeepKoku = isSuperHard ? 35 : 25;
+    const councilTurnsLeft = conquest.councilTurnsLeft || 0;
+    const councilCooldown = conquest.councilCooldown || 0;
+    const canAffordCouncilMandate = (resources.gold || 0) >= councilFeeGold && (resources.koku || 0) >= councilFeeKoku && (resources.teaLeaves || 0) >= councilFeeTea;
     const omyojiUnlocked = ownedCount >= 4 || (conquest.gameTime || 0) >= 3;
     const canAffordOmyoji = (resources.gold || 0) >= 70 && (resources.teaLeaves || 0) >= 1;
     const aiBases = conquest.aiBases || {};
@@ -212,8 +232,8 @@ const ConquestMapPhase = ({
     useEffect(() => {
         const el = mapScrollRef.current;
         if (!el || mapZoom !== 'pan') return;
-        const focusId = isSelectingStart ? 'yamashiro' : (generalNodeId || 'yamashiro');
-        const focusNode = MAP_NODES.find(n => n.id === focusId);
+        const focusId = isSelectingStart ? 'yamashiro' : (generalNodeId || activeNodes[0]?.id || 'yamashiro');
+        const focusNode = activeNodes.find(n => n.id === focusId);
         if (!focusNode) return;
         const timer = setTimeout(() => {
             if (!mapScrollRef.current) return;
@@ -252,6 +272,42 @@ const ConquestMapPhase = ({
         } else if (res?.message) {
             showToast(res.message, 'error');
         }
+    };
+
+    const handleToggleOmyoCouncil = () => {
+        triggerSound('click');
+        if (autoCouncilActive) {
+            setAutoCouncilActive(false);
+            setCouncilStatus('');
+            return;
+        }
+        if (councilCooldown > 0 && councilTurnsLeft <= 0) {
+            showToast(isJa
+                ? `⏳ 陰陽評議会は再招集まであと${councilCooldown}ターン待機中（手動でターンを進めてください）`
+                : `⏳ Omyo Council is resting for ${councilCooldown} more turn(s) — command manually to recharge!`, 'error');
+            return;
+        }
+        if (councilTurnsLeft <= 0) {
+            if (!canAffordCouncilMandate) {
+                showToast(isJa
+                    ? `🏛️ 評議会の招集には小判${councilFeeGold}🪙・兵糧${councilFeeKoku}🍚・茶葉${councilFeeTea}🍵が必要です（最大${councilMaxTurns}ターン／毎ターン維持費${councilUpkeepGold}🪙+${councilUpkeepKoku}🍚）`
+                    : `🏛️ Convening Omyo Council costs ${councilFeeGold}🪙 + ${councilFeeKoku}🍚 + ${councilFeeTea}🍵 (${councilMaxTurns}-turn mandate, +${councilUpkeepGold}🪙/${councilUpkeepKoku}🍚 upkeep/turn)!`, 'error');
+                return;
+            }
+            setResources(prev => ({
+                ...prev,
+                gold: Math.max(0, (prev.gold || 0) - councilFeeGold),
+                koku: Math.max(0, (prev.koku || 0) - councilFeeKoku),
+                teaLeaves: Math.max(0, (prev.teaLeaves || 0) - councilFeeTea)
+            }));
+            setConquest(prev => ({ ...prev, councilTurnsLeft: councilMaxTurns, councilCooldown: 0 }));
+        }
+        councilLossesRef.current = 0;
+        const startTurns = councilTurnsLeft > 0 ? councilTurnsLeft : councilMaxTurns;
+        setCouncilStatus(isJa
+            ? `🏛️ 陰陽評議会・招集！（残${startTurns}/${councilMaxTurns}T · 維持費${councilUpkeepGold}🪙+${councilUpkeepKoku}🍚/T）`
+            : `🏛️ Omyo Council convened! (${startTurns}/${councilMaxTurns} turns · upkeep ${councilUpkeepGold}🪙+${councilUpkeepKoku}🍚/turn)`);
+        setAutoCouncilActive(true);
     };
 
     // Compute Garrison Auto-Defend Preview via real stat-based simulation (Guard Captain + Fortress Walls vs Invading Clan)
@@ -455,11 +511,19 @@ const ConquestMapPhase = ({
                     : `Next Quest: Unite half of Japan (${ownedCount}/14 castles) — by battle or peaceful invites!`
             };
         }
+        if (isExtraMap) {
+            return {
+                icon: '🛸',
+                text: isJa
+                    ? `隠し外伝：ドロイド要塞を突破し、最奥の「トランプ要塞」を制圧せよ！（${ownedCount}/${activeNodes.length}）`
+                    : `Secret Boss Map: Breach the Droid Forts & defeat Donald Trump at Trump Citadel! (${ownedCount}/${activeNodes.length})`
+            };
+        }
         return {
             icon: '🏆',
             text: isJa
-                ? `最終目標：全${MAP_NODES.length}領国を統一（${ownedCount}/${MAP_NODES.length}）し、征夷大将軍となれ！`
-                : `Final Quest: Unite all ${MAP_NODES.length} castles (${ownedCount}/${MAP_NODES.length}) to become Shogun!`
+                ? `最終目標：全${activeNodes.length}領国を統一（${ownedCount}/${activeNodes.length}）し、征夷大将軍となれ！`
+                : `Final Quest: Unite all ${activeNodes.length} castles (${ownedCount}/${activeNodes.length}) to become Shogun!`
         };
     })();
 
@@ -475,7 +539,7 @@ const ConquestMapPhase = ({
 
     const getDistanceFromNearestOwned = (targetNode) => {
         if (!generalNodeId) return 0;
-        const baseMapNode = MAP_NODES.find(n => n.id === generalNodeId);
+        const baseMapNode = activeNodes.find(n => n.id === generalNodeId);
         if (!baseMapNode || !targetNode) return 0;
         return Math.hypot(targetNode.x - baseMapNode.x, targetNode.y - baseMapNode.y);
     };
@@ -486,9 +550,12 @@ const ConquestMapPhase = ({
         const distance = getDistanceFromNearestOwned(targetNode);
         const tier = getEffectiveTier(targetNode);
         const discount = edict === 'standing_army' ? 0.88 : 1.0;
+        const superHardMult = isSuperHard ? 1.25 : 1.0;
+        const lateGameMult = (!isExtraMap && playerShare >= 0.65) ? 1.15 : 1.0;
+        const totalMult = discount * superHardMult * lateGameMult;
         return {
-            koku: Math.floor((64 + (distance * 1.0) + (tier * 5)) * discount),
-            gold: Math.floor((24 + (distance * 0.4) + (tier * 3)) * discount)
+            koku: Math.floor((64 + (distance * 1.0) + (tier * 5)) * totalMult),
+            gold: Math.floor((24 + (distance * 0.4) + (tier * 3)) * totalMult)
         };
     };
 
@@ -498,7 +565,9 @@ const ConquestMapPhase = ({
         const clanDip = status.startsWith('ai_') ? (conquest.diplomacy?.[status] || { goodwill: 0 }) : null;
         const goodwillDiscount = clanDip ? Math.max(0.55, 1 - (clanDip.goodwill || 0) * 0.004) : 1.0;
         const edictDiscount = edict === 'way_of_tea' ? 0.85 : 1.0;
-        const totalDisc = goodwillDiscount * edictDiscount;
+        const superHardMult = isSuperHard ? 1.30 : 1.0;
+        const dominanceMult = playerShare >= 0.70 ? 1.40 : (playerShare >= 0.50 ? 1.20 : 1.0);
+        const totalDisc = goodwillDiscount * edictDiscount * superHardMult * dominanceMult;
 
         return {
             prestige: Math.max(28, Math.floor((44 + (tier * 17)) * totalDisc)),
@@ -512,7 +581,7 @@ const ConquestMapPhase = ({
     const simPreviewCache = useMemo(() => {
         if (!placedUnits || placedUnits.length === 0 || isSelectingStart) return {};
         const cache = {};
-        const nodesToEval = MAP_NODES.filter(n => {
+        const nodesToEval = activeNodes.filter(n => {
             const st = getNodeStatus(n.id);
             if (st === 'owned') return false;
             return (generalNodeId && areNodesAdjacent(generalNodeId, n.id)) || (selectedNode && selectedNode.id === n.id);
@@ -661,19 +730,22 @@ const ConquestMapPhase = ({
         showToast(isJa ? `${labels[type]}を Lv.${currentLv + 1} へ強化！` : `Upgraded ${labels[type]} to Lv.${currentLv + 1}!`, 'success');
     };
 
+    const teaEnvoyGoldCost = (isSuperHard || playerShare >= 0.65) ? 35 : 20;
+    const teaEnvoyTruceTurns = (isSuperHard || playerShare >= 0.65) ? 2 : 3;
+
     const handleSendTeaEnvoy = (clanId) => {
-        if ((resources.teaLeaves || 0) < 1 || (resources.gold || 0) < 20) {
-            showToast(isJa ? '茶の使者を送るには茶葉1🍵・小判20🪙が必要です。' : 'Tea Envoy requires 1 Tea Leaf and 20 Gold!', 'error');
+        if ((resources.teaLeaves || 0) < 1 || (resources.gold || 0) < teaEnvoyGoldCost) {
+            showToast(isJa ? `茶の使者を送るには茶葉1🍵・小判${teaEnvoyGoldCost}🪙が必要です。` : `Tea Envoy requires 1 Tea Leaf and ${teaEnvoyGoldCost} Gold!`, 'error');
             return;
         }
         const prevDip = conquest.diplomacy?.[clanId] || { goodwill: 10, truceTurns: 0 };
         const newGoodwill = Math.min(100, (prevDip.goodwill || 0) + 25);
-        const newTruce = Math.max(prevDip.truceTurns || 0, 3);
+        const newTruce = Math.max(prevDip.truceTurns || 0, teaEnvoyTruceTurns);
 
         setResources(prev => ({
             ...prev,
             teaLeaves: prev.teaLeaves - 1,
-            gold: prev.gold - 20,
+            gold: prev.gold - teaEnvoyGoldCost,
             socialCapital: (prev.socialCapital || 0) + 10
         }));
         setConquest(prev => ({
@@ -686,12 +758,16 @@ const ConquestMapPhase = ({
         const clanName = getFactionLabel(clanId, language);
         triggerSound('cozy');
         showToast(isJa
-            ? `🍵 ${clanName}が茶の使者を歓迎！友好度 ${newGoodwill}/100・3ターン停戦・威信+10✨`
-            : `🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, 3-Turn Truce signed & +10 ✨ Sparkles!`, 'success');
+            ? `🍵 ${clanName}が茶の使者を歓迎！友好度 ${newGoodwill}/100・${teaEnvoyTruceTurns}ターン停戦・威信+10✨`
+            : `🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, ${teaEnvoyTruceTurns}-Turn Truce signed & +10 ✨ Sparkles!`, 'success');
     };
 
     const handlePeacefulInvite = (node, options = {}) => {
-        const { endTurnAfter = false } = options;
+        const { endTurnAfter = false, extraResourceDelta = null, councilTurnsLeft: nextCT, councilCooldown: nextCC } = options;
+        if (isExtraMap) {
+            showToast(isJa ? '黒船・ドロイド軍団には帰順勧告が通じない！実力で突破せよ！' : 'Black Ship & Droid forces refuse Peaceful Invites! Defeat them in battle!', 'error');
+            return { ok: false };
+        }
         if (!isAdjacentToBase(node)) {
             const gName = getProvinceName(generalNodeId, language);
             showToast(isJa
@@ -737,16 +813,20 @@ const ConquestMapPhase = ({
                 overrideAiBases: nextAiBases,
                 overrideOwnedTenure: nextOwnedTenure,
                 overrideStability: nextStability,
+                councilTurnsLeft: nextCT,
+                councilCooldown: nextCC,
                 resourceDelta: {
-                    socialCapital: -costs.prestige,
-                    gold: -costs.gold,
-                    teaLeaves: -costs.tea
+                    socialCapital: -costs.prestige + (extraResourceDelta?.socialCapital || 0),
+                    gold: -costs.gold + (extraResourceDelta?.gold || 0),
+                    koku: extraResourceDelta?.koku || 0,
+                    teaLeaves: -costs.tea + (extraResourceDelta?.teaLeaves || 0)
                 }
             });
             triggerSound('cozy');
-            return { ok: true, wonCampaign: newOwnedCount >= MAP_NODES.length };
+            return { ok: true, wonCampaign: newOwnedCount >= activeNodes.length };
         }
 
+        const coalitionThreshold = isSuperHard ? 10 : 13;
         setResources(prev => ({
             ...prev,
             socialCapital: (prev.socialCapital || 0) - costs.prestige,
@@ -761,10 +841,10 @@ const ConquestMapPhase = ({
             ownedTenure: nextOwnedTenure,
             lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
             stability: nextStability,
-            coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+            coalitionActive: newOwnedCount >= coalitionThreshold || prev.coalitionActive
         }));
 
-        if (newOwnedCount >= MAP_NODES.length) {
+        if (newOwnedCount >= activeNodes.length) {
             setPhase('shogun_victory');
             return { ok: true, wonCampaign: true };
         }
@@ -777,7 +857,7 @@ const ConquestMapPhase = ({
     };
 
     const handleInvasion = (targetNode, options = {}) => {
-        const { endTurnAfter = false, silentToast = false } = options;
+        const { endTurnAfter = false, silentToast = false, extraResourceDelta = null, councilTurnsLeft: nextCT, councilCooldown: nextCC } = options;
         if (!isAdjacentToBase(targetNode)) {
             const gName = getProvinceName(generalNodeId, language);
             showToast(isJa
@@ -845,6 +925,10 @@ const ConquestMapPhase = ({
             if (onRecruitRegionalHero) onRecruitRegionalHero(liveTarget);
             setSelectedNode(null);
 
+            const wonExtraBoss = isExtraMap && (targetNode.id === 'trump_citadel' || newOwnedCount >= activeNodes.length);
+            const wonNow = wonExtraBoss || (!isExtraMap && newOwnedCount >= activeNodes.length);
+            const coalitionThreshold = isSuperHard ? 10 : 13;
+
             if (endTurnAfter && onEndTurn) {
                 onEndTurn({
                     overrideNodes: newNodes,
@@ -852,15 +936,17 @@ const ConquestMapPhase = ({
                     overrideAiBases: nextAiBases,
                     overrideRogueLevels: nextRogue,
                     overrideOwnedTenure: nextOwnedTenure,
+                    councilTurnsLeft: nextCT,
+                    councilCooldown: nextCC,
                     resourceDelta: {
-                        gold: -costs.gold + goldReward,
-                        koku: -costs.koku + kokuReward,
-                        teaLeaves: 1,
-                        socialCapital: 6
+                        gold: -costs.gold + goldReward + (extraResourceDelta?.gold || 0),
+                        koku: -costs.koku + kokuReward + (extraResourceDelta?.koku || 0),
+                        teaLeaves: 1 + (extraResourceDelta?.teaLeaves || 0),
+                        socialCapital: 6 + (extraResourceDelta?.socialCapital || 0)
                     }
                 });
                 triggerSound('victory');
-                return { ok: true, isVictory: true, sim, wonCampaign: newOwnedCount >= MAP_NODES.length };
+                return { ok: true, isVictory: true, sim, wonCampaign: wonNow };
             }
 
             setResources(prev => ({
@@ -877,10 +963,10 @@ const ConquestMapPhase = ({
                 aiBases: nextAiBases,
                 ownedTenure: nextOwnedTenure,
                 rogueLevels: nextRogue,
-                coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+                coalitionActive: (!isExtraMap && newOwnedCount >= coalitionThreshold) || prev.coalitionActive
             }));
 
-            if (newOwnedCount >= MAP_NODES.length) {
+            if (wonNow) {
                 setPhase('shogun_victory');
                 return { ok: true, isVictory: true, sim, wonCampaign: true };
             }
@@ -899,9 +985,11 @@ const ConquestMapPhase = ({
             }
             if (endTurnAfter && onEndTurn) {
                 onEndTurn({
+                    councilTurnsLeft: nextCT,
+                    councilCooldown: nextCC,
                     resourceDelta: {
-                        gold: -(costs.gold + goldLoss),
-                        koku: -costs.koku
+                        gold: -(costs.gold + goldLoss) + (extraResourceDelta?.gold || 0),
+                        koku: -costs.koku + (extraResourceDelta?.koku || 0)
                     }
                 });
                 triggerSound('defeat');
@@ -960,13 +1048,13 @@ const ConquestMapPhase = ({
             : `Captain trained to Lv.${currentLevel + 1} & fatigue cleared! +5% army power & stronger rogue/invasion defense.`, 'success');
     };
 
-    // OMYO COUNCIL AUTO-PROGRESS ENGINE (1 action per turn, real stat-based battle simulation — NEVER 1-turn sweeps!)
+    // OMYO COUNCIL AUTO-PROGRESS ENGINE (Turn-limited mandate + upkeep + halts on major Coalition counter-offensives!)
     councilStepRef.current = () => {
         if (!hasOmyoCouncil || isSelectingStart) {
             setAutoCouncilActive(false);
             return;
         }
-        if (ownedCount >= MAP_NODES.length) {
+        if (ownedCount >= activeNodes.length) {
             setAutoCouncilActive(false);
             return;
         }
@@ -975,8 +1063,16 @@ const ConquestMapPhase = ({
             return;
         }
         if (pendingInvasion) {
+            if (pendingInvasion.isCoalitionCounter) {
+                setAutoCouncilActive(false);
+                setCouncilStatus('');
+                showToast(isJa
+                    ? '🔥 連合軍の大反撃が発生！ここは殿ご自身で防衛指揮を執ってください！'
+                    : '🔥 Major Coalition Counter-Offensive! Omyo Council paused — take direct command of this defense!', 'error');
+                return;
+            }
             const gChance = getGarrisonDefenseChance(pendingInvasion);
-            const canTruce = (resources.teaLeaves || 0) >= 1 && (resources.gold || 0) >= 25;
+            const canTruce = !isExtraMap && (resources.teaLeaves || 0) >= 1 && (resources.gold || 0) >= 25;
             if (gChance < 0.48 && canTruce) {
                 setCouncilStatus(isJa ? '🍵 陰陽評議会：敵侵攻を停戦交渉で撃退中…' : '🍵 Omyo Council: Negotiating truce against invasion…');
                 handleNegotiateDefenseTruce();
@@ -987,8 +1083,29 @@ const ConquestMapPhase = ({
             return;
         }
 
-        // Auto-halt if the enemy forces are overwhelming the player's current stats (3 consecutive simulated losses or pushed back to <=2 castles)
-        if (councilLossesRef.current >= 3 || ownedCount <= 2) {
+        // Mandate turn limit check
+        if (councilTurnsLeft <= 0) {
+            setAutoCouncilActive(false);
+            setCouncilStatus('');
+            setConquest(prev => ({ ...prev, councilCooldown: Math.max(prev.councilCooldown || 0, councilCooldownTurns) }));
+            showToast(isJa
+                ? `🏛️ 陰陽評議会の任期（${councilMaxTurns}ターン）が満了！再招集まで${councilCooldownTurns}ターンは手動で指揮してください。`
+                : `🏛️ Omyo Council's ${councilMaxTurns}-turn mandate ended! Command manually for ${councilCooldownTurns} turns before reconvening.`, 'info');
+            return;
+        }
+
+        // Per-turn upkeep check
+        if ((resources.gold || 0) < councilUpkeepGold || (resources.koku || 0) < councilUpkeepKoku) {
+            setAutoCouncilActive(false);
+            setCouncilStatus('');
+            showToast(isJa
+                ? `⚠️ 評議会の維持費（毎ターン ${councilUpkeepGold}🪙＋${councilUpkeepKoku}🍚）が不足したため解散しました！`
+                : `⚠️ Omyo Council halted — insufficient upkeep (${councilUpkeepGold}🪙 + ${councilUpkeepKoku}🍚 per turn)!`, 'error');
+            return;
+        }
+
+        // Auto-halt if the enemy forces are overwhelming the player's current stats (2 consecutive simulated losses or pushed back to <=2 castles)
+        if (councilLossesRef.current >= 2 || ownedCount <= 2) {
             setAutoCouncilActive(false);
             setCouncilStatus('');
             showToast(isJa
@@ -997,17 +1114,30 @@ const ConquestMapPhase = ({
             return;
         }
 
+        const nextCouncilTurns = Math.max(0, councilTurnsLeft - 1);
+        const nextCouncilCooldown = nextCouncilTurns === 0 ? councilCooldownTurns : 0;
+        const upkeepDelta = { gold: -councilUpkeepGold, koku: -councilUpkeepKoku };
+        const finishIfMandateDone = () => {
+            if (nextCouncilTurns === 0) {
+                setAutoCouncilActive(false);
+                setCouncilStatus('');
+                showToast(isJa
+                    ? `🏛️ 陰陽評議会の任期（${councilMaxTurns}ターン）が終了！${councilCooldownTurns}ターン後に再招集可能です。`
+                    : `🏛️ Omyo Council completed its ${councilMaxTurns}-turn mandate! Re-convene after ${councilCooldownTurns} manual turns.`, 'info');
+            }
+        };
+
         // 1. Keep Guard Captain healthy so Sanzoku uprisings don't break out (maintenance doesn't skip the turn's march)
         const capLv = conquest.captainLevel || 1;
         const trainCost = getCaptainTrainCost();
-        if (((capLv < 4 && ownedCount >= 3) || captainFatigue > 0) && capLv < 10 && (resources.gold || 0) >= trainCost + 45) {
+        if (((capLv < 4 && ownedCount >= 3) || captainFatigue > 0) && capLv < 10 && (resources.gold || 0) >= trainCost + councilUpkeepGold + 45) {
             setCouncilStatus(isJa ? `🛡️ 陰陽評議会：城代をLv.${capLv + 1}へ鍛錬！` : `🛡️ Omyo Council: Training Guard Captain to Lv.${capLv + 1}!`);
             handleTrainCaptain();
             return;
         }
 
         // 2. Inspect all 1-hop enemy/neutral/rogue targets from current Base (generalNodeId) using REAL stat-based simulation previews
-        const adjacentFoes = MAP_NODES
+        const adjacentFoes = activeNodes
             .map(n => ({ ...n, status: getNodeStatus(n.id) }))
             .filter(n => n.status !== 'owned' && areNodesAdjacent(generalNodeId, n.id))
             .map(n => {
@@ -1033,48 +1163,50 @@ const ConquestMapPhase = ({
             })
             .sort((a, b) => b.chance - a.chance);
 
-        const turnTag = isJa ? `第${(conquest.gameTime || 0) + 1}T` : `T${(conquest.gameTime || 0) + 1}`;
+        const turnTag = isJa ? `第${(conquest.gameTime || 0) + 1}T·残${nextCouncilTurns}T` : `T${(conquest.gameTime || 0) + 1}·${nextCouncilTurns} left`;
 
-        // 2a. Try Peaceful Invite on an adjacent neutral (hostile) target only when prestige & gold have healthy surplus — consumes 1 turn!
-        const peacePick = adjacentFoes.find(item =>
+        // 2a. Try Peaceful Invite on an adjacent neutral (hostile) target only when prestige & gold have healthy surplus — consumes 1 turn + upkeep!
+        const peacePick = !isExtraMap && adjacentFoes.find(item =>
             item.node.status === 'hostile' &&
             (resources.socialCapital || 0) >= item.peaceCost.prestige + 20 &&
-            (resources.gold || 0) >= item.peaceCost.gold + 30 &&
+            (resources.gold || 0) >= item.peaceCost.gold + councilUpkeepGold + 30 &&
             (resources.teaLeaves || 0) >= item.peaceCost.tea
         );
         if (peacePick) {
             const pName = getShortProvinceName(peacePick.node, language);
             setCouncilStatus(isJa ? `🕊️ [${turnTag}] 陰陽評議会：「${pName}」へ帰順勧告 → 次ターンへ` : `🕊️ [${turnTag}] Omyo Council: Peacefully invited ${pName} → End Turn`);
             councilLossesRef.current = 0;
-            handlePeacefulInvite(peacePick.node, { endTurnAfter: true });
+            handlePeacefulInvite(peacePick.node, { endTurnAfter: true, extraResourceDelta: upkeepDelta, councilTurnsLeft: nextCouncilTurns, councilCooldown: nextCouncilCooldown });
+            finishIfMandateDone();
             return;
         }
 
-        // 2b. Simulate a REAL stat-based battle on the best 1-hop target from current Base — ALWAYS consumes 1 turn!
+        // 2b. Simulate a REAL stat-based battle on the best 1-hop target from current Base — ALWAYS consumes 1 turn + upkeep!
         if (placedUnits.length >= 5 && adjacentFoes.length > 0) {
             const best = adjacentFoes[0];
-            const canAffordMarch = (resources.koku || 0) >= best.invCost.koku && (resources.gold || 0) >= best.invCost.gold;
+            const canAffordMarch = (resources.koku || 0) >= best.invCost.koku + councilUpkeepKoku && (resources.gold || 0) >= best.invCost.gold + councilUpkeepGold;
             if (canAffordMarch) {
                 const pName = getShortProvinceName(best.node, language);
-                const res = handleInvasion(best.node, { endTurnAfter: true, silentToast: true });
+                const res = handleInvasion(best.node, { endTurnAfter: true, silentToast: true, extraResourceDelta: upkeepDelta, councilTurnsLeft: nextCouncilTurns, councilCooldown: nextCouncilCooldown });
                 if (res?.ok) {
                     if (res.isVictory) {
                         councilLossesRef.current = 0;
                         setCouncilStatus(isJa
-                            ? `⚔️ [${turnTag}] 模擬合戦・勝利（${res.sim.rounds}巡・生存${res.sim.playerSurvivors}/5）→「${pName}」制圧！`
+                            ? `⚔️ [${turnTag}] 即決合戦・勝利（${res.sim.rounds}巡・生存${res.sim.playerSurvivors}/5）→「${pName}」制圧！`
                             : `⚔️ [${turnTag}] Sim Battle WON (${res.sim.rounds}r · ${res.sim.playerSurvivors}/5 alive) → Captured ${pName}!`);
                     } else {
                         councilLossesRef.current += 1;
                         setCouncilStatus(isJa
-                            ? `💥 [${turnTag}] 模擬合戦・敗北（${res.sim.rounds}巡・敵残存${res.sim.enemySurvivors}/5）→「${pName}」で撤退 (${councilLossesRef.current}/3)`
-                            : `💥 [${turnTag}] Sim Battle LOST (${res.sim.rounds}r · ${res.sim.enemySurvivors}/5 foes left) at ${pName} (${councilLossesRef.current}/3)`);
+                            ? `💥 [${turnTag}] 即決合戦・敗北（${res.sim.rounds}巡・敵残存${res.sim.enemySurvivors}/5）→「${pName}」で撤退 (${councilLossesRef.current}/2)`
+                            : `💥 [${turnTag}] Sim Battle LOST (${res.sim.rounds}r · ${res.sim.enemySurvivors}/5 foes left) at ${pName} (${councilLossesRef.current}/2)`);
                     }
+                    finishIfMandateDone();
                     return;
                 }
             }
         }
 
-        // 3. If Base has NO 1-hop enemy neighbors, march Base 1 node toward the nearest frontier (consumes 1 turn)!
+        // 3. If Base has NO 1-hop enemy neighbors, march Base 1 node toward the nearest frontier (consumes 1 turn + upkeep)!
         if (adjacentFoes.length === 0 && generalNodeId && onEndTurn) {
             const nextStep = getShortestPathNextStep(
                 generalNodeId,
@@ -1086,7 +1218,8 @@ const ConquestMapPhase = ({
                 setCouncilStatus(isJa ? `🐎 [${turnTag}] 陰陽評議会：前線へ向けて本陣を「${pName}」へ1マス前進！` : `🐎 [${turnTag}] Omyo Council: Stepping Base 1 node to ${pName}!`);
                 triggerSound('cozy');
                 setSelectedNode(null);
-                onEndTurn({ generalMoveTo: nextStep });
+                onEndTurn({ generalMoveTo: nextStep, resourceDelta: upkeepDelta, councilTurnsLeft: nextCouncilTurns, councilCooldown: nextCouncilCooldown });
+                finishIfMandateDone();
                 return;
             }
         }
@@ -1095,10 +1228,11 @@ const ConquestMapPhase = ({
         if (onEndTurn) {
             triggerSound('cozy');
             setSelectedNode(null);
-            const res = onEndTurn() || {};
+            const res = onEndTurn({ resourceDelta: upkeepDelta, councilTurnsLeft: nextCouncilTurns, councilCooldown: nextCouncilCooldown }) || {};
             setCouncilStatus(isJa
-                ? `🏛️ [${turnTag}] 陰陽評議会：兵糧補給・次ターンへ（+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙）`
-                : `🏛️ [${turnTag}] Omyo Council: Resupplying → Next Turn (+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙)`);
+                ? `🏛️ [${turnTag}] 陰陽評議会：兵糧補給・次ターンへ（+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 · 維持費-${councilUpkeepGold}🪙-${councilUpkeepKoku}🍚）`
+                : `🏛️ [${turnTag}] Omyo Council: Resupplying → Next Turn (+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 · upkeep -${councilUpkeepGold}🪙/-${councilUpkeepKoku}🍚)`);
+            finishIfMandateDone();
         }
     };
 
@@ -1159,7 +1293,7 @@ const ConquestMapPhase = ({
                             <div className="flex-1 overflow-y-auto py-3 space-y-3 pr-1">
                                 {/* END-OF-TURN OMYO IMPACT CHART: Your Team Exposure vs Enemy + Long-Term Growth Bands */}
                                 {(() => {
-                                    const activeRivals = ['ai_takeda', 'ai_uesugi', 'ai_hojo'].filter(cid =>
+                                    const activeRivals = (conquest.activeRivals || ['ai_takeda', 'ai_uesugi', 'ai_hojo']).filter(cid =>
                                         (conquest.nodes || []).some(n => n.status === cid)
                                     );
                                     const chartSnap = turnChronicle.omyoSnapshot || omyoState;
@@ -1419,7 +1553,7 @@ const ConquestMapPhase = ({
             {/* ENEMY INVASION DEFENSE ALERT MODAL (Shows after Turn Chronicle!) */}
             {!isSelectingStart && !turnChronicle && pendingInvasion && (() => {
                 const clanName = getFactionLabel(pendingInvasion.attackerClan, language);
-                const targetMapNode = MAP_NODES.find(n => n.id === pendingInvasion.targetNodeId);
+                const targetMapNode = activeNodes.find(n => n.id === pendingInvasion.targetNodeId);
                 const targetName = getProvinceName(pendingInvasion.targetNodeId, language);
                 const garrisonPct = Math.round(getGarrisonDefenseChance(pendingInvasion) * 100);
                 const leaderSprite = CLAN_LEADER_SPRITE[pendingInvasion.attackerClan] || { heroKey: 'ESTP', role: 'Warlord' };
@@ -1498,7 +1632,7 @@ const ConquestMapPhase = ({
                                             onClick={() => { triggerSound('click'); startDefenseBattle(pendingInvasion, true); }}
                                             className="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 px-4 rounded-xl text-sm flex items-center justify-center gap-1.5 shadow-lg transition-transform hover:scale-[1.02]"
                                         >
-                                            <Bot size={16} /> {isJa ? '防衛を委任（自動）' : 'Watch Auto-Defend!'}
+                                            <Bot size={16} /> {isJa ? 'おまかせ防衛（観戦）' : 'Watch Auto-Defend!'}
                                         </button>
                                     </div>
                                 )}
@@ -1577,10 +1711,37 @@ const ConquestMapPhase = ({
                 </div>
             ) : (
                 <div className="py-1.5 sm:py-2.5 bg-black/90 flex flex-wrap items-center px-2.5 sm:px-5 justify-between gap-1.5 sm:gap-2 z-20 border-b border-white/10 shrink-0">
-                    <div className="flex flex-wrap gap-1.5 sm:gap-3 text-white font-mono text-[11px] sm:text-sm items-center">
+                    <div className="flex flex-wrap gap-1.5 sm:gap-2.5 text-white font-mono text-[11px] sm:text-sm items-center">
+                        {/* Player's Chosen Leader Portrait Badge */}
+                        {userMBTI && CHARACTERS[userMBTI] && (
+                            <div
+                                className="flex items-center gap-1.5 bg-gradient-to-r from-amber-950/90 to-slate-900 border border-amber-400/75 rounded-xl pl-1 pr-2 py-0.5 shadow-md"
+                                title={isJa ? `あなたの分身：${getHeroName(userMBTI, 'ja')}（Lv.${heroStats[userMBTI]?.level || 1}）` : `Your Character: ${getHeroName(userMBTI, 'en')} (Lv.${heroStats[userMBTI]?.level || 1})`}
+                            >
+                                <SamuraiSprite role={CHARACTERS[userMBTI].role} heroKey={userMBTI} isPlayer={true} size={28} />
+                                <div className="font-sans leading-tight hidden xs:block sm:block">
+                                    <div className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                                        👑 {isJa ? 'あなた' : 'YOU'} · Lv.{heroStats[userMBTI]?.level || 1}
+                                    </div>
+                                    <div className="text-[11px] font-black text-white max-w-[96px] truncate">
+                                        {getShortHeroName(userMBTI, CHARACTERS[userMBTI].name, language)}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         <div className="flex items-center gap-1 text-emerald-400 font-bold bg-emerald-950/60 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border border-emerald-500/40" title={isJa ? '統一した城の数' : 'Castles United'}>
-                            <Crown size={13} /> {ownedCount}/{MAP_NODES.length}
+                            <Crown size={13} /> {ownedCount}/{activeNodes.length}
                         </div>
+                        {isSuperHard && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-900/90 border border-rose-400 text-rose-100 font-black text-[10px] tracking-wider shadow">
+                                {isJa ? '🔥 修羅' : '🔥 SUPER HARD'}
+                            </span>
+                        )}
+                        {isExtraMap && (
+                            <span className="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300 text-cyan-100 font-black text-[10px] tracking-wider shadow">
+                                {isJa ? '🛸 隠し外伝' : '🛸 TRUMP & DROIDS'}
+                            </span>
+                        )}
                         <span className="text-[11px] sm:text-xs text-slate-300 font-bold whitespace-nowrap">
                             {isJa ? `${(conquest.gameTime || 0) + 1}ターン目` : `Turn ${(conquest.gameTime || 0) + 1}`}
                         </span>
@@ -1745,27 +1906,34 @@ const ConquestMapPhase = ({
                                             </span>
                                         ))}
 
-                                        {/* OMYO COUNCIL UPGRADE / AUTO-PROGRESS TOGGLE (Unlocks after Omyo-ji + 20% land!) */}
+                                        {/* OMYO COUNCIL UPGRADE / AUTO-PROGRESS TOGGLE (Turn-limited mandate + upkeep!) */}
                                         {hasOmyoCouncil ? (
                                             <button
-                                                onClick={() => {
-                                                    triggerSound('click');
-                                                    councilLossesRef.current = 0;
-                                                    setAutoCouncilActive(v => {
-                                                        const next = !v;
-                                                        setCouncilStatus(next
-                                                            ? (isJa ? '🏛️ 陰陽評議会・自動進行を開始！（1ターン1行動・実戦力シミュレーション）' : '🏛️ Omyo Council Auto-Progress started! (1 action/turn · stat-based battle sim)')
-                                                            : '');
-                                                        return next;
-                                                    });
-                                                }}
+                                                onClick={handleToggleOmyoCouncil}
+                                                disabled={!autoCouncilActive && councilTurnsLeft <= 0 && (councilCooldown > 0 || !canAffordCouncilMandate)}
                                                 className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${autoCouncilActive
                                                     ? 'bg-amber-400 hover:bg-amber-300 text-black border-white animate-pulse'
-                                                    : 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-300'}`}
-                                                title={isJa ? '陰陽評議会による自動進軍・内政・ターン進行のON/OFF' : 'Toggle Omyo Council automatic conquest progression'}
+                                                    : councilTurnsLeft > 0
+                                                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-200'
+                                                        : councilCooldown > 0
+                                                            ? 'bg-slate-800 text-slate-400 border-slate-600 cursor-not-allowed'
+                                                            : canAffordCouncilMandate
+                                                                ? 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-300'
+                                                                : 'bg-slate-800 text-indigo-300 border-indigo-500/40 cursor-not-allowed'}`}
+                                                title={isJa
+                                                    ? `陰陽評議会（最大${councilMaxTurns}ターン自動進行・招集費${councilFeeGold}🪙+${councilFeeKoku}🍚+${councilFeeTea}🍵・毎ターン維持費${councilUpkeepGold}🪙+${councilUpkeepKoku}🍚・終了後${councilCooldownTurns}ターン待機）`
+                                                    : `Omyo Council (${councilMaxTurns}-turn mandate · Convene ${councilFeeGold}🪙+${councilFeeKoku}🍚+${councilFeeTea}🍵 · Upkeep ${councilUpkeepGold}🪙+${councilUpkeepKoku}🍚/t · ${councilCooldownTurns}t cooldown)`}
                                             >
-                                                <span>{autoCouncilActive ? '⏸️' : '🏛️'}</span>
-                                                <span>{autoCouncilActive ? (isJa ? '自動進行中（停止）' : 'Auto ON (Pause)') : (isJa ? '陰陽自動進行' : 'Omyo Auto')}</span>
+                                                <span>{autoCouncilActive ? '⏸️' : councilCooldown > 0 && councilTurnsLeft <= 0 ? '⏳' : '🏛️'}</span>
+                                                <span>
+                                                    {autoCouncilActive
+                                                        ? (isJa ? `評議会中 (残${councilTurnsLeft}/${councilMaxTurns}T)` : `Council (${councilTurnsLeft}/${councilMaxTurns}t)`)
+                                                        : councilTurnsLeft > 0
+                                                            ? (isJa ? `評議会を再開 (残${councilTurnsLeft}T)` : `Resume (${councilTurnsLeft}t)`)
+                                                            : councilCooldown > 0
+                                                                ? (isJa ? `評議会 待機(${councilCooldown}T)` : `Cooldown (${councilCooldown}t)`)
+                                                                : (isJa ? `評議会招集 ${councilMaxTurns}T (${councilFeeGold}🪙+${councilFeeKoku}🍚+1🍵)` : `Convene ${councilMaxTurns}t (${councilFeeGold}🪙+${councilFeeKoku}🍚+1🍵)`)}
+                                                </span>
                                             </button>
                                         ) : councilUnlocked ? (
                                             <button
@@ -1774,14 +1942,16 @@ const ConquestMapPhase = ({
                                                 className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${canAffordCouncil
                                                     ? 'bg-gradient-to-r from-amber-400 to-indigo-400 hover:from-amber-300 hover:to-indigo-300 text-black border-white animate-pulse'
                                                     : 'bg-slate-800 text-indigo-300 border-indigo-500/40 cursor-not-allowed'}`}
-                                                title={isJa ? '陰陽評議会を設立すると全国制覇の自動進行が解放されます！（90🪙＋1🍵）' : 'Establish Omyo Council to unlock Conquest Auto-Progress (90🪙 + 1🍵)!'}
+                                                title={isJa
+                                                    ? `陰陽評議会を設立すると最大${councilMaxTurns}ターンの自動進行が解放されます！（160🪙＋2🍵＋50✨）`
+                                                    : `Establish Omyo Council to unlock ${councilMaxTurns}-turn Auto-Progress mandates (160🪙 + 2🍵 + 50✨)!`}
                                             >
-                                                🏛️ {isJa ? '陰陽評議会を設立 (90🪙+1🍵)' : 'Omyo Council (90🪙+1🍵)'}
+                                                🏛️ {isJa ? '陰陽評議会を設立 (160🪙+2🍵+50✨)' : 'Omyo Council (160🪙+2🍵+50✨)'}
                                             </button>
                                         ) : (
                                             <span
                                                 className="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-700 text-[10px] font-bold text-slate-400"
-                                                title={isJa ? `領土20%（${councilRequiredNodes}カ国）制圧で陰陽評議会（自動進行）が解放` : `Conquer 20% of Japan (${councilRequiredNodes} castles) to unlock Omyo Council Auto-Progress`}
+                                                title={isJa ? `領土20%（${councilRequiredNodes}カ国）制圧で陰陽評議会（自動進行）が解放` : `Conquer 20% of the map (${councilRequiredNodes} castles) to unlock Omyo Council`}
                                             >
                                                 🔒 {isJa ? `評議会 20%解放 (${ownedPct}%)` : `Council @20% (${ownedPct}%)`}
                                             </span>
@@ -1820,7 +1990,7 @@ const ConquestMapPhase = ({
 
                 <div
                     ref={mapCanvasRef}
-                    className={`relative w-full max-w-[920px] bg-slate-900 rounded-2xl border border-slate-700 shadow-2xl overflow-hidden shrink-0 ${mapZoom === 'pan' ? 'self-start sm:self-center aspect-[10/7] min-w-[700px] sm:min-w-0 min-h-[460px] sm:min-h-[420px]' : 'aspect-[10/8.2] sm:aspect-[10/7] min-w-0'}`}
+                    className={`relative w-full max-w-[920px] ${isExtraMap ? 'bg-gradient-to-br from-slate-950 via-indigo-950/90 to-rose-950/75 border-cyan-500/60' : 'bg-slate-900 border-slate-700'} rounded-2xl border shadow-2xl overflow-hidden shrink-0 ${mapZoom === 'pan' ? 'self-start sm:self-center aspect-[10/7] min-w-[700px] sm:min-w-0 min-h-[460px] sm:min-h-[420px]' : 'aspect-[10/8.2] sm:aspect-[10/7] min-w-0'}`}
                 >
                     {/* Mobile Portrait Zoom / Fit Toggle tucked cleanly in empty NW Sea of Japan corner */}
                     <div className="sm:hidden absolute top-1.5 left-1.5 z-30 inline-flex items-center gap-1 pointer-events-auto">
@@ -1848,7 +2018,7 @@ const ConquestMapPhase = ({
                                 <feGaussianBlur stdDeviation="0.55" />
                             </filter>
                         </defs>
-                        {MAP_NODES.map(node => {
+                        {activeNodes.map(node => {
                             const cell = topoCells[node.id];
                             if (!cell || !cell.outerPts) return null;
                             const status = isSelectingStart
@@ -1886,7 +2056,7 @@ const ConquestMapPhase = ({
                     {/* ON-MAP CLAN TERRITORY WATERMARK BANNERS (Skipped during start-select so rival labels never collide with neighbor provinces!) */}
                     {!isSelectingStart && (() => {
                         const groups = {};
-                        MAP_NODES.forEach(node => {
+                        activeNodes.forEach(node => {
                             const st = getNodeStatus(node.id);
                             if (st === 'hostile') return;
                             if (!groups[st]) groups[st] = { sumX: 0, sumY: 0, count: 0, firstNode: node };
@@ -1931,12 +2101,9 @@ const ConquestMapPhase = ({
                                 </feMerge>
                             </filter>
                         </defs>
-                        {MAP_NODES.map((node, i) => {
-                            return MAP_NODES.slice(i + 1).map(targetNode => {
-                                const dx = targetNode.x - node.x;
-                                const dy = targetNode.y - node.y;
-                                const distance = Math.sqrt(dx * dx + dy * dy);
-                                if (distance < 25) {
+                        {activeNodes.map((node, i) => {
+                            return activeNodes.slice(i + 1).map(targetNode => {
+                                if (areNodesAdjacent(node.id, targetNode.id)) {
                                     const s1 = getNodeStatus(node.id);
                                     const s2 = getNodeStatus(targetNode.id);
                                     const bothOwned = s1 === 'owned' && s2 === 'owned';
@@ -2010,7 +2177,7 @@ const ConquestMapPhase = ({
                     </svg>
 
                     {/* Render Nodes */}
-                    {MAP_NODES.map(node => {
+                    {activeNodes.map(node => {
                         const setupRivalTag = isSelectingStart
                             ? (node.id === 'kai' ? { label: isJa ? '武田' : 'Takeda', cls: 'bg-amber-700/95 border-amber-300' }
                                 : node.id === 'echizen' ? { label: isJa ? '上杉' : 'Uesugi', cls: 'bg-cyan-700/95 border-cyan-300' }
@@ -2104,6 +2271,11 @@ const ConquestMapPhase = ({
                                         </div>
                                     )}
 
+                                    {node.id === 'trump_citadel' && status !== 'owned' && (
+                                        <div className={`absolute -top-6 left-1/2 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-full bg-gradient-to-r from-rose-600 via-amber-500 to-cyan-500 text-black font-black border border-white shadow-[0_0_14px_rgba(244,63,94,0.9)] animate-bounce ${isCompactMap ? 'px-1 py-0 text-[7px]' : 'px-2 py-0.5 text-[9px]'}`}>
+                                            {isJa ? '🗽 BOSS: トランプ＆ドロイド' : '🗽 BOSS: TRUMP & DROIDS'}
+                                        </div>
+                                    )}
                                     {wasJustCapturedByRival && (
                                         <div className={`absolute bg-pink-500 rounded-full border border-white font-black text-white shadow leading-none ${isCompactMap ? '-bottom-1.5 -left-1.5 px-1 py-[1px] text-[6px]' : '-bottom-2 -left-2.5 px-1.5 text-[8px]'}`}>
                                             {isJa ? '制圧！' : 'NEW!'}
@@ -2635,10 +2807,12 @@ const ConquestMapPhase = ({
                                             )}
                                             <button
                                                 onClick={() => handleSendTeaEnvoy(liveStatus)}
-                                                disabled={(resources.teaLeaves || 0) < 1 || resources.gold < 20}
+                                                disabled={(resources.teaLeaves || 0) < 1 || resources.gold < teaEnvoyGoldCost}
                                                 className="w-full bg-teal-700 hover:bg-teal-600 disabled:opacity-45 text-white font-bold py-1.5 rounded text-xs transition-colors"
                                             >
-                                                {isJa ? '🍵 茶の使者を送る（1🍵+20🪙 → 友好+25＆3ターン停戦）' : '🍵 Send Tea Envoy (1🍵 + 20🪙 → +25 Goodwill & 3t Truce)'}
+                                                {isJa
+                                                    ? `🍵 茶の使者を送る（1🍵+${teaEnvoyGoldCost}🪙 → 友好+25＆${teaEnvoyTruceTurns}ターン停戦）`
+                                                    : `🍵 Send Tea Envoy (1🍵 + ${teaEnvoyGoldCost}🪙 → +25 Goodwill & ${teaEnvoyTruceTurns}t Truce)`}
                                             </button>
                                         </div>
                                     )}
@@ -2745,9 +2919,11 @@ const ConquestMapPhase = ({
                                         const missingSparkles = Math.max(0, peacefulCosts.prestige - (resources.socialCapital || 0));
                                         const missingPeaceGold = Math.max(0, peacefulCosts.gold - resources.gold);
                                         const missingTea = Math.max(0, peacefulCosts.tea - (resources.teaLeaves || 0));
-                                        const peaceDisabledReason = liveStatus === 'rogue'
-                                            ? (isJa ? '山賊には帰順勧告が通じない' : 'Sanzoku bandits refuse peaceful invites!')
-                                            : !isAdjacent
+                                        const peaceDisabledReason = isExtraMap
+                                            ? (isJa ? '黒船軍団には帰順勧告が通じない' : 'Black Ship & Droids refuse Peaceful Invites!')
+                                            : liveStatus === 'rogue'
+                                                ? (isJa ? '山賊には帰順勧告が通じない' : 'Sanzoku bandits refuse peaceful invites!')
+                                                : !isAdjacent
                                                 ? (isJa ? '本陣から1マス以内の領国のみ勧告可' : 'Must be 1 node from your Base')
                                             : missingSparkles > 0
                                                 ? (isJa ? `威信があと ${missingSparkles}✨ 不足` : `Need ${missingSparkles} more ✨ Sparkles`)
@@ -2772,7 +2948,7 @@ const ConquestMapPhase = ({
                                                             onClick={() => setBattleMode('auto')}
                                                             className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
                                                         >
-                                                            {isJa ? '🤖 軍師委任' : '🤖 Auto-General'}
+                                                            {isJa ? '🤖 おまかせ指揮' : '🤖 Auto-General'}
                                                         </button>
                                                     </div>
                                                     <button
@@ -2784,7 +2960,7 @@ const ConquestMapPhase = ({
                                                             }`}>
                                                         {battleMode === 'auto' ? <Bot size={16} /> : <Sword size={16} />}
                                                         {marchDisabledReason || (battleMode === 'auto'
-                                                            ? (isJa ? '委任合戦へ出陣！' : 'Watch Auto-Battle!')
+                                                            ? (isJa ? 'おまかせ合戦へ出陣！' : 'Watch Auto-Battle!')
                                                             : (isJa ? 'いざ出陣！' : 'March to Battle!'))}
                                                         {!marchDisabledReason && hasOmyoji && fieldFit.rating === 'STRONG' && (
                                                             <span className="ml-0.5 px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-black">🔥+{fieldFit.powerDeltaPct}%</span>
@@ -2804,10 +2980,10 @@ const ConquestMapPhase = ({
                                                         : 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-65'
                                                         }`}>
                                                     <Zap size={14} /> {marchDisabledReason
-                                                        ? (isJa ? `簡易合戦（${marchDisabledReason}）` : `Quick Battle (${marchDisabledReason})`)
+                                                        ? (isJa ? `即決合戦（${marchDisabledReason}）` : `Quick Battle (${marchDisabledReason})`)
                                                         : hasOmyoji
-                                                            ? (isJa ? `簡易合戦で制圧（勝率 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (${(winChance * 100).toFixed(0)}% Win Chance)`)
-                                                            : (isJa ? `簡易合戦で制圧（勝率目安 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (~${(winChance * 100).toFixed(0)}% Win Est.)`)}
+                                                            ? (isJa ? `即決合戦（結果のみ・勝率 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (${(winChance * 100).toFixed(0)}% Win Chance)`)
+                                                            : (isJa ? `即決合戦（結果のみ・勝率目安 ${(winChance * 100).toFixed(0)}%）` : `Quick Battle (~${(winChance * 100).toFixed(0)}% Win Est.)`)}
                                                 </button>
 
                                                 {/* 3. Peaceful Invite */}
@@ -2922,7 +3098,7 @@ const ConquestMapPhase = ({
 
             {/* COMPACT QUICK-START SIDEBAR (Desktop docked) + MOBILE BOTTOM BAR when no castle is selected */}
             {!isSelectingStart && !selectedNode && (() => {
-                const adjacentEnemies = MAP_NODES
+                const adjacentEnemies = activeNodes
                     .map(n => ({ ...n, status: getNodeStatus(n.id) }))
                     .filter(n => n.status !== 'owned' && isAdjacentToBase(n))
                     .map(n => ({ node: n, chance: placedUnits.length >= 5 ? getAutoResolveChance(n, hasOmyoji) : 0.5 }))
@@ -2931,7 +3107,7 @@ const ConquestMapPhase = ({
                 const moveStepId = !easiest && generalNodeId
                     ? getShortestPathNextStep(generalNodeId, nid => getNodeStatus(nid) !== 'owned', nid => getNodeStatus(nid) === 'owned')
                     : null;
-                const moveStepNode = moveStepId ? MAP_NODES.find(n => n.id === moveStepId) : null;
+                const moveStepNode = moveStepId ? activeNodes.find(n => n.id === moveStepId) : null;
 
                 return (
                     <>

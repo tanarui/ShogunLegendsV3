@@ -48,8 +48,8 @@ const VictoryDefeatPhase = ({
 
       {/* Campaign Conquest Reward Summary */}
       {isCampaignMode && lastBattleReward && (() => {
-        const clanNamesJa = { ai_takeda: '武田家', ai_uesugi: '上杉家', ai_hojo: '北条家' };
-        const clanNamesEn = { ai_takeda: 'Takeda Clan', ai_uesugi: 'Uesugi Clan', ai_hojo: 'Hojo Clan' };
+        const clanNamesJa = { ai_takeda: '武田家', ai_uesugi: '上杉家', ai_hojo: '北条家', ai_oda: '織田家', ai_tokugawa: '徳川家' };
+        const clanNamesEn = { ai_takeda: 'Takeda Clan', ai_uesugi: 'Uesugi Clan', ai_hojo: 'Hojo Clan', ai_oda: 'Oda Clan', ai_tokugawa: 'Tokugawa Clan' };
         const attackerName = lastBattleReward.attackerClan
           ? (isJa ? (clanNamesJa[lastBattleReward.attackerClan] || '敵軍') : (clanNamesEn[lastBattleReward.attackerClan] || 'Rivals'))
           : '';

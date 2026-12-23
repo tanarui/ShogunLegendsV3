@@ -3,7 +3,7 @@
 // Wa Link-Ups, Guardian cover, Chance Steps, and Battle Climax rules as live battles!
 
 import { CHARACTERS, PLAYABLE_HERO_KEYS, CLAN_ROSTERS, COMMONER_RANDOM_NAMES, COMMONER_ROLE_PREFIX } from '../data/gameData.js';
-import { MAP_NODES, getNodeTier } from '../data/mapData.js';
+import { MAP_NODES, getNodeTier, getActiveMapNodes } from '../data/mapData.js';
 import { createUnit, getEffectiveStats } from '../utils/unitUtils.js';
 import { calculateDamage, getSkillTargetMode, findWaSupportPartner } from '../utils/battleUtils.js';
 import { shuffleArray, getWaBonus, getFactorScoresFromMBTI } from '../utils/gameUtils.js';
@@ -60,38 +60,91 @@ export const attachRandomCommonerNames = (enemyUnits) => {
 };
 
 // Compute balanced enemy level and stat scale for a Conquest province node
-// - Hostile (red unattended commoners): approachable early, meaningful garrison on high-tier castles
-// - Rogue (Sanzoku): clearly stronger than commoner garrisons of the same tier/level
-// - Rival AI Clans (Takeda / Uesugi / Hojo): disciplined hero armies that scale with tier, turn progression & Coalition
+// Includes:
+// - Late-Game AI Catch-Up when player holds majority (50%+, 65%+, 80%+) of the map!
+// - Super Hard Mode (Shura) bonus scaling & Omyo Hedge!
+// - Secret Extra Map (Trump & Droids) fortress scaling!
 export const getProvinceEnemyScaling = (node, conquest = {}) => {
   const tier = getNodeTier(node, conquest?.nodeTiers);
   const status = node?.status || 'hostile';
   const isRogue = status === 'rogue';
   const isHostileCommoner = status === 'hostile';
   const isRivalClan = status.startsWith('ai_');
+  const isSecretBoss = Boolean(node?.isSecretBoss || node?.id === 'trump_citadel');
+  const isExtraMap = conquest?.mapMode === 'trump_extra';
+  const isSuperHard = conquest?.difficulty === 'super_hard';
   const gameTime = conquest?.gameTime || 0;
   const rogueLv = conquest?.rogueLevels?.[node?.id] || Math.max(1, Math.min(6, tier));
-  const isCoalition = Boolean(!isRogue && conquest?.coalitionActive && isRivalClan);
+  const isCoalition = Boolean(!isRogue && conquest?.coalitionActive && (isRivalClan || isExtraMap));
+
+  // Late-game player dominance catch-up (prevents runaway effortless late-game sweeps!)
+  const activeMap = getActiveMapNodes(conquest);
+  const ownedCount = (conquest?.nodes || []).filter(n => n.status === 'owned').length;
+  const playerShare = activeMap.length > 0 ? (ownedCount / activeMap.length) : 0;
+
+  let dominanceLvBonus = 0;
+  let dominanceStatMult = 1.0;
+  let omyoHedgeRatio = 0; // 0 = normal, 0.5 = halve negative Omyo, 1.0 = full Omyo Hedge!
+
+  if (!isExtraMap) {
+    if (playerShare >= 0.80) {
+      dominanceLvBonus = 3;
+      dominanceStatMult = 1.38;
+      omyoHedgeRatio = 1.0;
+    } else if (playerShare >= 0.65) {
+      dominanceLvBonus = 2;
+      dominanceStatMult = 1.24;
+      omyoHedgeRatio = 0.65;
+    } else if (playerShare >= 0.50) {
+      dominanceLvBonus = 1;
+      dominanceStatMult = 1.12;
+      omyoHedgeRatio = 0.35;
+    }
+  }
+
+  if (isSuperHard) {
+    dominanceLvBonus += 2;
+    dominanceStatMult *= 1.26;
+    omyoHedgeRatio = 1.0;
+  }
 
   // Rival clans gradually train their generals over long campaigns
-  const rivalTimeLv = isRivalClan ? Math.floor(gameTime / 10) : 0;
-  const enemyLevel = isRogue
-    ? Math.max(2, rogueLv + 1)
-    : isHostileCommoner
-      ? Math.max(1, tier)
-      : Math.max(1, Math.min(9, tier + rivalTimeLv + (isCoalition ? 1 : 0)));
+  const rivalTimeLv = isRivalClan ? Math.floor(gameTime / 8) : 0;
+  const enemyLevel = isSecretBoss
+    ? Math.max(8, 8 + (isSuperHard ? 3 : 0))
+    : isExtraMap
+      ? Math.max(4, tier + 2 + (isSuperHard ? 2 : 0))
+      : isRogue
+        ? Math.max(2, rogueLv + 1 + Math.floor(dominanceLvBonus / 2))
+        : isHostileCommoner
+          ? Math.max(1, tier + Math.floor(dominanceLvBonus / 2))
+          : Math.max(1, Math.min(14, tier + rivalTimeLv + (isCoalition ? 1 : 0) + dominanceLvBonus));
 
-  // Balanced stat curve (without double-compounding on top of createUnit's level multiplier):
-  // - Commoners (hostile) have lower base stats (COMMONER_1..5), scaled cleanly with tier
-  // - Sanzoku (rogue) have higher base stats (SANZOKU_1..5) and clearly out-stat commoners at equal tier
-  // - Rival AI Clans have hero base stats + steady tier/turn scaling + Coalition surge
-  const statScale = isRogue
-    ? (0.875 + (rogueLv * 0.041))
-    : isHostileCommoner
-      ? (0.915 + (tier * 0.051))
-      : ((0.88 + (tier * 0.0415) + Math.min(0.185, gameTime * 0.0058)) * (isCoalition ? 1.105 : 1.0));
+  const baseStatScale = isSecretBoss
+    ? (isSuperHard ? 1.25 : 1.0)
+    : isExtraMap
+      ? (0.98 + (tier * 0.055)) * (isSuperHard ? 1.22 : 1.0)
+      : isRogue
+        ? (0.875 + (rogueLv * 0.041)) * (1 + (dominanceStatMult - 1) * 0.55)
+        : isHostileCommoner
+          ? (0.915 + (tier * 0.051)) * (1 + (dominanceStatMult - 1) * 0.55)
+          : ((0.88 + (tier * 0.042) + Math.min(0.20, gameTime * 0.0065)) * (isCoalition ? 1.12 : 1.0) * dominanceStatMult);
 
-  return { tier, status, isRogue, isHostileCommoner, isRivalClan, isCoalition, enemyLevel, statScale };
+  return {
+    tier,
+    status,
+    isRogue,
+    isHostileCommoner,
+    isRivalClan,
+    isCoalition,
+    isSecretBoss,
+    isExtraMap,
+    isSuperHard,
+    playerShare,
+    omyoHedgeRatio,
+    enemyLevel,
+    statScale: baseStatScale
+  };
 };
 
 // Construct Player Battle Units with all persistent Campaign bonuses
@@ -138,18 +191,99 @@ export const buildProvinceEnemyUnits = ({
   deterministic = false
 }) => {
   const scaling = getProvinceEnemyScaling(node, conquest);
+
+  // HIDDEN BOSS ENCOUNTER: Donald Trump & 4 Guard Droids at Trump Citadel!
+  if (scaling.isSecretBoss) {
+    const trump = createUnit('TRUMP', false, 'trump', {}, true, {}, scaling.enemyLevel);
+    trump.name = 'Donald Trump';
+    trump.isTrump = true;
+    trump.isDemonLord = true;
+    trump.maxHp = Math.floor(trump.maxHp * (scaling.isSuperHard ? 1.45 : 1.25));
+    trump.currentHp = trump.maxHp;
+    trump.atk = Math.floor(trump.atk * (scaling.isSuperHard ? 1.15 : 1.0));
+
+    const droids = [0, 1, 2, 3].map((i) => {
+      const d = createUnit('DROID', false, `droid_${i}`, {}, false, {}, scaling.enemyLevel);
+      d.name = `Droid-${i + 1}`;
+      d.isDroid = true;
+      d.guardsTrump = true;
+      d.isGuarding = true;
+      d.maxHp = Math.floor(d.maxHp * (scaling.isSuperHard ? 1.25 : 1.05));
+      d.currentHp = d.maxHp;
+      return d;
+    });
+
+    const bossEnemies = [droids[0], droids[1], trump, droids[2], droids[3]];
+    return {
+      enemies: bossEnemies,
+      enemyKeys: ['DROID', 'DROID', 'TRUMP', 'DROID', 'DROID'],
+      scaling
+    };
+  }
+
+  // SECRET EXTRA MAP FORTRESS GARRISONS: Droid Squads + Elite Guards!
+  if (scaling.isExtraMap) {
+    const elitePool = pickEnemyRosterKeys('ai_takeda', playerSquadKeys, false, deterministic);
+    const isFoundry = node?.id === 'droid_foundry';
+    const extraKeys = isFoundry
+      ? ['DROID', 'DROID', 'DROID', 'DROID', 'DROID']
+      : ['DROID', elitePool[0], 'DROID', elitePool[1], elitePool[2]];
+
+    const extraEnemies = extraKeys.map((k, i) => {
+      const heroFactorScores = getFactorScoresFromMBTI(k);
+      let factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+      // Black Ship tech ignores negative Omyo!
+      factorMods = {
+        hp: Math.max(0, factorMods.hp || 0),
+        atk: Math.max(0, factorMods.atk || 0),
+        def: Math.max(0, factorMods.def || 0),
+        spd: Math.max(0, factorMods.spd || 0),
+        mp: Math.max(0, factorMods.mp || 0)
+      };
+      const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, scaling.enemyLevel);
+      if (k === 'DROID') {
+        unit.name = `Cyber Droid-${i + 1}`;
+        unit.isDroid = true;
+        unit.isGuarding = true;
+      }
+      unit.maxHp = Math.max(40, Math.floor(unit.maxHp * scaling.statScale));
+      unit.currentHp = unit.maxHp;
+      unit.atk = Math.max(10, Math.floor(unit.atk * scaling.statScale));
+      unit.def = Math.max(2, Math.floor(unit.def * scaling.statScale));
+      if (unit.role === 'Guardian') unit.isGuarding = true;
+      return unit;
+    });
+
+    return {
+      enemies: extraEnemies,
+      enemyKeys: extraKeys,
+      scaling
+    };
+  }
+
   const enemyKeys = pickEnemyRosterKeys(scaling.status, playerSquadKeys, true, deterministic);
+  const hedge = scaling.omyoHedgeRatio || 0;
 
   const rawEnemies = enemyKeys.map((k, i) => {
     const heroFactorScores = getFactorScoresFromMBTI(k);
-    const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+    let factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+    if (hedge > 0) {
+      const damp = (v) => (v < 0 ? Math.round(v * (1 - hedge)) : v);
+      factorMods = {
+        hp: damp(factorMods.hp || 0),
+        atk: damp(factorMods.atk || 0),
+        def: damp(factorMods.def || 0),
+        spd: damp(factorMods.spd || 0),
+        mp: damp(factorMods.mp || 0)
+      };
+    }
     const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, scaling.enemyLevel);
 
     unit.maxHp = Math.max(20, Math.floor(unit.maxHp * scaling.statScale));
     unit.currentHp = unit.maxHp;
     unit.atk = Math.max(5, Math.floor(unit.atk * scaling.statScale));
     unit.def = Math.max(0, Math.floor(unit.def * scaling.statScale));
-    if (scaling.isHostileCommoner && scaling.tier <= 2) {
+    if (scaling.isHostileCommoner && scaling.tier <= 2 && !scaling.isSuperHard) {
       unit.currentMp = Math.min(unit.currentMp, 15);
     }
     if (unit.role === 'Guardian') unit.isGuarding = true;
@@ -521,7 +655,7 @@ export const simulateGarrisonDefense = ({
     return { isVictory: true, rounds: 1, playerSurvivors: 5, enemySurvivors: 0, playerHpPct: 100, enemyHpPct: 0, playerPower: 600, enemyPower: 500, estimatedWinRate: 0.5 };
   }
 
-  const targetNode = MAP_NODES.find(n => n.id === invasion.targetNodeId);
+  const targetNode = getActiveMapNodes(conquest).find(n => n.id === invasion.targetNodeId);
   const returns = omyoState?.currentReturns
     ? getNodeEffectiveReturns(omyoState.currentReturns, targetNode?.region)
     : generateFactorReturns(omyoState?.currentRegime, targetNode?.region, conquest?.edict);

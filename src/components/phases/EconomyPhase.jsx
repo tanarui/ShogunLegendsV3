@@ -94,6 +94,7 @@ const findOrbCluster = (orbs, startIdx) => {
 const EconomyPhase = ({
     language = 'en',
     setLanguage,
+    userMBTI = null,
     setPhase,
     resources = { gold: 0, koku: 0, teaLeaves: 0, socialCapital: 0 },
     setResources = () => { },
@@ -902,6 +903,19 @@ const EconomyPhase = ({
             {/* Compact Top Header */}
             <div className="py-2 sm:py-2.5 bg-black/90 flex flex-wrap items-center px-3 sm:px-5 justify-between gap-2 border-b border-white/10 shrink-0">
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    {userMBTI && CHARACTERS[userMBTI] && (
+                        <div className="flex items-center gap-1.5 bg-gradient-to-r from-amber-950/90 to-slate-900 border border-amber-400/75 rounded-xl pl-1 pr-2.5 py-0.5 shadow-md">
+                            <SamuraiSprite role={CHARACTERS[userMBTI].role} heroKey={userMBTI} isPlayer={true} size={28} />
+                            <div className="leading-tight">
+                                <div className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                                    👑 {isJa ? 'あなた（殿）' : 'YOU · LORD'}
+                                </div>
+                                <div className="text-[11px] font-black text-white truncate max-w-[96px]">
+                                    {getShortHeroName(userMBTI, CHARACTERS[userMBTI].name, language)}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                     <h2 className="text-base sm:text-lg font-black text-amber-300 flex items-center gap-1.5">
                         <Coffee size={18} className="text-emerald-400" />
                         {isJa ? '八角茶室・城下町' : 'Octagon Tea Town'}
@@ -1965,23 +1979,24 @@ const EconomyPhase = ({
                             {/* OMYO COUNCIL UPGRADE BANNER (After recruiting Omyo-ji + 20% land!) */}
                             {(() => {
                                 const hasCouncil = Boolean(conquest.hasOmyoCouncil);
-                                const totalNodes = Math.max(27, (conquest.nodes || []).length || 27);
+                                const totalNodes = Math.max(7, (conquest.nodes || []).length || 27);
                                 const reqCount = Math.ceil(totalNodes * 0.20);
                                 const pct = Math.round((ownedCountTown / totalNodes) * 100);
                                 const unlocked = ownedCountTown >= reqCount;
-                                const canAfford = (resources.gold || 0) >= 90 && (resources.teaLeaves || 0) >= 1;
+                                const canAfford = (resources.gold || 0) >= 160 && (resources.teaLeaves || 0) >= 2 && (resources.socialCapital || 0) >= 50;
+                                const maxTurns = conquest.difficulty === 'super_hard' ? 3 : 4;
                                 return (
                                     <div className={`rounded-2xl p-4 border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${hasCouncil ? 'bg-emerald-950/50 border-emerald-400/60' : unlocked ? 'bg-gradient-to-r from-amber-950/80 via-indigo-950/80 to-slate-900 border-amber-400/75' : 'bg-slate-900/90 border-slate-700'}`}>
                                         <div className="space-y-0.5">
                                             <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
-                                                <span>🏛️</span> {isJa ? '陰陽評議会（天下統一・自動進行）' : 'Omyo Council (Conquest Auto-Progress)'}
+                                                <span>🏛️</span> {isJa ? `陰陽評議会（最大${maxTurns}T自動進行）` : `Omyo Council (${maxTurns}-Turn Auto Mandate)`}
                                             </div>
                                             <div className="text-xs text-slate-300">
                                                 {hasCouncil
-                                                    ? (isJa ? '設立済み！全国マップ上部の「陰陽自動進行」ボタンから自動進軍・外交・ターン進行を切り替えられます。' : 'Established! Toggle "Omyo Auto" on the World Map to automate marches, diplomacy & turns.')
+                                                    ? (isJa ? `設立済み！マップ上から招集すると最大${maxTurns}ターン自動進行します（招集費・毎ターン維持費・休止期間あり）。` : `Established! Convene ${maxTurns}-turn auto-mandates on the World Map (requires convening fee, turn upkeep & cooldown).`)
                                                     : unlocked
-                                                        ? (isJa ? '領土20%以上を達成！評議会を設立して天下統一の自動進行を解放しよう。' : '20%+ of Japan conquered! Establish the Omyo Council to unlock automatic Conquest progression.')
-                                                        : (isJa ? `領土20%（${reqCount}カ国）制圧で解放されます。（現在 ${ownedCountTown}/${totalNodes}カ国・${pct}%）` : `Unlocks after conquering 20% of Japan (${reqCount} castles — currently ${ownedCountTown}/${totalNodes}, ${pct}%).`)}
+                                                        ? (isJa ? `領土20%以上を達成！評議会を設立すると最大${maxTurns}ターン単位の自動進行が解放されます。` : `20%+ conquered! Establish the Omyo Council to unlock ${maxTurns}-turn automated conquest mandates.`)
+                                                        : (isJa ? `領土20%（${reqCount}カ国）制圧で解放されます。（現在 ${ownedCountTown}/${totalNodes}カ国・${pct}%）` : `Unlocks after conquering 20% of the map (${reqCount} castles — currently ${ownedCountTown}/${totalNodes}, ${pct}%).`)}
                                             </div>
                                         </div>
                                         {!hasCouncil && unlocked && (
@@ -1997,7 +2012,7 @@ const EconomyPhase = ({
                                                     ? 'bg-gradient-to-r from-amber-400 to-indigo-400 hover:from-amber-300 hover:to-indigo-300 text-black shadow-lg'
                                                     : 'bg-slate-800 text-indigo-300 border border-indigo-500/40 cursor-not-allowed'}`}
                                             >
-                                                🏛️ {isJa ? '評議会を設立（90🪙＋1🍵）' : 'Establish Council (90🪙 + 1🍵)'}
+                                                🏛️ {isJa ? '評議会を設立（160🪙＋2🍵＋50✨）' : 'Establish Council (160🪙 + 2🍵 + 50✨)'}
                                             </button>
                                         )}
                                     </div>

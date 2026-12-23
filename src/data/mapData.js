@@ -6,7 +6,8 @@ export const REGION_OMYO_AFFINITY = {
     Hokuriku: { favored: ['LowVol', 'Quality'], disfavored: ['Liquidity'], desc: 'Snowy Peaks (Low Vol & Quality)', jaName: '北陸', jaDesc: '雪国の守り（静水・鉄山が有利）' },
     Chubu: { favored: ['Momentum', 'Growth'], disfavored: ['LowVol'], desc: 'Crossroads of War (Momentum & Growth)', jaName: '中部', jaDesc: '天下分け目の激戦地（疾風・龍炎が有利）' },
     Kanto: { favored: ['Size', 'Liquidity'], disfavored: ['Value'], desc: 'Eastern Plains (Size & Liquidity)', jaName: '関東', jaDesc: '関東平野の風（迅雷・清流が有利）' },
-    Tohoku: { favored: ['Growth', 'Size'], disfavored: ['Yield'], desc: 'Northern Frontier (Growth & Size)', jaName: '東北', jaDesc: '奥羽の龍風（龍炎・迅雷が有利）' }
+    Tohoku: { favored: ['Growth', 'Size'], disfavored: ['Yield'], desc: 'Northern Frontier (Growth & Size)', jaName: '東北', jaDesc: '奥羽の龍風（龍炎・迅雷が有利）' },
+    BlackShip: { favored: ['Growth', 'Momentum'], disfavored: ['Yield'], desc: 'Black Ship Fortress (Growth & Momentum)', jaName: '黒船要塞', jaDesc: '異国の鉄砦（龍炎・疾風が有利）' }
 };
 
 export const MAP_NODES = [
@@ -44,6 +45,23 @@ export const MAP_NODES = [
     { id: 'mutsu', x: 83, y: 10, name: 'Mutsu (Sendai)', jaName: '陸奥（仙台）', baseDifficulty: 5, region: 'Tohoku', labelPos: 'top' }
 ];
 
+// SECRET POST-CONQUEST EXTRA MAP: Black Ship Fortress — Donald Trump & The Droids!
+export const TRUMP_EXTRA_NODES = [
+    { id: 'landing_cove', x: 12, y: 54, name: 'Landing Cove', jaName: '上陸拠点', baseDifficulty: 1, region: 'Kansai', labelPos: 'bottom' },
+    { id: 'tariff_gate', x: 30, y: 36, name: 'Tariff Sea Gate', jaName: '関税の海門', baseDifficulty: 4, region: 'BlackShip', labelPos: 'top' },
+    { id: 'drone_pier', x: 30, y: 72, name: 'Droid Pier', jaName: 'ドロイド桟橋', baseDifficulty: 4, region: 'BlackShip', labelPos: 'bottom' },
+    { id: 'golden_tower', x: 52, y: 52, name: 'Golden Tower', jaName: '黄金の塔', baseDifficulty: 5, region: 'BlackShip', labelPos: 'top' },
+    { id: 'droid_foundry', x: 70, y: 32, name: 'Droid Foundry', jaName: 'ドロイド工廠', baseDifficulty: 6, region: 'BlackShip', labelPos: 'top' },
+    { id: 'cyber_wall', x: 70, y: 72, name: 'Iron Border Wall', jaName: '鉄壁の国境壁', baseDifficulty: 6, region: 'BlackShip', labelPos: 'bottom' },
+    { id: 'trump_citadel', x: 88, y: 52, name: '🗽 Trump Citadel', jaName: '🗽 トランプ要塞', baseDifficulty: 7, region: 'BlackShip', isSecretBoss: true, labelPos: 'top' }
+];
+
+export const getActiveMapNodes = (conquest = null) => {
+    return conquest?.mapMode === 'trump_extra' ? TRUMP_EXTRA_NODES : MAP_NODES;
+};
+
+const ALL_KNOWN_NODES = [...MAP_NODES, ...TRUMP_EXTRA_NODES];
+
 // Generate randomized province tiers each campaign so every map feels fresh!
 export const generateRandomizedNodeTiers = () => {
     const tiers = {};
@@ -66,12 +84,12 @@ export const getNodeTier = (nodeOrId, nodeTiers = null) => {
         return nodeTiers[id];
     }
     if (typeof nodeOrId === 'object' && nodeOrId?.baseDifficulty) return nodeOrId.baseDifficulty;
-    const found = MAP_NODES.find(n => n.id === id);
+    const found = ALL_KNOWN_NODES.find(n => n.id === id);
     return found?.baseDifficulty || 1;
 };
 
 export const getProvinceName = (nodeOrId, lang = 'en') => {
-    const node = typeof nodeOrId === 'string' ? MAP_NODES.find(n => n.id === nodeOrId) : nodeOrId;
+    const node = typeof nodeOrId === 'string' ? ALL_KNOWN_NODES.find(n => n.id === nodeOrId) : nodeOrId;
     if (!node) return typeof nodeOrId === 'string' ? nodeOrId : '';
     return lang === 'ja' ? (node.jaName || node.name) : node.name;
 };
@@ -92,7 +110,7 @@ export const MAP_ADJ_DIST = 25;
 
 const getNodeObj = (nodeOrId) => {
     if (!nodeOrId) return null;
-    if (typeof nodeOrId === 'string') return MAP_NODES.find(n => n.id === nodeOrId) || null;
+    if (typeof nodeOrId === 'string') return ALL_KNOWN_NODES.find(n => n.id === nodeOrId) || null;
     return nodeOrId;
 };
 
@@ -100,14 +118,19 @@ export const areNodesAdjacent = (aOrId, bOrId) => {
     const a = getNodeObj(aOrId);
     const b = getNodeObj(bOrId);
     if (!a || !b || a.id === b.id) return false;
-    return Math.hypot(a.x - b.x, a.y - b.y) < MAP_ADJ_DIST;
+    const isExtra = TRUMP_EXTRA_NODES.some(n => n.id === a.id) && TRUMP_EXTRA_NODES.some(n => n.id === b.id);
+    const threshold = isExtra ? 30 : MAP_ADJ_DIST;
+    return Math.hypot(a.x - b.x, a.y - b.y) < threshold;
 };
 
 export const getAdjacentNodeIds = (nodeOrId) => {
     const src = getNodeObj(nodeOrId);
     if (!src) return [];
-    return MAP_NODES
-        .filter(n => n.id !== src.id && Math.hypot(n.x - src.x, n.y - src.y) < MAP_ADJ_DIST)
+    const isExtra = TRUMP_EXTRA_NODES.some(n => n.id === src.id);
+    const pool = isExtra ? TRUMP_EXTRA_NODES : MAP_NODES;
+    const threshold = isExtra ? 30 : MAP_ADJ_DIST;
+    return pool
+        .filter(n => n.id !== src.id && Math.hypot(n.x - src.x, n.y - src.y) < threshold)
         .map(n => n.id);
 };
 

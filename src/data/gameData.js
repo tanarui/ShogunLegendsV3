@@ -105,11 +105,141 @@ export const getPureMBTI = (heroKey) => {
 
 // Thematic clan rosters so enemy armies feel distinct and never clone player heroes
 export const CLAN_ROSTERS = {
-  ai_takeda: ['ESTP', 'ENFJ', 'ESTP_2', 'ISFP_2', 'ENTJ_2', 'ISTJ_2', 'INFP_2'],
-  ai_uesugi: ['INFJ', 'INFJ_2', 'ESFP_2', 'ENFP_2', 'INTP_2', 'ISFJ_2', 'ESFP'],
-  ai_hojo: ['ESTJ_2', 'ISTP_2', 'ESFJ_2', 'INTJ_2', 'ENFJ_2', 'ENTP_2', 'ESTJ'],
+  ai_takeda: ['ESTP', 'ENFJ', 'ISFP_2', 'ESTP_2', 'ENTJ_2'],
+  ai_uesugi: ['INFJ', 'INFJ_2', 'ESFP_2', 'ESFP', 'ENFP_2'],
+  ai_hojo: ['ESTJ_2', 'ISTP_2', 'ESFJ_2', 'ESTJ', 'ENTP_2'],
+  ai_oda: ['ENTJ', 'ISTJ', 'ISFJ_2', 'ENFP', 'INTP_2'],
+  ai_tokugawa: ['INTJ', 'ISTP', 'ENFJ_2', 'INTJ_2', 'ISTJ_2'],
   rogue: ['SANZOKU_1', 'SANZOKU_2', 'SANZOKU_3', 'SANZOKU_4', 'SANZOKU_5'],
   hostile: ['COMMONER_1', 'COMMONER_2', 'COMMONER_3', 'COMMONER_4', 'COMMONER_5']
+};
+
+// Rival AI Clan definitions for dynamic faction-matched campaigns
+export const AI_FACTION_INFO = {
+  ai_takeda: { id: 'ai_takeda', clan: 'Takeda', homeNodeId: 'kai', leaderKey: 'ESTP', role: 'Guardian', en: 'Takeda', ja: '武田家', leaderEn: 'Takeda Shingen', leaderJa: '武田信玄' },
+  ai_uesugi: { id: 'ai_uesugi', clan: 'Uesugi', homeNodeId: 'echigo', leaderKey: 'INFJ', role: 'Duelist', en: 'Uesugi', ja: '上杉家', leaderEn: 'Uesugi Kenshin', leaderJa: '上杉謙信' },
+  ai_hojo: { id: 'ai_hojo', clan: 'Hojo', homeNodeId: 'sagami', leaderKey: 'ESTJ_2', role: 'Guardian', en: 'Hojo', ja: '北条家', leaderEn: 'Hojo Ujiyasu', leaderJa: '北条氏康' },
+  ai_oda: { id: 'ai_oda', clan: 'Oda', homeNodeId: 'owari', leaderKey: 'ENTJ', role: 'Warlord', en: 'Oda', ja: '織田家', leaderEn: 'Oda Nobunaga', leaderJa: '織田信長' },
+  ai_tokugawa: { id: 'ai_tokugawa', clan: 'Tokugawa', homeNodeId: 'mikawa', leaderKey: 'INTJ', role: 'Guardian', en: 'Tokugawa', ja: '徳川家', leaderEn: 'Tokugawa Ieyasu', leaderJa: '徳川家康' }
+};
+
+// Historical starting castle on Japan's map for each playable hero
+export const HERO_HOME_PROVINCE = {
+  ENTJ: 'owari',      // Oda Nobunaga -> Owari
+  ENFP: 'omi',        // Toyotomi Hideyoshi -> Omi
+  ENTP: 'mutsu',      // Date Masamune -> Mutsu (Sendai)
+  ENFJ: 'shinano',    // Sanada Yukimura -> Shinano (Ueda)
+  ISFP: 'harima',     // Miyamoto Musashi -> Harima
+  INFJ: 'echigo',     // Uesugi Kenshin -> Echigo
+  ESFP: 'kaga',       // Maeda Keiji -> Kaga
+  ISTP: 'ise',        // Hattori Hanzo -> Ise/Iga
+  INTJ: 'mikawa',     // Tokugawa Ieyasu -> Mikawa
+  ESTJ: 'sagami',     // Minamoto Yoritomo -> Sagami (Kamakura)
+  ESTP: 'kai',        // Takeda Shingen -> Kai
+  ISTJ: 'yamashiro',  // Akechi Mitsuhide -> Yamashiro (Kyoto)
+  INTP: 'mino',       // Takenaka Hanbei -> Mino
+  ISFJ: 'omi',        // Ishida Mitsunari -> Omi
+  ESFJ: 'owari',      // Nene -> Owari
+  INFP: 'settsu',     // Sen no Rikyu -> Settsu (Sakai)
+  ENTJ_2: 'harima',
+  ENFP_2: 'awa',
+  ENTP_2: 'yamato',
+  ENFJ_2: 'totomi',
+  ISFP_2: 'shinano',
+  INFJ_2: 'echizen',
+  ESFP_2: 'kaga',
+  ISTP_2: 'mikawa',
+  INTJ_2: 'harima',
+  ESTJ_2: 'sagami',
+  ESTP_2: 'kii',
+  ISTJ_2: 'yamato',
+  INTP_2: 'harima',
+  ISFJ_2: 'omi',
+  ESFJ_2: 'mutsu',
+  INFP_2: 'yamashiro'
+};
+
+// Build historically accurate starting home, rival AI clans, and curated faction-aligned starter retainers
+// so enemy-clan heroes are NEVER recruitable at Turn 0 and your own faction is NEVER an enemy!
+export const getCampaignFactionSetup = (leaderKey) => {
+  const safeKey = CHARACTERS[leaderKey] ? leaderKey : 'ENTJ';
+  const char = CHARACTERS[safeKey];
+  const playerClan = char?.clan || 'Independent';
+  const startNodeId = HERO_HOME_PROVINCE[safeKey] || 'yamashiro';
+
+  const rivalPriority = ['ai_takeda', 'ai_uesugi', 'ai_hojo', 'ai_oda', 'ai_tokugawa'];
+  const activeRivals = [];
+  for (const rid of rivalPriority) {
+    if (activeRivals.length >= 3) break;
+    const info = AI_FACTION_INFO[rid];
+    const roster = CLAN_ROSTERS[rid] || [];
+    if (info.clan === playerClan) continue;
+    if (info.homeNodeId === startNodeId) continue;
+    if (roster.includes(safeKey)) continue;
+    activeRivals.push(rid);
+  }
+
+  const aiBases = {};
+  const enemyLockedSet = new Set();
+  activeRivals.forEach(rid => {
+    aiBases[rid] = AI_FACTION_INFO[rid].homeNodeId;
+    (CLAN_ROSTERS[rid] || []).forEach(k => {
+      if (k !== safeKey) enemyLockedSet.add(k);
+    });
+  });
+
+  // Curated initial retainer pool (7 teammates max):
+  // 1) Same-clan loyal allies first (excluding leader & enemy-locked)
+  // 2) Humble/non-S-rank regional retainers covering all 4 roles (Warlord, Guardian, Duelist, Tactician)
+  const sameClanAllies = PLAYABLE_HERO_KEYS.filter(k =>
+    k !== safeKey &&
+    !enemyLockedSet.has(k) &&
+    CHARACTERS[k]?.clan === playerClan
+  );
+
+  // Exclude S-rank legends from other clans on Turn 0 so players earn legends through conquest & Tea Town!
+  const humblePool = PLAYABLE_HERO_KEYS.filter(k =>
+    k !== safeKey &&
+    !enemyLockedSet.has(k) &&
+    !sameClanAllies.includes(k) &&
+    CHARACTERS[k]?.rank !== 'S'
+  );
+
+  const picked = [...sameClanAllies.slice(0, 4)];
+  const rolesNeeded = ['Warlord', 'Guardian', 'Duelist', 'Tactician'];
+  rolesNeeded.forEach(role => {
+    const hasRole = [safeKey, ...picked].some(k => CHARACTERS[k]?.role === role);
+    if (!hasRole) {
+      const match = humblePool.find(k => CHARACTERS[k]?.role === role && !picked.includes(k));
+      if (match) picked.push(match);
+    }
+  });
+
+  // Prefer lesser-known retainers (_2) and Independent allies to round out to 7 total teammates
+  const sortedFillers = humblePool
+    .filter(k => !picked.includes(k))
+    .sort((a, b) => {
+      const aInd = CHARACTERS[a]?.clan === 'Independent' ? 1 : 0;
+      const bInd = CHARACTERS[b]?.clan === 'Independent' ? 1 : 0;
+      const aMinor = a.includes('_2') ? 1 : 0;
+      const bMinor = b.includes('_2') ? 1 : 0;
+      return (bInd + bMinor) - (aInd + aMinor);
+    });
+
+  for (const k of sortedFillers) {
+    if (picked.length >= 7) break;
+    picked.push(k);
+  }
+
+  return {
+    leaderKey: safeKey,
+    playerClan,
+    startNodeId,
+    activeRivals,
+    aiBases,
+    enemyLockedKeys: Array.from(enemyLockedSet),
+    starterRecruitKeys: picked.slice(0, 7)
+  };
 };
 
 // Hero ID to MBTI mapping (for decoding hashcodes)

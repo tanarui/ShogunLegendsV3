@@ -21,8 +21,8 @@ import { shuffleArray, getRoleColor, getWaBonus, getFactorScoresFromMBTI } from 
 import { createUnit, getEffectiveStats } from './utils/unitUtils.js';
 import { startChallengeMode as buildChallengeMode, startHellMode as buildHellMode } from './utils/challengeMode.js';
 import { canPlace, getRotatedPoints } from './utils/gridUtils.js';
-import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS } from './data/gameData.js';
-import { MAP_NODES, getProvinceName, generateRandomizedNodeTiers, getNodeTier, areNodesAdjacent, getShortestPathNextStep } from './data/mapData.js';
+import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS, AI_FACTION_INFO, HERO_HOME_PROVINCE, getCampaignFactionSetup } from './data/gameData.js';
+import { MAP_NODES, TRUMP_EXTRA_NODES, getActiveMapNodes, getProvinceName, generateRandomizedNodeTiers, getNodeTier, areNodesAdjacent, getShortestPathNextStep } from './data/mapData.js';
 import { SamuraiSprite } from './components/SamuraiArt.jsx';
 import { getKidRegimeDesc } from './data/kidFriendly.js';
 import { t, getTranslations, getQuizQuestion, getHeroName, getHeroTitle, getSkillName, getSkillDesc } from './modules/translations.js';
@@ -66,9 +66,33 @@ export default function ShogunLegendsV3() {
     }
   }, [language]);
 
+  // Post-Conquest Unlock Flag (unlocks Super Hard Mode & Secret Trump+Droids Extra Map after winning Conquest!)
+  const [conquestCleared, setConquestCleared] = useState(() => {
+    try {
+      if (import.meta.env.DEV && typeof window !== 'undefined' && window.location.search.includes('unlock=1')) {
+        return true;
+      }
+      return localStorage.getItem('shogun_conquest_cleared') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [phase, setPhase] = useState(initialPhase);
   const [userMBTI, setUserMBTI] = useState(null);
   const [profileHashcode, setProfileHashcode] = useState(null);
+
+  // Persist post-conquest unlock whenever player reaches shogun_victory
+  useEffect(() => {
+    if (phase === 'shogun_victory') {
+      setConquestCleared(true);
+      try {
+        localStorage.setItem('shogun_conquest_cleared', 'true');
+      } catch (e) {
+        console.warn('Failed to persist conquest clear flag:', e);
+      }
+    }
+  }, [phase]);
 
   // Quiz State
   const [quizAnswers, setQuizAnswers] = useState({});
@@ -96,6 +120,10 @@ export default function ShogunLegendsV3() {
     hasOmyoji: false,
     omyojiAnnounced: false,
     hasOmyoCouncil: false,
+    councilTurnsLeft: 0,
+    councilCooldown: 0,
+    difficulty: 'normal', // 'normal' | 'super_hard'
+    mapMode: 'japan', // 'japan' | 'trump_extra'
     targetNodeId: null,
     edict: 'balanced',
     provinceDev: {},
@@ -165,7 +193,7 @@ export default function ShogunLegendsV3() {
       const isDefense = Boolean(conquest.activeDefense);
       const activeDef = conquest.activeDefense;
       const targetId = isDefense ? activeDef.targetNodeId : conquest.targetNodeId;
-      const nodeMeta = MAP_NODES.find(n => n.id === targetId);
+      const nodeMeta = getActiveMapNodes(conquest).find(n => n.id === targetId);
       const nodeName = nodeMeta?.name || targetId;
       const tier = getNodeTier(nodeMeta, conquest.nodeTiers);
       const squadMbtis = placedUnits.map(u => u.mbti);
@@ -255,11 +283,14 @@ export default function ShogunLegendsV3() {
       }
 
       if (phase === 'victory') {
+        const activeNodesList = getActiveMapNodes(conquest);
         const alreadyOwned = conquest.nodes.some(n => n.id === targetId && n.status === 'owned');
         if (!alreadyOwned) {
           const newNodes = conquest.nodes.filter(n => n.id !== targetId);
           newNodes.push({ id: targetId, status: 'owned' });
           const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
+          const coalitionThreshold = conquest.difficulty === 'super_hard' ? 10 : 13;
+          const isExtraBossWin = conquest.mapMode === 'trump_extra' && (targetId === 'trump_citadel' || newOwnedCount >= activeNodesList.length);
 
           setConquest(prev => {
             const nextRogue = { ...(prev.rogueLevels || {}) };
@@ -279,7 +310,7 @@ export default function ShogunLegendsV3() {
               ownedTenure: { ...(prev.ownedTenure || {}), [targetId]: 1 },
               rogueLevels: nextRogue,
               targetNodeId: null,
-              coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+              coalitionActive: (prev.mapMode !== 'trump_extra' && newOwnedCount >= coalitionThreshold) || prev.coalitionActive
             };
           });
 
@@ -307,7 +338,7 @@ export default function ShogunLegendsV3() {
             teaLeaves: teaReward,
             expGained: expGain,
             levelUps: expRes.levelUps,
-            isGrandVictory: newOwnedCount >= MAP_NODES.length
+            isGrandVictory: isExtraBossWin || newOwnedCount >= activeNodesList.length
           });
         } else {
           setConquest(prev => ({ ...prev, targetNodeId: null }));
@@ -423,19 +454,113 @@ export default function ShogunLegendsV3() {
     return candidate ? recruitHeroIntoPool(candidate) : null;
   };
 
-  // Start a clean new War for Japan Conquest Campaign
-  const startNewConquest = () => {
+  // Initialize a historically accurate campaign for the chosen leader:
+  // Sets their home province, dynamically assigns 3 rival clans (never your own faction!),
+  // and seeds a curated 7-retainer starter pool excluding all rival-clan heroes!
+  const initializeCampaignForLeader = (leaderKey, diffOverride = null) => {
+    const diffMode = (diffOverride || conquest?.difficulty) === 'super_hard' ? 'super_hard' : 'normal';
+    const setup = getCampaignFactionSetup(leaderKey);
+    const startTiers = generateRandomizedNodeTiers();
+    const startNodeMeta = MAP_NODES.find(n => n.id === setup.startNodeId);
+    const startTier = getNodeTier(startNodeMeta, startTiers);
+    const bonusGold = Math.max(0, startTier - 1) * 10;
+    const bonusKoku = Math.max(0, startTier - 1) * 15;
+
+    const initializedNodes = MAP_NODES.map(n => {
+      if (n.id === setup.startNodeId) return { id: n.id, status: 'owned' };
+      const rivalMatch = setup.activeRivals.find(rid => setup.aiBases[rid] === n.id);
+      if (rivalMatch) return { id: n.id, status: rivalMatch };
+      return { id: n.id, status: 'hostile' };
+    });
+
+    const initDip = {};
+    setup.activeRivals.forEach(rid => {
+      initDip[rid] = { goodwill: diffMode === 'super_hard' ? 0 : (rid === 'ai_uesugi' ? 15 : 10), truceTurns: 0 };
+    });
+
     setIsPvPMode(false);
     setIsChallengeMode(false);
     setIsHellMode(false);
     setIsAutoBattle(false);
     setLastBattleReward(null);
-    setResources({ gold: 75, koku: 130, teaLeaves: 2, socialCapital: 25 });
+    setUserMBTI(setup.leaderKey);
+    setFactorScores(getFactorScoresFromMBTI(setup.leaderKey));
+    setResources(diffMode === 'super_hard'
+      ? { gold: 65 + bonusGold, koku: 115 + bonusKoku, teaLeaves: 2, socialCapital: 20 }
+      : { gold: 75 + bonusGold, koku: 130 + bonusKoku, teaLeaves: 2, socialCapital: 25 });
+    setHeroStats({});
+    setConquest({
+      nodes: initializedNodes,
+      generalNodeId: setup.startNodeId,
+      playerClan: setup.playerClan,
+      activeRivals: setup.activeRivals,
+      enemyLockedKeys: setup.enemyLockedKeys,
+      aiBases: setup.aiBases,
+      nodeTiers: startTiers,
+      ownedTenure: { [setup.startNodeId]: 1 },
+      rogueLevels: {},
+      captainLevel: startTier >= 5 ? 2 : 1,
+      captainFatigue: 0,
+      stability: 100,
+      taxRate: 1.0,
+      gameTime: 0,
+      coalitionActive: false,
+      hasOmyoji: false,
+      omyojiAnnounced: false,
+      hasOmyoCouncil: false,
+      councilTurnsLeft: 0,
+      councilCooldown: 0,
+      difficulty: diffMode,
+      mapMode: 'japan',
+      isSettingUp: false,
+      targetNodeId: null,
+      edict: 'balanced',
+      provinceDev: {},
+      diplomacy: initDip,
+      roads: []
+    });
+
+    const initialRoster = [setup.leaderKey, ...setup.starterRecruitKeys];
+    const lockedSet = new Set(setup.enemyLockedKeys);
+    const visitorPool = PLAYABLE_HERO_KEYS.filter(k => k.includes('_2') && !initialRoster.includes(k) && !lockedSet.has(k));
+    const firstVisitor = visitorPool[Math.floor(Math.random() * visitorPool.length)] || 'ISFJ_2';
+    setCastle({
+      grid: [],
+      unlockedSlots: 10,
+      buildings: [],
+      recruitedHeroes: initialRoster,
+      talkedToday: [],
+      visitorKey: firstVisitor,
+      visitorGreeted: false
+    });
+    setRelations({ scores: {}, decayTimer: 0 });
+    setOmyoState(createInitialOmyoState());
+    setPlacedUnits([]);
+    setRecruitGrid(Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null)));
+    setUnits([]);
+    unitsRef.current = [];
+    startRecruitFor(setup.leaderKey, true, initialRoster);
+  };
+
+  // Start a clean new War for Japan Conquest Campaign ('normal' | 'super_hard')
+  // Step 1: Pick your Leader (or take the 5-question Quiz) -> automatically places you in their historical home & rivals!
+  const startNewConquest = (difficulty = 'normal') => {
+    const diffMode = difficulty === 'super_hard' ? 'super_hard' : 'normal';
+    setIsPvPMode(false);
+    setIsChallengeMode(false);
+    setIsHellMode(false);
+    setIsAutoBattle(false);
+    setLastBattleReward(null);
+    setResources(diffMode === 'super_hard'
+      ? { gold: 65, koku: 115, teaLeaves: 2, socialCapital: 20 }
+      : { gold: 75, koku: 130, teaLeaves: 2, socialCapital: 25 });
     setHeroStats({});
     setConquest({
       nodes: [],
       generalNodeId: null,
-      aiBases: { ai_takeda: 'kai', ai_uesugi: 'echizen', ai_hojo: 'sagami' },
+      activeRivals: ['ai_takeda', 'ai_uesugi', 'ai_hojo'],
+      enemyLockedKeys: [],
+      aiBases: { ai_takeda: 'kai', ai_uesugi: 'echigo', ai_hojo: 'sagami' },
       nodeTiers: generateRandomizedNodeTiers(),
       ownedTenure: {},
       rogueLevels: {},
@@ -448,13 +573,18 @@ export default function ShogunLegendsV3() {
       hasOmyoji: false,
       omyojiAnnounced: false,
       hasOmyoCouncil: false,
+      councilTurnsLeft: 0,
+      councilCooldown: 0,
+      difficulty: diffMode,
+      mapMode: 'japan',
+      isSettingUp: true,
       targetNodeId: null,
       edict: 'balanced',
       provinceDev: {},
       diplomacy: {
-        ai_takeda: { goodwill: 10, truceTurns: 0 },
-        ai_uesugi: { goodwill: 15, truceTurns: 0 },
-        ai_hojo: { goodwill: 10, truceTurns: 0 }
+        ai_takeda: { goodwill: diffMode === 'super_hard' ? 0 : 10, truceTurns: 0 },
+        ai_uesugi: { goodwill: diffMode === 'super_hard' ? 0 : 15, truceTurns: 0 },
+        ai_hojo: { goodwill: diffMode === 'super_hard' ? 0 : 10, truceTurns: 0 }
       },
       roads: []
     });
@@ -467,7 +597,75 @@ export default function ShogunLegendsV3() {
     setRecruitGrid(Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null)));
     setUnits([]);
     unitsRef.current = [];
-    setPhase('conquest_start_select');
+    setPhase('select_mbti');
+  };
+
+  // Start the Secret Post-Conquest Extra Map: Black Ship Fortress (Donald Trump & Guard Droids!)
+  const startExtraTrumpMap = (keepCurrentSquad = false) => {
+    setIsPvPMode(false);
+    setIsChallengeMode(false);
+    setIsHellMode(false);
+    setIsAutoBattle(false);
+    setLastBattleReward(null);
+
+    const extraNodes = TRUMP_EXTRA_NODES.map(n => ({
+      id: n.id,
+      status: n.id === 'landing_cove' ? 'owned' : 'ai_hojo'
+    }));
+    const extraTiers = {};
+    TRUMP_EXTRA_NODES.forEach(n => { extraTiers[n.id] = n.baseDifficulty; });
+
+    setResources({ gold: 180, koku: 240, teaLeaves: 4, socialCapital: 60 });
+    setConquest({
+      nodes: extraNodes,
+      generalNodeId: 'landing_cove',
+      aiBases: { ai_hojo: 'trump_citadel' },
+      nodeTiers: extraTiers,
+      ownedTenure: { landing_cove: 1 },
+      rogueLevels: {},
+      captainLevel: keepCurrentSquad ? Math.max(4, conquest.captainLevel || 4) : 4,
+      captainFatigue: 0,
+      stability: 100,
+      taxRate: 1.0,
+      gameTime: 0,
+      coalitionActive: true,
+      hasOmyoji: true,
+      omyojiAnnounced: true,
+      hasOmyoCouncil: false,
+      councilTurnsLeft: 0,
+      councilCooldown: 0,
+      difficulty: 'super_hard',
+      mapMode: 'trump_extra',
+      targetNodeId: null,
+      edict: 'standing_army',
+      provinceDev: {},
+      diplomacy: {
+        ai_takeda: { goodwill: 0, truceTurns: 0 },
+        ai_uesugi: { goodwill: 0, truceTurns: 0 },
+        ai_hojo: { goodwill: 0, truceTurns: 0 }
+      },
+      roads: []
+    });
+    setOmyoState(createInitialOmyoState());
+    setUnits([]);
+    unitsRef.current = [];
+
+    if (keepCurrentSquad && placedUnits.length >= 5 && userMBTI) {
+      // Carry your champion Shogun squad directly into the Secret Boss Archipelago!
+      setPhase('conquest_map');
+    } else {
+      // Give veteran Lv.5 boost to all playable heroes so players launching from Title are battle-ready!
+      const vetStats = {};
+      PLAYABLE_HERO_KEYS.forEach(k => { vetStats[k] = { level: 5, exp: 0, stamina: 100 }; });
+      setHeroStats(vetStats);
+      setPlacedUnits([]);
+      setRecruitGrid(Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null)));
+      const lesserKnown = PLAYABLE_HERO_KEYS.filter(k => k.includes('_2'));
+      const firstVisitor = lesserKnown[Math.floor(Math.random() * lesserKnown.length)] || 'ISFJ_2';
+      setCastle({ grid: [], unlockedSlots: 10, buildings: [], recruitedHeroes: [], talkedToday: [], visitorKey: firstVisitor, visitorGreeted: false });
+      setRelations({ scores: {}, decayTimer: 0 });
+      setPhase('select_mbti');
+    }
   };
 
   // Mid-Phase Omyo-ji Recruitment (unlocks at Turn 4+ or 4+ owned provinces; costs 70 Gold + 1 Tea Leaf)
@@ -511,10 +709,11 @@ export default function ShogunLegendsV3() {
     return { ok: true, message: msg };
   };
 
-  // Omyo Council Auto-Progress Upgrade (unlocks AFTER recruiting Omyo-ji Priest AND conquering >= 20% of the land; costs 90 Gold + 1 Tea)
+  // Omyo Council Auto-Progress Upgrade (unlocks AFTER Omyo-ji + 20% land; costs 160 Gold + 2 Tea + 50 Prestige!)
   const handleUnlockOmyoCouncil = () => {
+    const activeNodes = getActiveMapNodes(conquest);
     const ownedNow = (conquest.nodes || []).filter(n => n.status === 'owned').length;
-    const reqProvinces = Math.ceil(MAP_NODES.length * 0.20); // 6 of 27 provinces (22.2%)
+    const reqProvinces = Math.ceil(activeNodes.length * 0.20);
     const isJa = language === 'ja';
     if (conquest.hasOmyoCouncil) {
       return { ok: false, message: isJa ? 'すでに陰陽評議会が設立されています！' : 'The Omyo Council is already established!' };
@@ -523,33 +722,37 @@ export default function ShogunLegendsV3() {
       return { ok: false, message: isJa ? '先に陰陽師を招聘する必要があります。' : 'Recruit the Omyo-ji Priest first!' };
     }
     if (ownedNow < reqProvinces) {
-      const pct = Math.round((ownedNow / MAP_NODES.length) * 100);
+      const pct = Math.round((ownedNow / activeNodes.length) * 100);
       return {
         ok: false,
         message: isJa
-          ? `陰陽評議会の設立には領土20%以上（${reqProvinces}カ国以上）が必要です！（現在 ${ownedNow}/${MAP_NODES.length}カ国・${pct}%）`
-          : `Omyo Council requires 20%+ of Japan (${reqProvinces} castles — currently ${ownedNow}/${MAP_NODES.length}, ${pct}%)!`
+          ? `陰陽評議会の設立には領土20%以上（${reqProvinces}カ国以上）が必要です！（現在 ${ownedNow}/${activeNodes.length}カ国・${pct}%）`
+          : `Omyo Council requires 20%+ of the map (${reqProvinces} castles — currently ${ownedNow}/${activeNodes.length}, ${pct}%)!`
       };
     }
-    if ((resources.gold || 0) < 90 || (resources.teaLeaves || 0) < 1) {
+    if ((resources.gold || 0) < 160 || (resources.teaLeaves || 0) < 2 || (resources.socialCapital || 0) < 50) {
       return {
         ok: false,
         message: isJa
-          ? '陰陽評議会の設立には小判90🪙・茶葉1🍵が必要です。'
-          : 'Establishing the Omyo Council requires 90 Gold and 1 Tea Leaf!'
+          ? '陰陽評議会の設立には小判160🪙・茶葉2🍵・威信50✨が必要です。'
+          : 'Establishing the Omyo Council requires 160 Gold, 2 Tea Leaves, and 50 Sparkles!'
       };
     }
     setResources(prev => ({
       ...prev,
-      gold: (prev.gold || 0) - 90,
-      teaLeaves: (prev.teaLeaves || 0) - 1
+      gold: (prev.gold || 0) - 160,
+      teaLeaves: (prev.teaLeaves || 0) - 2,
+      socialCapital: (prev.socialCapital || 0) - 50
     }));
+    const maxMandate = conquest.difficulty === 'super_hard' ? 3 : 4;
     const msg = isJa
-      ? '🏛️ 陰陽評議会を設立！【自動進行 解放】マップ上で「陰陽自動進行」をONにすると、評議会が自動で進軍・外交・内政を指揮します！'
-      : '🏛️ Omyo Council Established! [Auto-Progress Unlocked] Toggle Omyo Auto-Progress on the World Map to let the Council march, expand & govern automatically!';
+      ? `🏛️ 陰陽評議会を設立！マップ上から招集すると最大${maxMandate}ターン自動指揮します（招集費・毎ターン維持費あり）。`
+      : `🏛️ Omyo Council Established! Convene up to ${maxMandate}-turn auto-mandates on the World Map (requires convening fee & turn upkeep).`;
     setConquest(prev => ({
       ...prev,
       hasOmyoCouncil: true,
+      councilTurnsLeft: 0,
+      councilCooldown: 0,
       lastTurnLog: [msg, ...(prev.lastTurnLog || []).slice(0, 4)]
     }));
     return { ok: true, message: msg };
@@ -630,16 +833,18 @@ export default function ShogunLegendsV3() {
     }
   };
 
-  const startRecruitFor = (leaderKeyOverride = null, forceReset = false) => {
+  const startRecruitFor = (leaderKeyOverride = null, forceReset = false, explicitPoolKeys = null) => {
     const leaderKey = leaderKeyOverride || userMBTI;
     const leaderChanged = Boolean(forceReset || (placedUnits.length > 0 && !placedUnits.some(u => u.mbti === leaderKey)));
     const activePlaced = leaderChanged ? [] : placedUnits;
     const placedSet = new Set(activePlaced.map(u => u.mbti));
-    // Mid-campaign: restrict Squad bench to owned/recruited clan heroes so recruiting Visitors & capturing lands matters!
+    // Campaign Mode: strictly restrict recruitable pool to owned/curated clan retainers (never enemy-faction heroes!)
     const hasOwnedCampaignRoster = isCampaignMode && !forceReset && Array.isArray(castle.recruitedHeroes) && castle.recruitedHeroes.length > 0;
-    const candidateKeys = hasOwnedCampaignRoster
-      ? Array.from(new Set([...castle.recruitedHeroes, ...activePlaced.map(u => u.mbti)]))
-      : PLAYABLE_HERO_KEYS;
+    const candidateKeys = Array.isArray(explicitPoolKeys) && explicitPoolKeys.length > 0
+      ? explicitPoolKeys
+      : hasOwnedCampaignRoster
+        ? Array.from(new Set([...castle.recruitedHeroes, ...activePlaced.map(u => u.mbti)]))
+        : PLAYABLE_HERO_KEYS;
     const pool = shuffleArray(
       candidateKeys.filter(k => k && CHARACTERS[k] && k !== leaderKey && !placedSet.has(k))
     ).map(k => ({ ...CHARACTERS[k], mbti: k }));
@@ -661,6 +866,10 @@ export default function ShogunLegendsV3() {
   };
 
   const handleMBTISelect = (type) => {
+    if (conquest?.isSettingUp) {
+      initializeCampaignForLeader(type, conquest.difficulty);
+      return;
+    }
     setUserMBTI(type);
     const derivedScores = getFactorScoresFromMBTI(type);
     setFactorScores(derivedScores);
@@ -668,11 +877,9 @@ export default function ShogunLegendsV3() {
     startRecruitFor(type, !isCampaignMode);
   };
 
-  // Start a full 20-land Adventure directly from Quiz Result with your matched hero!
+  // Start a historically matched Campaign directly from Quiz Result with your matched hero!
   const startCampaignWithHero = (heroKey) => {
-    startNewConquest();
-    setUserMBTI(heroKey);
-    setFactorScores(getFactorScoresFromMBTI(heroKey));
+    initializeCampaignForLeader(heroKey, conquest?.difficulty || 'normal');
   };
 
   const startRecruit = () => startRecruitFor(userMBTI);
@@ -721,7 +928,14 @@ export default function ShogunLegendsV3() {
   const autoFillTeam = (preset = 'balanced') => {
     let grid = Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null));
     let unitsList = [];
-    const allPlayable = PLAYABLE_HERO_KEYS.map(k => ({ ...CHARACTERS[k], mbti: k, isLeader: k === userMBTI }));
+    // Respect current eligible pool (curated faction retainers in Campaign Mode — never sneak enemy-clan legends!)
+    const allowedKeys = Array.from(new Set([
+      userMBTI,
+      ...placedUnits.map(u => u.mbti),
+      ...availablePool.map(u => u.mbti)
+    ])).filter(k => k && CHARACTERS[k]);
+    const sourceKeys = allowedKeys.length >= 5 ? allowedKeys : PLAYABLE_HERO_KEYS;
+    const allPlayable = sourceKeys.map(k => ({ ...CHARACTERS[k], mbti: k, isLeader: k === userMBTI }));
     const leader = allPlayable.find(u => u.mbti === userMBTI) || allPlayable[0];
 
     // Place Leader first (center 2,2 or first valid spot)
@@ -814,12 +1028,15 @@ export default function ShogunLegendsV3() {
         }));
         starterHouses.push({ type: 'RicePaddy', id: `RicePaddy_start`, x: 3, y: 5, readyToHarvest: true });
         const squadKeys = placedUnits.map(u => u.mbti);
-        const extraRetainers = shuffleArray(PLAYABLE_HERO_KEYS.filter(k => !squadKeys.includes(k) && k !== castle.visitorKey)).slice(0, 3);
-        const ownedRoster = Array.from(new Set([...squadKeys, ...extraRetainers]));
+        const lockedEnemySet = new Set(conquest.enemyLockedKeys || []);
+        const existingRecruited = (castle.recruitedHeroes && castle.recruitedHeroes.length > 0)
+          ? castle.recruitedHeroes
+          : Array.from(new Set([...squadKeys, ...availablePool.map(u => u.mbti)])).filter(k => !lockedEnemySet.has(k));
+        const ownedRoster = Array.from(new Set([...squadKeys, ...existingRecruited]));
         setCastle(prev => ({
           ...prev,
           buildings: starterHouses,
-          recruitedHeroes: (prev.recruitedHeroes && prev.recruitedHeroes.length > 0) ? prev.recruitedHeroes : ownedRoster
+          recruitedHeroes: ownedRoster
         }));
       }
       setPhase('conquest_map');
@@ -1370,7 +1587,7 @@ export default function ShogunLegendsV3() {
   // Launch a Home-Turf Defensive Battle against an invading rival clan! (0 Rice/Gold cost + Fortress DEF bonus)
   const startDefenseBattle = (invasion, autoDelegate = false) => {
     if (!invasion) return;
-    const node = MAP_NODES.find(n => n.id === invasion.targetNodeId);
+    const node = getActiveMapNodes(conquest).find(n => n.id === invasion.targetNodeId);
     if (!node) return;
     setLastBattleReward(null);
     setPendingBattleCosts(null);
@@ -1392,13 +1609,32 @@ export default function ShogunLegendsV3() {
       def: u.def + fortBonusDef
     }));
 
+    const isSuperHard = conquest.difficulty === 'super_hard';
+    const activeNodes = getActiveMapNodes(conquest);
+    const ownedNowCount = (conquest.nodes || []).filter(n => n.status === 'owned').length;
+    const shareNow = activeNodes.length > 0 ? ownedNowCount / activeNodes.length : 0;
+    const lateScaleBoost = shareNow >= 0.80 ? 1.32 : shareNow >= 0.65 ? 1.20 : shareNow >= 0.50 ? 1.10 : 1.0;
+
     const enemyLevel = Math.max(1, invasion.enemyLevel || 2);
-    const statScale = 0.86 + (enemyLevel * 0.078);
-    const enemyKeys = pickNonCloneEnemyKeys(invasion.attackerClan || 'hostile', placedUnits.map(u => u.mbti));
+    const statScale = (0.86 + (enemyLevel * 0.072)) * lateScaleBoost * (isSuperHard ? 1.22 : 1.0);
+    const useHedge = isSuperHard || shareNow >= 0.65;
+    const enemyKeys = conquest.mapMode === 'trump_extra'
+      ? ['DROID', 'DROID', 'ENTJ', 'DROID', 'DROID']
+      : pickNonCloneEnemyKeys(invasion.attackerClan || 'hostile', placedUnits.map(u => u.mbti));
     const enemies = enemyKeys.map((k, i) => {
       const heroFactorScores = getFactorScoresFromMBTI(k);
-      const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+      let factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
+      if (useHedge) {
+        factorMods = {
+          hp: Math.max(0, factorMods.hp || 0),
+          atk: Math.max(0, factorMods.atk || 0),
+          def: Math.max(0, factorMods.def || 0),
+          spd: Math.max(0, factorMods.spd || 0),
+          mp: Math.max(0, factorMods.mp || 0)
+        };
+      }
       const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, enemyLevel);
+      if (k === 'DROID') { unit.name = `Cyber Droid-${i + 1}`; unit.isDroid = true; unit.isGuarding = true; }
       unit.maxHp = Math.max(20, Math.floor(unit.maxHp * statScale));
       unit.currentHp = unit.maxHp;
       unit.atk = Math.max(5, Math.floor(unit.atk * statScale));
@@ -1530,13 +1766,15 @@ export default function ShogunLegendsV3() {
 
     // 4. AI Factions: Expansion, AI-vs-AI Rival Wars, and Player Invasions!
     let currentNodes = [...baseNodes];
-    const nextDiplomacy = {
-      ai_takeda: { ...(conquest.diplomacy?.ai_takeda || { goodwill: 10, truceTurns: 0 }) },
-      ai_uesugi: { ...(conquest.diplomacy?.ai_uesugi || { goodwill: 15, truceTurns: 0 }) },
-      ai_hojo: { ...(conquest.diplomacy?.ai_hojo || { goodwill: 10, truceTurns: 0 }) }
-    };
+    const configuredRivals = (conquest.activeRivals && conquest.activeRivals.length > 0)
+      ? conquest.activeRivals
+      : ['ai_takeda', 'ai_uesugi', 'ai_hojo'];
+    const nextDiplomacy = {};
+    configuredRivals.forEach(rid => {
+      nextDiplomacy[rid] = { ...(conquest.diplomacy?.[rid] || { goodwill: rid === 'ai_uesugi' ? 15 : 10, truceTurns: 0 }) };
+    });
     // Shuffle faction turn order each turn so clans clash dynamically!
-    const aiFactions = shuffleArray(['ai_takeda', 'ai_uesugi', 'ai_hojo']);
+    const aiFactions = shuffleArray([...configuredRivals]);
 
     const getDist = (n1, n2) => {
       const dx = n1.x - n2.x;
@@ -1545,13 +1783,15 @@ export default function ShogunLegendsV3() {
     };
 
     const isJa = language === 'ja';
-    const clanNamesJa = { ai_takeda: '武田家', ai_uesugi: '上杉家', ai_hojo: '北条家', rogue: '山賊団' };
-    const clanNamesEn = { ai_takeda: 'Takeda', ai_uesugi: 'Uesugi', ai_hojo: 'Hojo', rogue: 'Sanzoku Bandits' };
+    const clanNamesJa = { ai_takeda: '武田家', ai_uesugi: '上杉家', ai_hojo: '北条家', ai_oda: '織田家', ai_tokugawa: '徳川家', rogue: '山賊団' };
+    const clanNamesEn = { ai_takeda: 'Takeda', ai_uesugi: 'Uesugi', ai_hojo: 'Hojo', ai_oda: 'Oda', ai_tokugawa: 'Tokugawa', rogue: 'Sanzoku Bandits' };
     const getClanName = (id) => (isJa ? (clanNamesJa[id] || id) : (clanNamesEn[id] || id));
     const clanLeaderMeta = {
       ai_takeda: { spriteKey: 'ESTP', role: 'Guardian', jaLeader: '武田信玄', enLeader: 'Takeda Shingen' },
       ai_uesugi: { spriteKey: 'INFJ', role: 'Duelist', jaLeader: '上杉謙信', enLeader: 'Uesugi Kenshin' },
       ai_hojo: { spriteKey: 'ESTJ_2', role: 'Guardian', jaLeader: '北条氏康', enLeader: 'Hojo Ujiyasu' },
+      ai_oda: { spriteKey: 'ENTJ', role: 'Warlord', jaLeader: '織田信長', enLeader: 'Oda Nobunaga' },
+      ai_tokugawa: { spriteKey: 'INTJ', role: 'Guardian', jaLeader: '徳川家康', enLeader: 'Tokugawa Ieyasu' },
       rogue: { spriteKey: 'SANZOKU_1', role: 'Warlord', jaLeader: '山賊頭・鬼熊', enLeader: 'Bandit Chief Onikuma' }
     };
     const pickClanQuote = (clanId, actionType) => {
@@ -1573,6 +1813,18 @@ export default function ShogunLegendsV3() {
           seized: isJa ? '「ふふ、堅実な策が実を結んだな。これで北条の領土が広がった！」' : '"Steady planning wins the day — Hojo grows stronger!"',
           repelled: isJa ? '「無理は禁物だ。一度退き、城壁を固め直すとしよう。」' : '"No reckless waste — fall back and fortify!"',
           claimed: isJa ? '「良き税と堅固な城壁で、この国も北条の盤石な領地としよう。」' : '"Fair taxes and sturdy walls — another province joins Hojo."'
+        },
+        ai_oda: {
+          invasion: isJa ? '「天下布武！尾張の鉄砲隊でその城を一気に焼き払え！」' : '"Tenka Fubu! Bring the Oda matchlocks to their gates!"',
+          seized: isJa ? '「是非に及ばず！この城は織田が治める！」' : '"Inevitably ours — the Oda banner rises over this fortress!"',
+          repelled: isJa ? '「ほう、やるではないか。次はさらに激しく攻め立ててくれよう！」' : '"Impressive resistance... We shall return with twice the fire!"',
+          claimed: isJa ? '「古い秩序を壊し、新たな天下を築く礎とする！」' : '"Old borders fall — Oda forges a new realm here!"'
+        },
+        ai_tokugawa: {
+          invasion: isJa ? '「機は熟した。三河武士の底力、とくと見るがよい！」' : '"The moment has arrived — feel the resolve of Mikawa!"',
+          seized: isJa ? '「忍耐の末の勝利よ。盤石の布陣を敷くぞ。」' : '"Patience rewarded — this stronghold joins Tokugawa."',
+          repelled: isJa ? '「焦るな。時を待てば、いずれ鳴く時が来る。」' : '"Do not rush — wait for the cuckoo to sing."' ,
+          claimed: isJa ? '「泰平の世へ向け、また一歩近づいたな。」' : '"One step closer to Great Peace across the realm."'
         },
         rogue: {
           rogue: isJa ? '「殿様も城代も頼りねぇな！この城は俺たち山賊がもらったぜ！」' : '"No General in sight and a weak Captain? This castle belongs to the Sanzoku now!"'
@@ -1719,7 +1971,7 @@ export default function ShogunLegendsV3() {
       const playerTargets = [];
 
       // SAME 1-NODE RULE AS PLAYER: Enemy clans can ONLY invade nodes 1 hop from their current Base (aiBaseId)!
-      MAP_NODES.forEach(mapNode => {
+      getActiveMapNodes(conquest).forEach(mapNode => {
         const currentStatus = currentNodes.find(n => n.id === mapNode.id)?.status || 'hostile';
         if (currentStatus === ai) return;
 
@@ -1778,9 +2030,13 @@ export default function ShogunLegendsV3() {
         if (Math.random() < playerAttackChance) {
           const chosen = Math.random() < 0.75 ? bestTarget : scoredPlayerTargets[Math.floor(Math.random() * scoredPlayerTargets.length)];
           const targetNode = chosen.node;
-          const enemyLevel = Math.min(8, Math.max(1, Math.floor((conquest.gameTime || 0) / 3) + 2 + (conquest.coalitionActive ? 1 : 0)));
+          const activeList = getActiveMapNodes(conquest);
+          const pShare = activeList.length > 0 ? (ownedCount / activeList.length) : 0;
+          const dominanceBoost = pShare >= 0.80 ? 4 : pShare >= 0.65 ? 3 : pShare >= 0.50 ? 2 : 0;
+          const superHardBoost = conquest.difficulty === 'super_hard' ? 3 : 0;
+          const enemyLevel = Math.min(15, Math.max(2, Math.floor((conquest.gameTime || 0) / 3) + 2 + (conquest.coalitionActive ? 1 : 0) + dominanceBoost + superHardBoost));
           const fortLevel = chosen.fortLv;
-          const isSurge = chosen.fit.rating === 'STRONG' || chosen.fit.rating === 'GOOD';
+          const isSurge = chosen.fit.rating === 'STRONG' || chosen.fit.rating === 'GOOD' || pShare >= 0.65;
 
           triggeredInvasion = {
             attackerClan: ai,
@@ -1950,6 +2206,137 @@ export default function ShogunLegendsV3() {
       }
     });
 
+    // 4b. LATE-GAME AI CATCH-UP & COUNTER-OFFENSIVES (When player controls vast majority of land: 55%+, 70%+, or Secret Extra Map!)
+    const activeMapNodes = getActiveMapNodes(conquest);
+    const liveOwnedNodes = currentNodes.filter(n => n.status === 'owned');
+    const liveOwnedCount = liveOwnedNodes.length;
+    const playerDominanceShare = activeMapNodes.length > 0 ? (liveOwnedCount / activeMapNodes.length) : 0;
+    const isSuperHard = conquest.difficulty === 'super_hard';
+    const isExtraMap = conquest.mapMode === 'trump_extra';
+
+    // Find surviving rival clans (sorted by remaining strength)
+    const survivingClans = aiFactions
+      .map(ai => ({ ai, count: currentNodes.filter(n => n.status === ai).length }))
+      .filter(x => x.count > 0)
+      .sort((a, b) => b.count - a.count);
+
+    // Trigger a coordinated Late-Game Coalition Counter-Offensive if player dominates (>=60% land) OR in Extra Map!
+    const counterOffensiveChance = isExtraMap
+      ? 0.55
+      : playerDominanceShare >= 0.80
+        ? (isSuperHard ? 0.95 : 0.85)
+        : playerDominanceShare >= 0.65
+          ? (isSuperHard ? 0.85 : 0.68)
+          : (isSuperHard && playerDominanceShare >= 0.45 ? 0.55 : 0);
+
+    if (!triggeredInvasion && survivingClans.length > 0 && liveOwnedCount > 1 && counterOffensiveChance > 0 && Math.random() < counterOffensiveChance) {
+      const attackerClan = survivingClans[0].ai;
+      const clanName = isExtraMap ? (isJa ? 'トランプ機甲軍団' : 'Trump Droid Legion') : getClanName(attackerClan);
+      const leaderMeta = clanLeaderMeta[attackerClan] || clanLeaderMeta.ai_hojo;
+      // Pick a frontier player province (preferring border provinces touching any non-owned province!)
+      const frontierOwned = liveOwnedNodes.filter(on =>
+        activeMapNodes.some(mn => {
+          const st = currentNodes.find(x => x.id === mn.id)?.status || 'hostile';
+          return st !== 'owned' && areNodesAdjacent(on.id, mn.id);
+        })
+      );
+      const targetPool = frontierOwned.length > 0 ? frontierOwned : liveOwnedNodes;
+      // Prefer less fortified castles away from General if available
+      const sortedTargets = [...targetPool].sort((a, b) => {
+        const fa = (conquest.provinceDev?.[a.id]?.forts || 0) + (a.id === activeGeneralNodeId ? 1.5 : 0);
+        const fb = (conquest.provinceDev?.[b.id]?.forts || 0) + (b.id === activeGeneralNodeId ? 1.5 : 0);
+        return fa - fb;
+      });
+      const chosenNode = sortedTargets[0];
+      if (chosenNode) {
+        const fortLevel = conquest.provinceDev?.[chosenNode.id]?.forts || 0;
+        const domBonus = playerDominanceShare >= 0.80 ? 4 : playerDominanceShare >= 0.65 ? 3 : 2;
+        const enemyLevel = Math.min(15, Math.max(5, Math.floor((conquest.gameTime || 0) / 2) + 3 + domBonus + (isSuperHard ? 3 : 0)));
+        triggeredInvasion = {
+          attackerClan,
+          targetNodeId: chosenNode.id,
+          enemyLevel,
+          fortLevel,
+          turn: (conquest.gameTime || 0) + 1,
+          omyoSurge: true,
+          isCoalitionCounter: true,
+          attackerOmyoRating: 'STRONG',
+          attackerOmyoDelta: 18
+        };
+        const pName = getProvinceName(chosenNode.id, language);
+        const counterLine = isExtraMap
+          ? (isJa ? `🛸🚨 黒船軍団の逆襲！トランプ・ドロイド部隊が「${pName}」へ急襲！` : `🛸🚨 Black Ship Counter-Strike! Trump's Droid Legion assaults ${pName}!`)
+          : (isJa ? `🔥🚨 連合軍の大反撃！${clanName}が総力を挙げて「${pName}」へ決死の逆襲！（Lv.${enemyLevel}）` : `🔥🚨 Coalition Counter-Offensive! ${clanName} launches an all-out counter-attack on ${pName} (Lv.${enemyLevel})!`);
+        aiNotifications.push(counterLine);
+        turnEvents.push({
+          id: `counter_${attackerClan}_${chosenNode.id}_${Date.now()}`,
+          actorClan: attackerClan,
+          spriteKey: isExtraMap ? 'TRUMP' : leaderMeta.spriteKey,
+          role: leaderMeta.role,
+          speaker: isExtraMap ? (isJa ? 'トランプ機甲軍団' : 'Trump Droid Legion') : (isJa ? `${leaderMeta.jaLeader}（大名連合軍）` : `${leaderMeta.enLeader} (Coalition)`),
+          type: 'invasion',
+          headline: counterLine,
+          quote: isExtraMap
+            ? (isJa ? '「ドロイド軍団、前進だ！この島は渡さん！」' : '"Droids, move out! Take back that beachhead!"')
+            : (isJa ? '「このまま天下を奪われてたまるか！全軍、決死の反撃だ！」' : '"We will not let you sweep Japan unopposed! All forces, COUNTER-ATTACK!"'),
+          nodeId: chosenNode.id,
+          omyoSurge: true
+        });
+      }
+    }
+
+    // 4c. Late-Game Flanking Re-Capture! When player holds >=70% land (or Super Hard >=55%), undefended unfortified border castles away from Main General can be retaken by rival counter-raids!
+    const flankThreshold = isSuperHard ? 0.55 : 0.70;
+    if (!isExtraMap && survivingClans.length > 0 && playerDominanceShare >= flankThreshold && liveOwnedCount > 3 && Math.random() < (isSuperHard ? 0.52 : 0.36)) {
+      const attackerClan = survivingClans[Math.floor(Math.random() * survivingClans.length)].ai;
+      const clanName = getClanName(attackerClan);
+      const leaderMeta = clanLeaderMeta[attackerClan] || clanLeaderMeta.ai_takeda;
+      const vulnerable = liveOwnedNodes.filter(on => {
+        if (on.id === activeGeneralNodeId) return false;
+        if (triggeredInvasion && triggeredInvasion.targetNodeId === on.id) return false;
+        const fortLv = conquest.provinceDev?.[on.id]?.forts || 0;
+        if (fortLv >= 2) return false; // Lv.2+ Fortresses hold firm against flanking raids!
+        return activeMapNodes.some(mn => {
+          const st = currentNodes.find(x => x.id === mn.id)?.status || 'hostile';
+          return st !== 'owned' && areNodesAdjacent(on.id, mn.id);
+        });
+      });
+      if (vulnerable.length > 0) {
+        const flankTarget = vulnerable[Math.floor(Math.random() * vulnerable.length)];
+        const flankEnemyLv = Math.min(14, 5 + (isSuperHard ? 3 : 1) + (playerDominanceShare >= 0.80 ? 2 : 0));
+        const defRes = resolveInvasion({ ...conquest, captainLevel: Math.max(1, baseCaptainLevel - baseCaptainFatigue) }, flankEnemyLv);
+        const pName = getProvinceName(flankTarget.id, language);
+        if (!defRes.isWin) {
+          currentNodes = currentNodes.filter(n => n.id !== flankTarget.id);
+          currentNodes.push({ id: flankTarget.id, status: attackerClan });
+          nextAiBases[attackerClan] = flankTarget.id;
+          delete nextOwnedTenure[flankTarget.id];
+          lastTurnCapturedIds.push(flankTarget.id);
+          const retakeLine = isJa
+            ? `💥 奇襲奪還！手薄な国境「${pName}」が${clanName}の別働隊に奪い返された！（城砦Lv.2以上で防げます）`
+            : `💥 Flanking Counter-Attack! ${clanName} recaptured unfortified ${pName} while your General was away! (Build Fort Lv.2+ to hold borders)`;
+          aiNotifications.push(retakeLine);
+          turnEvents.push({
+            id: `flank_${attackerClan}_${flankTarget.id}_${Date.now()}`,
+            actorClan: attackerClan,
+            spriteKey: leaderMeta.spriteKey,
+            role: leaderMeta.role,
+            speaker: isJa ? `${leaderMeta.jaLeader}（別働隊）` : `${leaderMeta.enLeader} (Flank Force)`,
+            type: 'seized',
+            headline: retakeLine,
+            quote: isJa ? '「大将不在の隙を突いたぞ！この城は取り戻す！」' : '"Their main army is stretched thin — retake the border castle!"',
+            nodeId: flankTarget.id
+          });
+        } else {
+          raidGoldBonus += 25;
+          const repelLine = isJa
+            ? `🛡️ 城代が${clanName}の「${pName}」奇襲別働隊を撃退！（+25🪙）`
+            : `🛡️ Guard Captain repelled ${clanName}'s flanking raid on ${pName}! (+25🪙)`;
+          aiNotifications.push(repelLine);
+        }
+      }
+    }
+
     // Increment Tenure (+1 turn held) for every province still owned by the player!
     currentNodes.forEach(n => {
       if (n.status === 'owned') {
@@ -1957,11 +2344,13 @@ export default function ShogunLegendsV3() {
       }
     });
 
-    const coalitionTriggered = ownedCount >= 13 && !conquest.coalitionActive;
+    const finalOwnedCount = currentNodes.filter(n => n.status === 'owned').length;
+    const coalitionThreshold = isSuperHard ? 10 : 13;
+    const coalitionTriggered = !isExtraMap && finalOwnedCount >= coalitionThreshold && !conquest.coalitionActive;
     if (coalitionTriggered) {
       const cLine = isJa
-        ? '⚠️ 大名包囲網が結成された！諸大名が手を組み立ちはだかる！'
-        : '⚠️ GRAND COALITION FORMED: Rival clans united against your expansion!';
+        ? '⚠️ 大名包囲網が結成された！諸大名が手を組み大反撃を開始する！'
+        : '⚠️ GRAND COALITION FORMED: Rival clans united and will launch fierce counter-offensives!';
       aiNotifications.push(cLine);
       turnEvents.push({
         id: `coalition_${Date.now()}`,
@@ -1983,7 +2372,8 @@ export default function ShogunLegendsV3() {
       socialCapital: Math.max(0, (prev.socialCapital || 0) + (resDelta.socialCapital || 0) + prestigeIncome)
     }));
 
-    if (ownedCount >= MAP_NODES.length) {
+    const wonExtraMap = isExtraMap && (currentNodes.find(n => n.id === 'trump_citadel')?.status === 'owned' || finalOwnedCount >= activeMapNodes.length);
+    if (wonExtraMap || (!isExtraMap && finalOwnedCount >= activeMapNodes.length)) {
       setConquest(prev => ({
         ...prev,
         nodes: currentNodes,
@@ -1993,8 +2383,15 @@ export default function ShogunLegendsV3() {
         rogueLevels: nextRogueLevels
       }));
       setPhase('shogun_victory');
-      return { kokuIncome, goldIncome: goldIncome + raidGoldBonus, prestigeIncome, ownedCount, taxRate, omyoReturn: nextOmyo.lastTurnPortfolioReturn, aiNotifications, turnEvents };
+      return { kokuIncome, goldIncome: goldIncome + raidGoldBonus, prestigeIncome, ownedCount: finalOwnedCount, taxRate, omyoReturn: nextOmyo.lastTurnPortfolioReturn, aiNotifications, turnEvents };
     }
+
+    const nextCouncilTurns = typeof options?.councilTurnsLeft === 'number'
+      ? options.councilTurnsLeft
+      : (conquest.councilTurnsLeft || 0);
+    const nextCouncilCooldown = typeof options?.councilCooldown === 'number'
+      ? options.councilCooldown
+      : Math.max(0, (conquest.councilCooldown || 0) - 1);
 
     setConquest(prev => ({
       ...prev,
@@ -2009,9 +2406,11 @@ export default function ShogunLegendsV3() {
       lastTurnCapturedIds,
       lastTurnLog: aiNotifications,
       pendingInvasion: triggeredInvasion,
+      councilTurnsLeft: nextCouncilTurns,
+      councilCooldown: nextCouncilCooldown,
       gameTime: (prev.gameTime || 0) + 1,
       stability: Math.max(0, Math.min(100, baseStability + stabilityDelta)),
-      coalitionActive: ownedCount >= 13 || prev.coalitionActive,
+      coalitionActive: (!isExtraMap && finalOwnedCount >= coalitionThreshold) || prev.coalitionActive,
       omyojiAnnounced: prev.omyojiAnnounced || willUnlockOmyoji
     }));
 
@@ -2200,8 +2599,10 @@ export default function ShogunLegendsV3() {
 
   const handleCampaignTurn = (nextPhase = 'conquest_map') => {
     setLastBattleReward(null);
+    const activeNodesList = getActiveMapNodes(conquest);
     const ownedCount = (conquest?.nodes || []).filter(n => n.status === 'owned').length;
-    if (ownedCount >= MAP_NODES.length) {
+    const wonExtraBoss = conquest?.mapMode === 'trump_extra' && (conquest?.nodes || []).some(n => n.id === 'trump_citadel' && n.status === 'owned');
+    if (ownedCount >= activeNodesList.length || wonExtraBoss) {
       setPhase('shogun_victory');
       return;
     }
@@ -2370,6 +2771,8 @@ export default function ShogunLegendsV3() {
         handleMBTISelect={handleMBTISelect}
         startRecruit={startRecruit}
         startNewConquest={startNewConquest}
+        startExtraTrumpMap={() => startExtraTrumpMap(false)}
+        conquestCleared={conquestCleared}
       />
 
       <PvPEntryPhase
@@ -2430,6 +2833,7 @@ export default function ShogunLegendsV3() {
         handleSaveProfile={handleSaveProfile}
         autoFillTeam={autoFillTeam}
         omyoState={omyoState}
+        conquest={conquest}
         hasOmyoji={Boolean(!isCampaignMode || conquest.hasOmyoji)}
         isMidCampaign={Boolean((castle.buildings || []).length > 0 || (conquest.gameTime || 0) > 0)}
         isCampaignSetup={isCampaignMode}
@@ -2484,6 +2888,7 @@ export default function ShogunLegendsV3() {
         <EconomyPhase
           language={language}
           setLanguage={setLanguage}
+          userMBTI={userMBTI}
           castle={castle}
           setCastle={setCastle}
           relations={relations}
@@ -2523,16 +2928,28 @@ export default function ShogunLegendsV3() {
             </div>
 
             <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-white to-amber-400 mb-3 sm:mb-4 leading-tight drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] px-1">
-              {language === 'ja' ? '天下統一！征夷大将軍' : 'SHOGUN OF JAPAN'}
+              {conquest.mapMode === 'trump_extra'
+                ? (language === 'ja' ? '🛸 隠し黒船要塞・完全制圧！' : '🛸 SECRET BOSS CONQUERED!')
+                : conquest.difficulty === 'super_hard'
+                  ? (language === 'ja' ? '🔥 修羅の天下統一！覇王将軍' : '🔥 SHOGUN OF SHURA!')
+                  : (language === 'ja' ? '天下統一！征夷大将軍' : 'SHOGUN OF JAPAN')}
             </h1>
 
             <p className="text-sm sm:text-lg md:text-xl text-slate-100 font-medium max-w-2xl leading-relaxed mb-5 sm:mb-8 drop-shadow-lg bg-slate-950/65 p-3.5 sm:p-5 rounded-2xl border border-amber-400/25">
-              {language === 'ja'
-                ? `見事な采配と固い絆により、全${MAP_NODES.length}領国をひとつの旗のもとに統一した。乱世に泰平をもたらしたその武名は、後世まで語り継がれるだろう。`
-                : `Through brilliant strategy, unbreakable Wa, and relentless conquest, you have united all ${MAP_NODES.length} provinces of Japan under your banner. The rival clans have fallen, and your legend will echo through history for a thousand years.`}
+              {conquest.mapMode === 'trump_extra'
+                ? (language === 'ja'
+                  ? '海を越えて現れた異国黒船・トランプ＆ドロイド軍団をついに撃破！日ノ本の伝説は海のかなたまで轟くこととなった！'
+                  : 'You stormed the Black Ship Fortress and defeated Donald Trump and his Guard Droids! Your samurai legend now echoes across every ocean!')
+                : conquest.difficulty === 'super_hard'
+                  ? (language === 'ja'
+                    ? `極限の「修羅モード」で全${MAP_NODES.length}領国を制覇！容赦なき連合軍の大反撃をはね返した、真の天下無双の覇王なり！`
+                    : `You conquered all ${MAP_NODES.length} provinces in brutal Super Hard (Shura) Mode, shattering relentless Coalition counter-attacks as the supreme Shogun!`)
+                  : (language === 'ja'
+                    ? `見事な采配と固い絆により、全${MAP_NODES.length}領国をひとつの旗のもとに統一した。新たに「🔥 修羅モード」と「🛸 隠し外伝マップ（トランプ＆ドロイド要塞）」が解放された！`
+                    : `Through brilliant strategy, unbreakable Wa, and relentless conquest, you united all ${MAP_NODES.length} provinces of Japan! Unlocked: 🔥 Super Hard Mode & 🛸 Secret Extra Map (Trump & Droids)!`)}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 mb-6 sm:mb-10 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 mb-6 sm:mb-8 w-full">
               <div className="bg-slate-900/85 backdrop-blur-md border border-yellow-500/35 p-3.5 sm:p-5 rounded-2xl flex sm:flex-col items-center justify-between sm:justify-center gap-2 shadow-[0_0_20px_rgba(0,0,0,0.7)]">
                 <div className="text-slate-300 text-xs sm:text-sm uppercase tracking-wider font-bold">
                   {language === 'ja' ? '統一ターン数' : 'Campaign Time'}
@@ -2559,12 +2976,35 @@ export default function ShogunLegendsV3() {
               </div>
             </div>
 
+            {/* POST-CONQUEST UNLOCKS: Super Hard Mode & Secret Trump + Droids Extra Map! */}
+            <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              <button
+                onClick={() => startNewConquest('super_hard')}
+                className="px-5 py-3.5 bg-gradient-to-r from-red-700 via-rose-700 to-orange-700 hover:from-red-600 hover:to-orange-600 text-white font-black rounded-2xl shadow-xl transition-all hover:scale-[1.03] border-2 border-amber-400/70 flex flex-col items-center gap-0.5"
+              >
+                <span className="text-base">🔥 {language === 'ja' ? '修羅モードに挑戦（超高難度）' : 'Play Super Hard Mode (Shura)'}</span>
+                <span className="text-[11px] font-medium text-amber-200">
+                  {language === 'ja' ? '敵全軍+28%強化・陰陽耐性・容赦なき連合反撃！' : 'Rivals +28% stronger, Omyo Hedge & relentless counter-attacks!'}
+                </span>
+              </button>
+
+              <button
+                onClick={() => startExtraTrumpMap(true)}
+                className="px-5 py-3.5 bg-gradient-to-r from-indigo-800 via-purple-800 to-amber-700 hover:from-indigo-700 hover:to-amber-600 text-white font-black rounded-2xl shadow-xl transition-all hover:scale-[1.03] border-2 border-cyan-300/70 flex flex-col items-center gap-0.5"
+              >
+                <span className="text-base">🛸 {language === 'ja' ? '隠し外伝マップ：トランプ＆ドロイド要塞！' : 'Secret Map: Trump & Droids Fortress!'}</span>
+                <span className="text-[11px] font-medium text-cyan-100">
+                  {language === 'ja' ? '今の最強部隊で黒船7拠点を攻略し、隠しボスへ挑め！' : 'Take your champion squad across 7 Black Ship forts to face Trump & Droids!'}
+                </span>
+              </button>
+            </div>
+
             <button
-              onClick={() => window.location.reload()}
-              className="w-full sm:w-auto px-7 py-3.5 sm:px-8 sm:py-4 bg-gradient-to-r from-red-700 to-red-900 hover:from-red-600 hover:to-red-800 text-white font-black rounded-full shadow-[0_0_30px_rgba(220,38,38,0.5)] transition-all hover:scale-105 flex items-center justify-center gap-2.5 text-base sm:text-lg border-2 border-red-400/50"
+              onClick={() => setPhase('intro')}
+              className="px-7 py-2.5 bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold rounded-full transition-all flex items-center justify-center gap-2 text-sm border border-slate-500"
             >
-              <Repeat size={20} />
-              {language === 'ja' ? 'タイトルへ戻る' : 'Begin New Legend'}
+              <Repeat size={16} />
+              {language === 'ja' ? 'タイトルへ戻る' : 'Back to Title Screen'}
             </button>
           </div>
         </div>

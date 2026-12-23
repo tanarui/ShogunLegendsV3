@@ -391,16 +391,20 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
     ? computeWeightedOmyoReturn(placedUnits, turnReturns, 0.6)
     : benchmarkReturn) + shrineAlpha;
 
-  const prevEnemies = base.enemyIndices || { ai_takeda: 1.00, ai_uesugi: 1.00, ai_hojo: 1.00, avg: 1.00 };
+  const prevEnemies = base.enemyIndices || { ai_takeda: 1.00, ai_uesugi: 1.00, ai_hojo: 1.00, ai_oda: 1.00, ai_tokugawa: 1.00, avg: 1.00 };
   const takedaRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_takeda || [], turnReturns, 0.6);
   const uesugiRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_uesugi || [], turnReturns, 0.6);
   const hojoRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_hojo || [], turnReturns, 0.6);
+  const odaRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_oda || [], turnReturns, 0.6);
+  const tokugawaRet = computeWeightedOmyoReturn(CLAN_ROSTERS.ai_tokugawa || [], turnReturns, 0.6);
 
   const nextTakeda = Math.max(0.75, Math.round((prevEnemies.ai_takeda || 1.0) * (1 + takedaRet) * 1000) / 1000);
   const nextUesugi = Math.max(0.75, Math.round((prevEnemies.ai_uesugi || 1.0) * (1 + uesugiRet) * 1000) / 1000);
   const nextHojo = Math.max(0.75, Math.round((prevEnemies.ai_hojo || 1.0) * (1 + hojoRet) * 1000) / 1000);
-  const nextEnemyAvg = Math.round(((nextTakeda + nextUesugi + nextHojo) / 3) * 1000) / 1000;
-  const enemyAvgRet = (takedaRet + uesugiRet + hojoRet) / 3;
+  const nextOda = Math.max(0.75, Math.round((prevEnemies.ai_oda || 1.0) * (1 + odaRet) * 1000) / 1000);
+  const nextTokugawa = Math.max(0.75, Math.round((prevEnemies.ai_tokugawa || 1.0) * (1 + tokugawaRet) * 1000) / 1000);
+  const nextEnemyAvg = Math.round(((nextTakeda + nextUesugi + nextHojo + nextOda + nextTokugawa) / 5) * 1000) / 1000;
+  const enemyAvgRet = (takedaRet + uesugiRet + hojoRet + odaRet + tokugawaRet) / 5;
 
   const nextPortfolioIndex = Math.max(0.75, Math.round((base.portfolioIndex || 1.0) * (1 + portfolioReturn) * 1000) / 1000);
   const nextBenchmarkIndex = Math.max(0.75, Math.round((base.benchmarkIndex || 1.0) * (1 + benchmarkReturn) * 1000) / 1000);
@@ -438,6 +442,8 @@ export const advanceOmyoTurn = (prevOmyo, placedUnits = [], shrineCount = 0, edi
       ai_takeda: nextTakeda,
       ai_uesugi: nextUesugi,
       ai_hojo: nextHojo,
+      ai_oda: nextOda,
+      ai_tokugawa: nextTokugawa,
       avg: nextEnemyAvg
     },
     lastTurnPortfolioReturn: Math.round(portfolioReturn * 1000) / 10,

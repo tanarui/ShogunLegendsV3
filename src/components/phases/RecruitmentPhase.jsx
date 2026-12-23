@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2, ArrowLeft } from 'lucide-react';
-import { SHAPES } from '../../data/gameData.js';
+import { SHAPES, CHARACTERS, AI_FACTION_INFO } from '../../data/gameData.js';
+import { getProvinceName } from '../../data/mapData.js';
 import { getRoleColor, getWaBonus } from '../../utils/gameUtils.js';
 import { canPlace, getRotatedPoints } from '../../utils/gridUtils.js';
 import { evaluateSquadFieldFit, getRegimeDisplayName } from '../../modules/factorReturns.js';
@@ -34,6 +35,7 @@ const RecruitmentPhase = ({
   handleSaveProfile,
   autoFillTeam,
   omyoState,
+  conquest = null,
   hasOmyoji = true,
   isMidCampaign = false,
   isCampaignSetup = false,
@@ -81,12 +83,30 @@ const RecruitmentPhase = ({
                 <ArrowLeft size={13} /> {isMidCampaign ? (isJa ? '全国マップ' : 'Map') : (isJa ? '戻る' : 'Back')}
               </button>
             )}
+            {userMBTI && CHARACTERS[userMBTI] && (
+              <div className="flex items-center gap-2 bg-gradient-to-r from-amber-950/90 to-slate-900 border-2 border-amber-400/75 rounded-xl px-2.5 py-1 shadow-lg">
+                <SamuraiSprite role={CHARACTERS[userMBTI].role} heroKey={userMBTI} isPlayer={true} size={36} />
+                <div className="min-w-0">
+                  <div className="text-[9px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                    👑 {isJa ? 'あなた（総大将）' : 'YOU · LEADER'}
+                  </div>
+                  <div className="text-xs sm:text-sm font-black text-white truncate leading-tight">
+                    {getHeroName(userMBTI, language)}
+                  </div>
+                  {isCampaignSetup && conquest?.generalNodeId && (
+                    <div className="text-[10px] text-emerald-300 font-bold truncate leading-tight">
+                      🏯 {getProvinceName(conquest.generalNodeId, language)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             <div>
               <div className="text-[10px] uppercase tracking-widest text-amber-400 font-bold">
                 {isMidCampaign
                   ? (isJa ? '軍議・部隊編成' : 'War Council · Manage Team')
                   : isCampaignSetup
-                    ? (isJa ? '出陣準備（3 / 3）' : 'Adventure Setup — Step 3 of 3')
+                    ? (isJa ? '出陣準備（2 / 2）' : 'Adventure Setup — Step 2 of 2')
                     : (isJa ? 'フリー合戦・部隊編成' : 'Quick Battle · Team Builder')}
               </div>
               <h2 className="font-black text-white text-base sm:text-lg leading-tight">
@@ -384,6 +404,17 @@ const RecruitmentPhase = ({
                 ))}
               </div>
             </div>
+
+            {isCampaignSetup && !isMidCampaign && conquest?.activeRivals?.length > 0 && (
+              <div className="bg-amber-950/55 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-[10px] text-amber-100 leading-snug">
+                <span className="font-black text-amber-300">
+                  {isJa ? '⚔️ 初期家臣団：' : '⚔️ Loyal Starter Retainers: '}
+                </span>
+                {isJa
+                  ? `敵対勢力（${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.ja || r).join('・')}）の武将は制圧後に登用可能！`
+                  : `Heroes of rival clans (${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.en || r).join(', ')}) are locked until you conquer their lands!`}
+              </div>
+            )}
 
             <div className="flex-1 overflow-y-auto pr-1">
               <div className="grid grid-cols-2 gap-2 pb-4">

@@ -730,7 +730,7 @@ const BattlePhase = ({
           <div className="h-full flex flex-col items-center justify-center text-purple-400 border border-purple-900 bg-black/50 rounded-xl">
             <Bot size={28} className="mb-1" />
             <div className="font-black text-lg">{isJa ? '観戦モード' : 'SPECTATOR MODE'}</div>
-            <div className="text-xs text-gray-400">{isJa ? '部隊対抗オート合戦' : 'PvP Auto Battle'}</div>
+            <div className="text-xs text-gray-400">{isJa ? '部隊対抗・自動観戦' : 'PvP Auto Battle'}</div>
           </div>
         ) : isPlayerDemoralized && activeUnit?.isPlayer ? (
           <div className="h-full flex flex-col items-center justify-center text-red-500 animate-pulse border border-red-900 bg-black/50 rounded-xl">
@@ -741,9 +741,9 @@ const BattlePhase = ({
           <div className="h-full flex items-center justify-center gap-4 text-emerald-300 border border-emerald-800/70 bg-emerald-950/30 rounded-xl px-4">
             <Bot size={28} className="animate-pulse shrink-0" />
             <div>
-              <div className="font-black text-base">{isJa ? '軍師に委任中' : 'AUTO-GENERAL IN COMMAND'}</div>
+              <div className="font-black text-base">{isJa ? 'おまかせ指揮中' : 'AUTO-GENERAL IN COMMAND'}</div>
               <div className="text-xs text-slate-300">
-                {isJa ? '連携攻撃や奥義を駆使して自動で采配しています。' : 'Your team is fighting automatically using your Village Friendships & Magic Element combos!'}
+                {isJa ? '連携攻撃や奥義を使って自動で戦っています。' : 'Your team is fighting automatically using your Village Friendships & Magic Element combos!'}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">

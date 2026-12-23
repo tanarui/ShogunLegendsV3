@@ -123,7 +123,9 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
       transition={{ duration: 0.28 }}
       className={`
         battle-unit-card relative flex-1 min-w-0 max-w-[210px] h-32 sm:h-36 md:h-40 border-2 rounded-xl flex flex-col items-center justify-between p-1 sm:p-2 transition-colors select-none
-        ${unit.isPlayer ? 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-blue-700/80' : 'bg-gradient-to-b from-slate-800/95 to-red-950/55 border-red-800/80'}
+        ${unit.isPlayer
+          ? (unit.isLeader ? 'bg-gradient-to-b from-amber-950/90 via-slate-900/95 to-slate-950/95 border-amber-400/90 shadow-[0_0_16px_rgba(251,191,36,0.35)]' : 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-blue-700/80')
+          : 'bg-gradient-to-b from-slate-800/95 to-red-950/55 border-red-800/80'}
         ${isActor ? 'ring-2 ring-amber-400 border-amber-300 z-10 shadow-[0_0_24px_rgba(251,191,36,0.55)]' : 'shadow-lg'}
         ${isTargetable ? (skillMode === 'ally' ? 'cursor-pointer ring-2 ring-emerald-400 border-emerald-300 bg-emerald-950/45 shadow-[0_0_18px_rgba(52,211,153,0.65)]' : 'cursor-pointer ring-2 ring-red-400 border-red-300 bg-red-950/45 shadow-[0_0_18px_rgba(248,113,113,0.65)]') : ''}
         ${isLocked ? 'opacity-35 cursor-not-allowed grayscale' : ''}
@@ -178,6 +180,10 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
       )}
       {unit.isDemonLord ? (
         <div className="absolute -top-2.5 right-1 z-20 text-red-500"><Skull size={16} fill="currentColor" /></div>
+      ) : unit.isLeader && unit.isPlayer ? (
+        <div className="absolute -top-2.5 right-1 z-20 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-black text-[8px] font-black border border-white shadow flex items-center gap-0.5">
+          <Crown size={9} fill="currentColor" /> {isJa ? 'あなた' : 'YOU'}
+        </div>
       ) : unit.isLeader && (
         <div className="absolute -top-2.5 right-1 z-20 text-amber-400"><Crown size={15} fill="currentColor" /></div>
       )}
