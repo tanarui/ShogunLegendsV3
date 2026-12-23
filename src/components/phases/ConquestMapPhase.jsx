@@ -4,9 +4,9 @@ import { Flag, Sword, Shield, Activity, Zap, Crown, X, Users, Bot, HeartHandshak
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid } from 'recharts';
 import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers, areNodesAdjacent, getShortestPathNextStep } from '../../data/mapData';
 import { CLAN_ROSTERS, CHARACTERS } from '../../data/gameData';
-import { getWaBonus } from '../../utils/gameUtils';
-import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS, getClanEdictInfo, getProvinceTenureYield } from '../../modules/economy';
+import { grantHeroExp, CLAN_EDICTS, getClanEdictInfo, getProvinceTenureYield } from '../../modules/economy';
 import { resolveInvasion } from '../../modules/defense';
+import { simulateProvinceInvasion, simulateGarrisonDefense, getProvinceEnemyScaling } from '../../modules/battleSimulator';
 import { FACTORS, evaluateSquadFieldFit, getRegimeDisplayName, getRegimeDesc, buildOmyoChronicleChartData } from '../../modules/factorReturns';
 import { getRelationScore } from '../../modules/profile';
 import { getHeroName } from '../../modules/translations.js';
@@ -149,6 +149,7 @@ const ConquestMapPhase = ({
     const mapScrollRef = useRef(null);
     const mapCanvasRef = useRef(null);
     const councilStepRef = useRef(null);
+    const councilLossesRef = useRef(0);
 
     const isJa = language === 'ja';
     const getEffectiveTier = (node) => getNodeTier(node, conquest.nodeTiers);
@@ -253,14 +254,16 @@ const ConquestMapPhase = ({
         }
     };
 
-    // Compute Garrison Auto-Defend Win Chance (Guard Captain + Province Fortress + Stability - Fatigue)
+    // Compute Garrison Auto-Defend Preview via real stat-based simulation (Guard Captain + Fortress Walls vs Invading Clan)
     const getGarrisonDefenseChance = (inv) => {
         if (!inv) return 0.5;
-        const effectiveCaptain = (conquest.captainLevel || 1) + (inv.fortLevel || 0);
-        const stabBonus = (conquest.stability ?? 100) >= 60 ? 0.10 : ((conquest.stability ?? 100) < 30 ? -0.15 : 0);
-        const fatiguePenalty = (conquest.captainFatigue || 0) * 0.08;
-        const levelDiff = effectiveCaptain - (inv.enemyLevel || 2);
-        return Math.max(0.12, Math.min(0.95, 0.5 + (levelDiff * 0.08) + stabBonus - fatiguePenalty));
+        const preview = simulateGarrisonDefense({
+            invasion: inv,
+            conquest,
+            omyoState,
+            deterministic: true
+        });
+        return preview.estimatedWinRate;
     };
 
     // Trigger End Turn (or General Relocation which consumes a turn) and open the Animated Turn Chronicle!
@@ -290,8 +293,13 @@ const ConquestMapPhase = ({
         const inv = pendingInvasion;
         const clanName = getFactionLabel(inv.attackerClan, language);
         const pName = getProvinceName(inv.targetNodeId, language);
-        const winChance = getGarrisonDefenseChance(inv);
-        const isWin = Math.random() < winChance;
+        const defSim = simulateGarrisonDefense({
+            invasion: inv,
+            conquest,
+            omyoState,
+            deterministic: false
+        });
+        const isWin = defSim.isVictory;
 
         if (isWin) {
             const bounty = 26 + ((inv.enemyLevel || 2) * 8);
@@ -499,48 +507,53 @@ const ConquestMapPhase = ({
         };
     };
 
-    const getAutoResolveChance = (targetNode, includeOmyo = true) => {
-        if (!placedUnits || placedUnits.length === 0) return 0;
-
-        let totalWaBonus = 0;
-        let totalLevels = 0;
-        const adjBonuses = computeCastleAdjacencyBonuses(castle, relations, placedUnits.map(u => u.mbti));
-        let castlePower = 0;
-
-        placedUnits.forEach(unit => {
-            const wa = getWaBonus(userMBTI, unit.mbti);
-            totalWaBonus += (wa.stats.hp || 0) + (wa.stats.atk || 0) * 2;
-            totalLevels += (heroStats[unit.mbti]?.level || 1);
-            const b = adjBonuses[unit.mbti];
-            if (b) {
-                castlePower += (b.hp || 0) * 0.2 + (b.atk || 0) * 1.2 + (b.def || 0) * 0.8;
-            }
+    // Precompute deterministic stat-based battle simulation previews for reachable/selected nodes
+    // so UI win estimates & Omyo Council target selection reflect ACTUAL squad vs province stats (never fake luck!)
+    const simPreviewCache = useMemo(() => {
+        if (!placedUnits || placedUnits.length === 0 || isSelectingStart) return {};
+        const cache = {};
+        const nodesToEval = MAP_NODES.filter(n => {
+            const st = getNodeStatus(n.id);
+            if (st === 'owned') return false;
+            return (generalNodeId && areNodesAdjacent(generalNodeId, n.id)) || (selectedNode && selectedNode.id === n.id);
         });
+        nodesToEval.forEach(n => {
+            const live = { ...n, status: getNodeStatus(n.id) };
+            cache[n.id] = simulateProvinceInvasion({
+                node: live,
+                placedUnits,
+                leaderMBTI: userMBTI,
+                castle,
+                relations,
+                heroStats,
+                conquest,
+                omyoState,
+                deterministic: true,
+                includeOmyoVision: hasOmyoji
+            });
+        });
+        return cache;
+    }, [placedUnits, isSelectingStart, generalNodeId, selectedNode, conquest, userMBTI, castle, relations, heroStats, omyoState, hasOmyoji]);
 
-        const avgWa = totalWaBonus / placedUnits.length;
-        const avgLevel = totalLevels / placedUnits.length;
-        const captainLevel = conquest.captainLevel || 1;
-        const fieldFit = evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, targetNode.region, language);
-
-        let effectiveDifficulty = targetNode.status === 'rogue'
-            ? ((conquest.rogueLevels?.[targetNode.id] || getEffectiveTier(targetNode)) + 1.0)
-            : targetNode.status === 'hostile'
-                ? Math.max(0.6, getEffectiveTier(targetNode) - 0.35)
-                : getEffectiveTier(targetNode);
-        if (conquest.coalitionActive && (targetNode.status || '').startsWith('ai_')) {
-            effectiveDifficulty += 1.25;
+    const getAutoResolveChance = (targetNode, includeOmyo = true) => {
+        if (!placedUnits || placedUnits.length === 0 || !targetNode) return 0;
+        if (simPreviewCache[targetNode.id]) {
+            return simPreviewCache[targetNode.id].estimatedWinRate;
         }
-
-        const baseChance = 0.60 - (effectiveDifficulty * 0.055);
-        const levelBonus = (avgLevel - 1) * 0.036;
-        const captainBonus = (captainLevel - 1) * 0.034;
-        const waAndCastleBonus = (avgWa * 0.0065) + (castlePower * 0.0032);
-        const omyoCompoundBonus = includeOmyo
-            ? ((portfolioIndex - 1.0) * 0.25 + (fieldFit.powerDeltaPct * 0.0085))
-            : ((portfolioIndex - 1.0) * 0.25);
-        const edictBonus = edict === 'standing_army' ? 0.05 : 0;
-
-        return Math.max(0.18, Math.min(0.93, baseChance + levelBonus + captainBonus + waAndCastleBonus + omyoCompoundBonus + edictBonus));
+        const live = { ...targetNode, status: targetNode.status || getNodeStatus(targetNode.id) };
+        const sim = simulateProvinceInvasion({
+            node: live,
+            placedUnits,
+            leaderMBTI: userMBTI,
+            castle,
+            relations,
+            heroStats,
+            conquest,
+            omyoState,
+            deterministic: true,
+            includeOmyoVision: includeOmyo
+        });
+        return sim.estimatedWinRate;
     };
 
     const getCaptainTrainCost = () => {
@@ -677,52 +690,36 @@ const ConquestMapPhase = ({
             : `🍵 Tea Envoy welcomed by ${clanName}! Goodwill ${newGoodwill}/100, 3-Turn Truce signed & +10 ✨ Sparkles!`, 'success');
     };
 
-    const handlePeacefulInvite = (node) => {
+    const handlePeacefulInvite = (node, options = {}) => {
+        const { endTurnAfter = false } = options;
         if (!isAdjacentToBase(node)) {
             const gName = getProvinceName(generalNodeId, language);
             showToast(isJa
                 ? `本陣（${gName}）から隣接する1領国のみ帰順勧告できます。`
                 : `Can only invite a castle 1 node from your Base (${gName})!`, 'error');
-            return;
+            return { ok: false };
         }
         const costs = getPeacefulInviteCosts(node);
         if ((resources.socialCapital || 0) < costs.prestige || (resources.gold || 0) < costs.gold || (resources.teaLeaves || 0) < costs.tea) {
             showToast(isJa
                 ? `帰順勧告には威信${costs.prestige}✨・小判${costs.gold}🪙${costs.tea ? `・茶葉${costs.tea}🍵` : ''}が必要です。`
                 : `Peaceful Invitation needs ${costs.prestige} Prestige, ${costs.gold} Gold${costs.tea ? `, and ${costs.tea} Tea` : ''}.`, 'error');
-            return;
+            return { ok: false };
         }
-
-        setResources(prev => ({
-            ...prev,
-            socialCapital: (prev.socialCapital || 0) - costs.prestige,
-            gold: (prev.gold || 0) - costs.gold,
-            teaLeaves: (prev.teaLeaves || 0) - costs.tea
-        }));
 
         const newNodes = conquest.nodes.filter(n => n.id !== node.id);
         newNodes.push({ id: node.id, status: 'owned' });
         const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
         const nodeTier = getEffectiveTier(node);
-        setConquest(prev => {
-            const nextAiBases = { ...(prev.aiBases || {}) };
-            Object.keys(nextAiBases).forEach(cid => {
-                if (nextAiBases[cid] === node.id) {
-                    const rem = newNodes.find(n => n.status === cid);
-                    nextAiBases[cid] = rem ? rem.id : null;
-                }
-            });
-            return {
-                ...prev,
-                nodes: newNodes,
-                generalNodeId: node.id,
-                aiBases: nextAiBases,
-                ownedTenure: { ...(prev.ownedTenure || {}), [node.id]: 1 },
-                lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
-                stability: Math.min(100, (prev.stability ?? 100) + 3),
-                coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
-            };
+        const nextAiBases = { ...(conquest.aiBases || {}) };
+        Object.keys(nextAiBases).forEach(cid => {
+            if (nextAiBases[cid] === node.id) {
+                const rem = newNodes.find(n => n.status === cid);
+                nextAiBases[cid] = rem ? rem.id : null;
+            }
         });
+        const nextOwnedTenure = { ...(conquest.ownedTenure || {}), [node.id]: 1 };
+        const nextStability = Math.min(100, (conquest.stability ?? 100) + 3);
 
         if (setHeroStats && placedUnits.length > 0) {
             const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 22 + (nodeTier * 8));
@@ -732,79 +729,108 @@ const ConquestMapPhase = ({
         if (onRecruitRegionalHero) onRecruitRegionalHero(node);
         setSelectedNode(null);
 
+        if (endTurnAfter && onEndTurn) {
+            // Atomic capture + turn advance (used by Omyo Council so each action consumes 1 turn!)
+            onEndTurn({
+                overrideNodes: newNodes,
+                generalMoveTo: node.id,
+                overrideAiBases: nextAiBases,
+                overrideOwnedTenure: nextOwnedTenure,
+                overrideStability: nextStability,
+                resourceDelta: {
+                    socialCapital: -costs.prestige,
+                    gold: -costs.gold,
+                    teaLeaves: -costs.tea
+                }
+            });
+            triggerSound('cozy');
+            return { ok: true, wonCampaign: newOwnedCount >= MAP_NODES.length };
+        }
+
+        setResources(prev => ({
+            ...prev,
+            socialCapital: (prev.socialCapital || 0) - costs.prestige,
+            gold: (prev.gold || 0) - costs.gold,
+            teaLeaves: (prev.teaLeaves || 0) - costs.tea
+        }));
+        setConquest(prev => ({
+            ...prev,
+            nodes: newNodes,
+            generalNodeId: node.id,
+            aiBases: nextAiBases,
+            ownedTenure: nextOwnedTenure,
+            lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
+            stability: nextStability,
+            coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+        }));
+
         if (newOwnedCount >= MAP_NODES.length) {
             setPhase('shogun_victory');
-            return;
+            return { ok: true, wonCampaign: true };
         }
         triggerSound('cozy');
         const pName = getProvinceName(node, language);
         showToast(isJa
             ? `🕊️ ${pName}が戦わずして帰順した！（民心+3%）`
             : `🕊️ ${pName} cheered and peacefully joined your banner! "We love your cozy realm!" (+3% 😊 Happiness)`, 'success');
+        return { ok: true, wonCampaign: false };
     };
 
-    const handleInvasion = (targetNode) => {
+    const handleInvasion = (targetNode, options = {}) => {
+        const { endTurnAfter = false, silentToast = false } = options;
         if (!isAdjacentToBase(targetNode)) {
             const gName = getProvinceName(generalNodeId, language);
             showToast(isJa
                 ? `本陣（${gName}）から隣接する1領国のみ出陣できます！`
                 : `Can only invade 1 node from your current Base (${gName})!`, 'error');
-            return;
+            return { ok: false };
         }
         if (!placedUnits || placedUnits.length < 5) {
             showToast(isJa ? '先に「部隊編成」で5名編成してから出陣してください。' : 'Recruit a full 5-hero squad in War Council before invading!', 'error');
-            return;
+            return { ok: false };
         }
         const costs = getInvasionCosts(targetNode);
         if (resources.koku < costs.koku || resources.gold < costs.gold) {
             showToast(isJa
                 ? `兵糧または小判が不足しています。（必要：兵糧${costs.koku}🍚・小判${costs.gold}🪙）`
                 : `Not enough resources! Need ${costs.koku} Koku and ${costs.gold} Gold.`, 'error');
-            return;
+            return { ok: false };
         }
 
-        const newKoku = resources.koku - costs.koku;
-        const newGold = resources.gold - costs.gold;
-        const winChance = getAutoResolveChance(targetNode);
-        const isVictory = Math.random() < winChance;
+        // REAL STAT-BASED BATTLE SIMULATION (no random coin-flip luck — simulates actual squad vs province garrison!)
+        const liveTarget = { ...targetNode, status: targetNode.status || getNodeStatus(targetNode.id) };
+        const sim = simulateProvinceInvasion({
+            node: liveTarget,
+            placedUnits,
+            leaderMBTI: userMBTI,
+            castle,
+            relations,
+            heroStats,
+            conquest,
+            omyoState,
+            deterministic: false,
+            includeOmyoVision: true
+        });
+        const isVictory = sim.isVictory;
         const pName = getProvinceName(targetNode, language);
 
         if (isVictory) {
             const newNodes = conquest.nodes.filter(n => n.id !== targetNode.id);
             newNodes.push({ id: targetNode.id, status: 'owned' });
             const nodeTier = getEffectiveTier(targetNode);
-
             const goldReward = 24 + (nodeTier * 4);
             const kokuReward = 8 + (nodeTier * 2);
-            setResources(prev => ({
-                ...prev,
-                gold: newGold + goldReward,
-                koku: newKoku + kokuReward,
-                teaLeaves: (prev.teaLeaves || 0) + 1,
-                socialCapital: (prev.socialCapital || 0) + 6
-            }));
-
             const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
-            setConquest(prev => {
-                const nextRogue = { ...(prev.rogueLevels || {}) };
-                delete nextRogue[targetNode.id];
-                const nextAiBases = { ...(prev.aiBases || {}) };
-                Object.keys(nextAiBases).forEach(cid => {
-                    if (nextAiBases[cid] === targetNode.id) {
-                        const rem = newNodes.find(n => n.status === cid);
-                        nextAiBases[cid] = rem ? rem.id : null;
-                    }
-                });
-                return {
-                    ...prev,
-                    nodes: newNodes,
-                    generalNodeId: targetNode.id,
-                    aiBases: nextAiBases,
-                    ownedTenure: { ...(prev.ownedTenure || {}), [targetNode.id]: 1 },
-                    rogueLevels: nextRogue,
-                    coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
-                };
+            const nextRogue = { ...(conquest.rogueLevels || {}) };
+            delete nextRogue[targetNode.id];
+            const nextAiBases = { ...(conquest.aiBases || {}) };
+            Object.keys(nextAiBases).forEach(cid => {
+                if (nextAiBases[cid] === targetNode.id) {
+                    const rem = newNodes.find(n => n.status === cid);
+                    nextAiBases[cid] = rem ? rem.id : null;
+                }
             });
+            const nextOwnedTenure = { ...(conquest.ownedTenure || {}), [targetNode.id]: 1 };
 
             let levelMsg = '';
             if (setHeroStats) {
@@ -816,26 +842,79 @@ const ConquestMapPhase = ({
                     levelMsg = isJa ? ` レベルアップ：${names}！` : ` Level Up: ${expRes.levelUps.map(l => `${l.name} Lv.${l.newLevel}`).join(', ')}!`;
                 }
             }
-            if (onRecruitRegionalHero) onRecruitRegionalHero(targetNode);
-
+            if (onRecruitRegionalHero) onRecruitRegionalHero(liveTarget);
             setSelectedNode(null);
+
+            if (endTurnAfter && onEndTurn) {
+                onEndTurn({
+                    overrideNodes: newNodes,
+                    generalMoveTo: targetNode.id,
+                    overrideAiBases: nextAiBases,
+                    overrideRogueLevels: nextRogue,
+                    overrideOwnedTenure: nextOwnedTenure,
+                    resourceDelta: {
+                        gold: -costs.gold + goldReward,
+                        koku: -costs.koku + kokuReward,
+                        teaLeaves: 1,
+                        socialCapital: 6
+                    }
+                });
+                triggerSound('victory');
+                return { ok: true, isVictory: true, sim, wonCampaign: newOwnedCount >= MAP_NODES.length };
+            }
+
+            setResources(prev => ({
+                ...prev,
+                gold: prev.gold - costs.gold + goldReward,
+                koku: prev.koku - costs.koku + kokuReward,
+                teaLeaves: (prev.teaLeaves || 0) + 1,
+                socialCapital: (prev.socialCapital || 0) + 6
+            }));
+            setConquest(prev => ({
+                ...prev,
+                nodes: newNodes,
+                generalNodeId: targetNode.id,
+                aiBases: nextAiBases,
+                ownedTenure: nextOwnedTenure,
+                rogueLevels: nextRogue,
+                coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+            }));
+
             if (newOwnedCount >= MAP_NODES.length) {
                 setPhase('shogun_victory');
-                return;
+                return { ok: true, isVictory: true, sim, wonCampaign: true };
             }
-            showToast(isJa
-                ? `大勝利！${pName}を制圧＆大将が進駐！ +${goldReward}🪙・+${kokuReward}🍚・+1🍵${levelMsg}`
-                : `Victory! Captured ${pName} & General moved in! +${goldReward}🪙, +${kokuReward}🍚, +1🍵.${levelMsg}`, 'success');
+            triggerSound('victory');
+            if (!silentToast) {
+                showToast(isJa
+                    ? `⚔️ 模擬合戦・大勝利（${sim.rounds}巡・生存${sim.playerSurvivors}/5）！${pName}を制圧＆大将進駐！ +${goldReward}🪙・+${kokuReward}🍚・+1🍵${levelMsg}`
+                    : `⚔️ Simulated Victory (${sim.rounds} rounds · ${sim.playerSurvivors}/5 survived)! Captured ${pName}! +${goldReward}🪙, +${kokuReward}🍚, +1🍵.${levelMsg}`, 'success');
+            }
+            return { ok: true, isVictory: true, sim, wonCampaign: false };
         } else {
-            const goldLoss = Math.min(newGold, 10);
-            setResources(prev => ({ ...prev, gold: Math.max(0, newGold - goldLoss), koku: newKoku }));
+            const goldLoss = Math.min(Math.max(0, resources.gold - costs.gold), 10);
             if (setHeroStats) {
                 const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 16);
                 setHeroStats(expRes.heroStats);
             }
-            showToast(isJa
-                ? `${pName}の戦いで撤退…（勝率目安 ${(winChance * 100).toFixed(0)}%）。手動指揮や陰陽に合わせた編成見直し、帰順勧告も検討しよう。`
-                : `Defeat at ${pName}! (Win Est. ${(winChance * 100).toFixed(0)}%). Try playing manually, swapping squad for Omyo Fit, or using Peaceful Invitation!`, 'error');
+            if (endTurnAfter && onEndTurn) {
+                onEndTurn({
+                    resourceDelta: {
+                        gold: -(costs.gold + goldLoss),
+                        koku: -costs.koku
+                    }
+                });
+                triggerSound('defeat');
+                return { ok: true, isVictory: false, sim, wonCampaign: false };
+            }
+            setResources(prev => ({ ...prev, gold: Math.max(0, prev.gold - costs.gold - goldLoss), koku: Math.max(0, prev.koku - costs.koku) }));
+            triggerSound('defeat');
+            if (!silentToast) {
+                showToast(isJa
+                    ? `⚔️ 模擬合戦で敗北（${sim.rounds}巡・敵残存${sim.enemySurvivors}/5・自軍戦力${sim.playerPower} vs 敵${sim.enemyPower}）…部隊の強化・城下町バフ・陰陽相性の見直しや手動指揮を検討しよう。`
+                    : `⚔️ Simulated Defeat at ${pName} (${sim.rounds} rounds · ${sim.enemySurvivors}/5 enemies left · Power ${sim.playerPower} vs ${sim.enemyPower}). Upgrade squad/Town buffs, match Omyo, or battle manually!`, 'error');
+            }
+            return { ok: true, isVictory: false, sim, wonCampaign: false };
         }
     };
 
@@ -881,7 +960,7 @@ const ConquestMapPhase = ({
             : `Captain trained to Lv.${currentLevel + 1} & fatigue cleared! +5% army power & stronger rogue/invasion defense.`, 'success');
     };
 
-    // OMYO COUNCIL AUTO-PROGRESS ENGINE (runs step-by-step when player toggles Omyo Council ON!)
+    // OMYO COUNCIL AUTO-PROGRESS ENGINE (1 action per turn, real stat-based battle simulation — NEVER 1-turn sweeps!)
     councilStepRef.current = () => {
         if (!hasOmyoCouncil || isSelectingStart) {
             setAutoCouncilActive(false);
@@ -908,7 +987,17 @@ const ConquestMapPhase = ({
             return;
         }
 
-        // 1. Keep Guard Captain healthy so Sanzoku uprisings don't break out
+        // Auto-halt if the enemy forces are overwhelming the player's current stats (3 consecutive simulated losses or pushed back to <=2 castles)
+        if (councilLossesRef.current >= 3 || ownedCount <= 2) {
+            setAutoCouncilActive(false);
+            setCouncilStatus('');
+            showToast(isJa
+                ? '⚠️ 陰陽評議会を停止：敵勢力が強大で自動制圧が頓挫しました。武将の育成・城下町バフ・陰陽編成を見直して再挑戦してください！'
+                : '⚠️ Omyo Council halted: Enemy forces overwhelmed your squad! Upgrade heroes, Tea Town buffs, or optimize Omyo fit before resuming!', 'error');
+            return;
+        }
+
+        // 1. Keep Guard Captain healthy so Sanzoku uprisings don't break out (maintenance doesn't skip the turn's march)
         const capLv = conquest.captainLevel || 1;
         const trainCost = getCaptainTrainCost();
         if (((capLv < 4 && ownedCount >= 3) || captainFatigue > 0) && capLv < 10 && (resources.gold || 0) >= trainCost + 45) {
@@ -917,49 +1006,75 @@ const ConquestMapPhase = ({
             return;
         }
 
-        // 2. Inspect all 1-hop enemy/neutral/rogue targets from current Base (generalNodeId)
+        // 2. Inspect all 1-hop enemy/neutral/rogue targets from current Base (generalNodeId) using REAL stat-based simulation previews
         const adjacentFoes = MAP_NODES
             .map(n => ({ ...n, status: getNodeStatus(n.id) }))
             .filter(n => n.status !== 'owned' && areNodesAdjacent(generalNodeId, n.id))
-            .map(n => ({
-                node: n,
-                chance: placedUnits.length >= 5 ? getAutoResolveChance(n, true) : 0.45,
-                invCost: getInvasionCosts(n),
-                peaceCost: getPeacefulInviteCosts(n)
-            }))
+            .map(n => {
+                const prev = simPreviewCache[n.id] || simulateProvinceInvasion({
+                    node: n,
+                    placedUnits,
+                    leaderMBTI: userMBTI,
+                    castle,
+                    relations,
+                    heroStats,
+                    conquest,
+                    omyoState,
+                    deterministic: true,
+                    includeOmyoVision: true
+                });
+                return {
+                    node: n,
+                    simPreview: prev,
+                    chance: prev.estimatedWinRate,
+                    invCost: getInvasionCosts(n),
+                    peaceCost: getPeacefulInviteCosts(n)
+                };
+            })
             .sort((a, b) => b.chance - a.chance);
 
-        // 2a. Try Peaceful Invite on an adjacent non-rogue target if affordable & smart
+        const turnTag = isJa ? `第${(conquest.gameTime || 0) + 1}T` : `T${(conquest.gameTime || 0) + 1}`;
+
+        // 2a. Try Peaceful Invite on an adjacent neutral (hostile) target only when prestige & gold have healthy surplus — consumes 1 turn!
         const peacePick = adjacentFoes.find(item =>
-            item.node.status !== 'rogue' &&
-            (resources.socialCapital || 0) >= item.peaceCost.prestige &&
-            (resources.gold || 0) >= item.peaceCost.gold &&
-            (resources.teaLeaves || 0) >= item.peaceCost.tea &&
-            (item.chance < 0.68 || (resources.socialCapital || 0) >= item.peaceCost.prestige + 25)
+            item.node.status === 'hostile' &&
+            (resources.socialCapital || 0) >= item.peaceCost.prestige + 20 &&
+            (resources.gold || 0) >= item.peaceCost.gold + 30 &&
+            (resources.teaLeaves || 0) >= item.peaceCost.tea
         );
         if (peacePick) {
             const pName = getShortProvinceName(peacePick.node, language);
-            setCouncilStatus(isJa ? `🕊️ 陰陽評議会：「${pName}」へ帰順勧告を実施！` : `🕊️ Omyo Council: Peacefully inviting ${pName}!`);
-            handlePeacefulInvite(peacePick.node);
+            setCouncilStatus(isJa ? `🕊️ [${turnTag}] 陰陽評議会：「${pName}」へ帰順勧告 → 次ターンへ` : `🕊️ [${turnTag}] Omyo Council: Peacefully invited ${pName} → End Turn`);
+            councilLossesRef.current = 0;
+            handlePeacefulInvite(peacePick.node, { endTurnAfter: true });
             return;
         }
 
-        // 2b. Try Auto-Resolve Invasion on the best 1-hop target from current Base
+        // 2b. Simulate a REAL stat-based battle on the best 1-hop target from current Base — ALWAYS consumes 1 turn!
         if (placedUnits.length >= 5 && adjacentFoes.length > 0) {
             const best = adjacentFoes[0];
             const canAffordMarch = (resources.koku || 0) >= best.invCost.koku && (resources.gold || 0) >= best.invCost.gold;
-            const highStockpile = (resources.koku || 0) >= best.invCost.koku + 140 && (resources.gold || 0) >= best.invCost.gold + 60;
-            if (canAffordMarch && (best.chance >= 0.50 || highStockpile)) {
+            if (canAffordMarch) {
                 const pName = getShortProvinceName(best.node, language);
-                setCouncilStatus(isJa
-                    ? `⚔️ 陰陽評議会：「${pName}」へ進軍！（勝率 ${Math.round(best.chance * 100)}%）`
-                    : `⚔️ Omyo Council: Marching on ${pName} (${Math.round(best.chance * 100)}% win)!`);
-                handleInvasion(best.node);
-                return;
+                const res = handleInvasion(best.node, { endTurnAfter: true, silentToast: true });
+                if (res?.ok) {
+                    if (res.isVictory) {
+                        councilLossesRef.current = 0;
+                        setCouncilStatus(isJa
+                            ? `⚔️ [${turnTag}] 模擬合戦・勝利（${res.sim.rounds}巡・生存${res.sim.playerSurvivors}/5）→「${pName}」制圧！`
+                            : `⚔️ [${turnTag}] Sim Battle WON (${res.sim.rounds}r · ${res.sim.playerSurvivors}/5 alive) → Captured ${pName}!`);
+                    } else {
+                        councilLossesRef.current += 1;
+                        setCouncilStatus(isJa
+                            ? `💥 [${turnTag}] 模擬合戦・敗北（${res.sim.rounds}巡・敵残存${res.sim.enemySurvivors}/5）→「${pName}」で撤退 (${councilLossesRef.current}/3)`
+                            : `💥 [${turnTag}] Sim Battle LOST (${res.sim.rounds}r · ${res.sim.enemySurvivors}/5 foes left) at ${pName} (${councilLossesRef.current}/3)`);
+                    }
+                    return;
+                }
             }
         }
 
-        // 3. If Base has NO 1-hop enemy neighbors, march Base 1 node toward the nearest frontier!
+        // 3. If Base has NO 1-hop enemy neighbors, march Base 1 node toward the nearest frontier (consumes 1 turn)!
         if (adjacentFoes.length === 0 && generalNodeId && onEndTurn) {
             const nextStep = getShortestPathNextStep(
                 generalNodeId,
@@ -968,7 +1083,7 @@ const ConquestMapPhase = ({
             );
             if (nextStep && getNodeStatus(nextStep) === 'owned') {
                 const pName = getShortProvinceName(nextStep, language);
-                setCouncilStatus(isJa ? `🐎 陰陽評議会：前線へ向けて本陣を「${pName}」へ1マス移動！` : `🐎 Omyo Council: Moving Base 1 step to ${pName} toward frontier!`);
+                setCouncilStatus(isJa ? `🐎 [${turnTag}] 陰陽評議会：前線へ向けて本陣を「${pName}」へ1マス前進！` : `🐎 [${turnTag}] Omyo Council: Stepping Base 1 node to ${pName}!`);
                 triggerSound('cozy');
                 setSelectedNode(null);
                 onEndTurn({ generalMoveTo: nextStep });
@@ -982,8 +1097,8 @@ const ConquestMapPhase = ({
             setSelectedNode(null);
             const res = onEndTurn() || {};
             setCouncilStatus(isJa
-                ? `🏛️ 陰陽評議会：次ターンへ進行（+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 +${res.prestigeIncome || 0}✨）`
-                : `🏛️ Omyo Council: Advanced turn (+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 +${res.prestigeIncome || 0}✨)`);
+                ? `🏛️ [${turnTag}] 陰陽評議会：兵糧補給・次ターンへ（+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙）`
+                : `🏛️ [${turnTag}] Omyo Council: Resupplying → Next Turn (+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙)`);
         }
     };
 
@@ -1635,10 +1750,11 @@ const ConquestMapPhase = ({
                                             <button
                                                 onClick={() => {
                                                     triggerSound('click');
+                                                    councilLossesRef.current = 0;
                                                     setAutoCouncilActive(v => {
                                                         const next = !v;
                                                         setCouncilStatus(next
-                                                            ? (isJa ? '🏛️ 陰陽評議会・自動進行を開始！' : '🏛️ Omyo Council Auto-Progress started!')
+                                                            ? (isJa ? '🏛️ 陰陽評議会・自動進行を開始！（1ターン1行動・実戦力シミュレーション）' : '🏛️ Omyo Council Auto-Progress started! (1 action/turn · stat-based battle sim)')
                                                             : '');
                                                         return next;
                                                     });
@@ -2530,9 +2646,9 @@ const ConquestMapPhase = ({
                                     {/* Compact Tactical Battle Difficulty & Omyo Analysis Card */}
                                     {hasFullSquad && (() => {
                                         const nodeTier = getEffectiveTier(liveNode);
-                                        const estEnemyLv = liveStatus === 'rogue'
-                                            ? Math.max(2, (conquest.rogueLevels?.[liveNode.id] || nodeTier) + 1)
-                                            : Math.max(1, Math.round(nodeTier * 1.25));
+                                        const enemyScaling = getProvinceEnemyScaling(liveNode, conquest);
+                                        const estEnemyLv = enemyScaling.enemyLevel;
+                                        const simPrev = simPreviewCache[liveNode.id] || null;
                                         const myAvgLv = placedUnits.reduce((s, u) => s + (heroStats[u.mbti]?.level || 1), 0) / Math.max(1, placedUnits.length);
                                         const lvDiff = myAvgLv - estEnemyLv;
                                         const isCoalition = Boolean(conquest.coalitionActive && liveStatus.startsWith('ai_'));
@@ -2579,6 +2695,11 @@ const ConquestMapPhase = ({
                                                     <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${lvDiff <= -1.5 ? 'border-rose-400 text-rose-200' : lvDiff >= 0.5 ? 'border-emerald-400 text-emerald-200' : 'border-slate-600 text-slate-200'}`}>
                                                         ⭐ {isJa ? `平均Lv.${myAvgLv.toFixed(1)} vs 敵Lv.${estEnemyLv}` : `Squad Lv.${myAvgLv.toFixed(1)} vs Enemy Lv.${estEnemyLv}`}
                                                     </span>
+                                                    {simPrev && (
+                                                        <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${simPrev.playerPower >= simPrev.enemyPower ? 'border-emerald-400/70 text-emerald-200' : 'border-rose-400/70 text-rose-200'}`}>
+                                                            ⚔️ {isJa ? `戦力 ${simPrev.playerPower} vs ${simPrev.enemyPower}` : `PWR ${simPrev.playerPower} vs ${simPrev.enemyPower}`}
+                                                        </span>
+                                                    )}
                                                     {isCoalition && (
                                                         <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-400 text-red-200">
                                                             ⚠️ {isJa ? '包囲網' : 'Coalition'}

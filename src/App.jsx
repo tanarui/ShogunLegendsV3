@@ -15,12 +15,13 @@ import {
 import { generateFactorReturns, applyFactorReturns, createInitialOmyoState, advanceOmyoTurn, getRegimeDisplayName, getNodeEffectiveReturns, evaluateSquadFieldFit } from './modules/factorReturns.js';
 import { saveProfile, loadProfile, clearProfile, hasProfile, getProfileHashcode, encodeTeamHashcode, loadTeamByHashcode, getRelationScore, getRelationKey } from './modules/profile.js';
 import { calculateTurnIncome, computeCastleAdjacencyBonuses, grantHeroExp } from './modules/economy.js';
+import { buildProvinceEnemyUnits } from './modules/battleSimulator.js';
 import { resolveInvasion } from './modules/defense.js';
 import { shuffleArray, getRoleColor, getWaBonus, getFactorScoresFromMBTI } from './utils/gameUtils.js';
 import { createUnit, getEffectiveStats } from './utils/unitUtils.js';
 import { startChallengeMode as buildChallengeMode, startHellMode as buildHellMode } from './utils/challengeMode.js';
 import { canPlace, getRotatedPoints } from './utils/gridUtils.js';
-import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS, COMMONER_RANDOM_NAMES, COMMONER_ROLE_PREFIX } from './data/gameData.js';
+import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS } from './data/gameData.js';
 import { MAP_NODES, getProvinceName, generateRandomizedNodeTiers, getNodeTier, areNodesAdjacent, getShortestPathNextStep } from './data/mapData.js';
 import { SamuraiSprite } from './components/SamuraiArt.jsx';
 import { getKidRegimeDesc } from './data/kidFriendly.js';
@@ -393,24 +394,6 @@ export default function ShogunLegendsV3() {
     const fallbackAll = shuffleArray(PLAYABLE_HERO_KEYS.filter(k => !playerSet.has(k) && !preferred.includes(k) && !fallbackDaimyos.includes(k)));
     const combined = [...preferred, ...fallbackDaimyos, ...fallbackAll];
     return combined.slice(0, 5);
-  };
-
-  // Assign randomized common Japanese names to generic commoner army units (red unattended provinces)
-  const attachRandomCommonerNames = (enemyUnits) => {
-    const pickedNames = shuffleArray([...COMMONER_RANDOM_NAMES]);
-    return enemyUnits.map((u, idx) => {
-      if (!u?.mbti?.startsWith('COMMONER_')) return u;
-      const nm = pickedNames[idx % pickedNames.length];
-      const pref = COMMONER_ROLE_PREFIX[u.mbti] || { en: 'Ashigaru', ja: '足軽' };
-      return {
-        ...u,
-        name: `${pref.en} ${nm.en}`,
-        customName: `${pref.en} ${nm.en}`,
-        customJaName: `${pref.ja}・${nm.ja}`,
-        customShortName: nm.en,
-        customShortJaName: nm.ja
-      };
-    });
   };
 
   // Recruit a Castle visitor or regional warrior into owned clan roster + availablePool
@@ -1342,41 +1325,14 @@ export default function ShogunLegendsV3() {
     // Build player squad with Hero Levels, Captain Level, Castle Adjacency, Wa, Compounded Omyo, and Field Omyo
     const myBattleUnits = buildPlayerBattleUnits(placedUnits, userMBTI, returns, true);
 
-    // Non-clone thematic enemy garrison:
-    // - Rogue provinces: tougher Sanzoku mountain bandits (Rat / Dirty Dog / Dirty Cat!)
-    // - Hostile (unattended red) provinces: Generic commoner garrison with random common names (NO heroes!)
-    // - Rival AI clans: Thematic rival clan heroes
-    const tier = getNodeTier(node, conquest.nodeTiers);
-    const isRogue = node.status === 'rogue';
-    const isHostileCommoner = (node.status || 'hostile') === 'hostile';
-    const rogueLv = conquest.rogueLevels?.[node.id] || Math.max(1, Math.min(6, tier));
-    const enemyLevel = isRogue ? Math.max(2, rogueLv + 1) : Math.max(1, Math.round(tier * 1.25));
-    const isCoalitionDefended = Boolean(!isRogue && conquest.coalitionActive && (node.status || '').startsWith('ai_'));
-    const statScale = isRogue
-      ? (0.98 + (rogueLv * 0.088))
-      : isHostileCommoner
-        ? (0.80 + (tier * 0.068))
-        : ((0.90 + (tier * 0.076)) * (isCoalitionDefended ? 1.13 : 1.0));
-
-    const enemyKeys = pickNonCloneEnemyKeys(node.status || 'hostile', placedUnits.map(u => u.mbti), true);
-    const rawEnemies = enemyKeys.map((k, i) => {
-      const heroFactorScores = getFactorScoresFromMBTI(k);
-      const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
-      const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, enemyLevel);
-
-      unit.maxHp = Math.max(20, Math.floor(unit.maxHp * statScale));
-      unit.currentHp = unit.maxHp;
-      unit.atk = Math.max(5, Math.floor(unit.atk * statScale));
-      unit.def = Math.max(0, Math.floor(unit.def * statScale));
-      // Prevent unfair Turn-1 double-AoE wipes on starter Tier 1–2 neutral castles before slow squads act!
-      if (isHostileCommoner && tier <= 2) {
-        unit.currentMp = Math.min(unit.currentMp, 15);
-      }
-
-      if (unit.role === 'Guardian') unit.isGuarding = true;
-      return unit;
+    // Non-clone thematic enemy garrison (shared with stat-based Battle Simulator so live & simulated fights match 100%!)
+    const { enemies, enemyKeys } = buildProvinceEnemyUnits({
+      node,
+      conquest,
+      returns,
+      playerSquadKeys: placedUnits.map(u => u.mbti),
+      deterministic: false
     });
-    const enemies = isHostileCommoner ? attachRandomCommonerNames(rawEnemies) : rawEnemies;
 
     const allUnits = [...myBattleUnits, ...enemies];
     setUnits(allUnits);
@@ -1503,9 +1459,26 @@ export default function ShogunLegendsV3() {
   };
 
   const handleEndTurn = (options = {}) => {
+    const baseNodes = options?.overrideNodes || conquest.nodes || [];
+    const baseAiBases = options?.overrideAiBases || conquest.aiBases || {};
+    const baseRogueLevels = options?.overrideRogueLevels || conquest.rogueLevels || {};
+    const baseOwnedTenure = options?.overrideOwnedTenure || conquest.ownedTenure || {};
+    const baseCaptainLevel = options?.overrideCaptainLevel ?? (conquest.captainLevel || 1);
+    const baseCaptainFatigue = options?.overrideCaptainFatigue ?? (conquest.captainFatigue || 0);
+    const baseStability = options?.overrideStability ?? (conquest.stability ?? 100);
+    const effectiveConquest = {
+      ...conquest,
+      nodes: baseNodes,
+      aiBases: baseAiBases,
+      rogueLevels: baseRogueLevels,
+      ownedTenure: baseOwnedTenure,
+      captainLevel: baseCaptainLevel,
+      captainFatigue: baseCaptainFatigue,
+      stability: baseStability
+    };
     const nextTurnNum = (conquest.gameTime || 0) + 2;
     const shrineCount = (castle.buildings || []).filter(b => b.type === 'Shrine').length;
-    const activeGeneralNodeId = options?.generalMoveTo || conquest.generalNodeId || (conquest.nodes || []).find(n => n.status === 'owned')?.id || null;
+    const activeGeneralNodeId = options?.generalMoveTo || conquest.generalNodeId || baseNodes.find(n => n.status === 'owned')?.id || null;
 
     // 1. Advance Compounding Omyo Factor Market & Squad Portfolio!
     const prevRegimeId = omyoState?.currentRegime?.id;
@@ -1514,7 +1487,7 @@ export default function ShogunLegendsV3() {
     const seasonChanged = nextOmyo.currentRegime?.id !== prevRegimeId ? nextOmyo.currentRegime : null;
 
     // 2. Calculate Turn Income (Provinces + Domestic Dev + Cozy Farms + Shrines + Edict + Compounded Omyo!)
-    const income = calculateTurnIncome(conquest, castle, nextOmyo);
+    const income = calculateTurnIncome(effectiveConquest, castle, nextOmyo);
     const { kokuIncome, goldIncome, teaIncome, prestigeIncome, ownedCount, taxRate, totalForts } = income;
 
     // 3. Cozy Castle Town Turn Refresh: ripen Rice Paddies & Tea Gardens, Sakura Gardens grow Wa, pick new Daily Visitor
@@ -1556,7 +1529,7 @@ export default function ShogunLegendsV3() {
     }));
 
     // 4. AI Factions: Expansion, AI-vs-AI Rival Wars, and Player Invasions!
-    let currentNodes = [...(conquest.nodes || [])];
+    let currentNodes = [...baseNodes];
     const nextDiplomacy = {
       ai_takeda: { ...(conquest.diplomacy?.ai_takeda || { goodwill: 10, truceTurns: 0 }) },
       ai_uesugi: { ...(conquest.diplomacy?.ai_uesugi || { goodwill: 15, truceTurns: 0 }) },
@@ -1610,8 +1583,8 @@ export default function ShogunLegendsV3() {
 
     let aiNotifications = [];
     let turnEvents = [];
-    let nextRogueLevels = { ...(conquest.rogueLevels || {}) };
-    let nextOwnedTenure = { ...(conquest.ownedTenure || {}) };
+    let nextRogueLevels = { ...baseRogueLevels };
+    let nextOwnedTenure = { ...baseOwnedTenure };
 
     if (options?.generalMoveTo) {
       const destName = getProvinceName(options.generalMoveTo, language);
@@ -1672,8 +1645,8 @@ export default function ShogunLegendsV3() {
     // Castles where Main General is NOT present can go rogue if Guard Captain is untrained / low level!
     const currentOwnedIds = currentNodes.filter(n => n.status === 'owned').map(n => n.id);
     if (currentOwnedIds.length > 1 && (conquest.gameTime || 0) >= 1) {
-      const capLv = conquest.captainLevel || 1;
-      const fatigue = conquest.captainFatigue || 0;
+      const capLv = baseCaptainLevel;
+      const fatigue = baseCaptainFatigue;
       const unattended = shuffleArray(currentOwnedIds.filter(id => id !== activeGeneralNodeId));
       for (const nodeId of unattended) {
         const fortLv = conquest.provinceDev?.[nodeId]?.forts || 0;
@@ -1713,7 +1686,7 @@ export default function ShogunLegendsV3() {
 
     // Allow AI clans to expand through T1-T5 immediately, unlocking T6-T7 after a few turns
     const maxAiTier = Math.min(7, 5 + Math.floor((conquest.gameTime || 0) / 2));
-    const nextAiBases = { ...(conquest.aiBases || {}) };
+    const nextAiBases = { ...baseAiBases };
 
     aiFactions.forEach(ai => {
       const clanName = getClanName(ai);
@@ -2001,15 +1974,24 @@ export default function ShogunLegendsV3() {
       });
     }
 
+    const resDelta = options?.resourceDelta || {};
     setResources(prev => ({
       ...prev,
-      koku: (prev.koku || 0) + kokuIncome,
-      gold: (prev.gold || 0) + goldIncome + raidGoldBonus,
-      teaLeaves: (prev.teaLeaves || 0) + teaIncome,
-      socialCapital: (prev.socialCapital || 0) + prestigeIncome
+      koku: Math.max(0, (prev.koku || 0) + (resDelta.koku || 0) + kokuIncome),
+      gold: Math.max(0, (prev.gold || 0) + (resDelta.gold || 0) + goldIncome + raidGoldBonus),
+      teaLeaves: Math.max(0, (prev.teaLeaves || 0) + (resDelta.teaLeaves || 0) + teaIncome),
+      socialCapital: Math.max(0, (prev.socialCapital || 0) + (resDelta.socialCapital || 0) + prestigeIncome)
     }));
 
     if (ownedCount >= MAP_NODES.length) {
+      setConquest(prev => ({
+        ...prev,
+        nodes: currentNodes,
+        generalNodeId: activeGeneralNodeId,
+        aiBases: nextAiBases,
+        ownedTenure: nextOwnedTenure,
+        rogueLevels: nextRogueLevels
+      }));
       setPhase('shogun_victory');
       return { kokuIncome, goldIncome: goldIncome + raidGoldBonus, prestigeIncome, ownedCount, taxRate, omyoReturn: nextOmyo.lastTurnPortfolioReturn, aiNotifications, turnEvents };
     }
@@ -2021,12 +2003,14 @@ export default function ShogunLegendsV3() {
       aiBases: nextAiBases,
       ownedTenure: nextOwnedTenure,
       rogueLevels: nextRogueLevels,
+      captainLevel: baseCaptainLevel,
+      captainFatigue: baseCaptainFatigue,
       diplomacy: nextDiplomacy,
       lastTurnCapturedIds,
       lastTurnLog: aiNotifications,
       pendingInvasion: triggeredInvasion,
       gameTime: (prev.gameTime || 0) + 1,
-      stability: Math.max(0, Math.min(100, (prev.stability ?? 100) + stabilityDelta)),
+      stability: Math.max(0, Math.min(100, baseStability + stabilityDelta)),
       coalitionActive: ownedCount >= 13 || prev.coalitionActive,
       omyojiAnnounced: prev.omyojiAnnounced || willUnlockOmyoji
     }));
