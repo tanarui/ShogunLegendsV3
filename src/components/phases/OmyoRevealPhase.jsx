@@ -215,7 +215,7 @@ const OmyoRevealPhase = ({
                     <div key={u.id} className="flex flex-col items-center w-1/5 text-center bg-slate-900/80 rounded-xl p-1.5 border border-slate-800">
                       <SamuraiSprite role={u.role} heroKey={u.mbti} isPlayer={false} size={42} flip={true} />
                       <span className="text-[10px] font-bold text-red-200 truncate w-full mt-0.5">
-                        {getShortHeroName(u.mbti, u.name, language)}
+                        {isJa && u.customShortJaName ? u.customShortJaName : (!isJa && u.customShortName) ? u.customShortName : getShortHeroName(u.mbti, u.name, language)}
                       </span>
                       <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
                         {boost.label}

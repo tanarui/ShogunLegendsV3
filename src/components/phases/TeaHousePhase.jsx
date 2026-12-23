@@ -551,8 +551,8 @@ const TeaHousePhase = ({
                 </div>
             )}
 
-            {/* LIVE COZY TATAMI TEA ROOM SCENE (Compact during playing so mobile fits cleanly!) */}
-            {stage !== 'playing' && (
+            {/* LIVE COZY TATAMI TEA ROOM SCENE (Shown in setup; integrated inside floating summary on result!) */}
+            {stage === 'setup' && (
                 <div className="w-full max-w-4xl mb-4">
                     <TeaRoomScene
                         hero1={activePair[0]}
@@ -710,7 +710,7 @@ const TeaHousePhase = ({
                                             {liveMult.toFixed(2)}×
                                         </span>
                                         {combo >= 2 && (
-                                            <span className="text-amber-300 font-black">{combo} COMBO</span>
+                                            <span className="text-amber-300 font-black">{isJa ? `${combo}連鎖` : `${combo} COMBO`}</span>
                                         )}
                                     </div>
                                 </div>
@@ -720,7 +720,7 @@ const TeaHousePhase = ({
                                 <div className="text-right font-mono">
                                     <div className="text-[9px] text-slate-400 uppercase font-bold">{isJa ? 'のこり時間' : 'Time'}</div>
                                     <div className={`text-base font-black leading-none ${timeLeft <= 4 ? 'text-amber-300 animate-pulse' : 'text-emerald-300'}`}>
-                                        {Math.ceil(timeLeft)}s
+                                        {Math.ceil(timeLeft)}{isJa ? '秒' : 's'}
                                     </div>
                                 </div>
                                 <button
@@ -847,75 +847,106 @@ const TeaHousePhase = ({
                 );
             })()}
 
-            {/* STAGE 3: COZY RESULT CARD */}
-            {stage === 'result' && result && (
-                <div className={`bg-slate-900/95 p-5 rounded-2xl border-2 text-center max-w-lg w-full space-y-3 shadow-2xl ${result.rankInfo.cls}`}>
-                    <div className="text-xs font-black uppercase tracking-widest text-slate-300">
-                        {getBlendName(result.blend)} · {result.finalScore} pt · {result.finalMult.toFixed(2)}×
-                    </div>
-                    <div className="flex items-center justify-center gap-2 text-xl font-black text-amber-300">
-                        <span className="text-2xl">{result.rankInfo.badge}</span> {result.rankInfo.title}
-                    </div>
-                    <div className="flex flex-wrap justify-center gap-2 text-[11px] text-slate-300 font-bold">
-                        <span>{isJa ? `最大連鎖：${result.bestChain}` : `Best Chain: ${result.bestChain}`}</span>
-                        <span>·</span>
-                        <span>{isJa ? `絶品茶筅：${result.perfectWhisks}回` : `Perfect Whisks: ${result.perfectWhisks}`}</span>
-                    </div>
-                    {result.luckEvents.length > 0 && (
-                        <div className="flex flex-wrap justify-center gap-1.5">
-                            {result.luckEvents.slice(0, 4).map((ev, i) => (
-                                <span key={i} className="px-2 py-0.5 rounded-full bg-amber-950/80 border border-amber-400/50 text-[10px] font-bold text-amber-200">
-                                    {ev}
-                                </span>
-                            ))}
-                        </div>
-                    )}
-                    <div className="flex flex-wrap justify-center gap-2 text-xs font-mono">
-                        <span className="bg-emerald-950/80 border border-emerald-400/50 px-3 py-1 rounded-full text-emerald-300 font-bold">
-                            {isJa
-                                ? `❤️ 絆 +${result.waGain}（${result.newScore}/100${result.newScore >= 61 ? ' 🤝連携可' : ''}）`
-                                : `❤️ +${result.waGain} (${result.newScore}/100${result.newScore >= 61 ? ' 🤝 COMBO!' : ''})`}
-                        </span>
-                        <span className="bg-pink-950/80 border border-pink-400/50 px-3 py-1 rounded-full text-pink-300 font-bold">
-                            +{result.prestigeGain} ✨{isJa ? ' 威信' : ' Sparkles'}
-                        </span>
-                        {result.expGain > 0 && (
-                            <span className="bg-purple-950/80 border border-purple-400/50 px-3 py-1 rounded-full text-purple-300 font-bold">
-                                +{result.expGain} ⭐ {isJa ? '経験値' : 'EXP each'}
-                            </span>
-                        )}
-                        {result.goldGain > 0 && (
-                            <span className="bg-yellow-950/80 border border-yellow-400/50 px-3 py-1 rounded-full text-yellow-300 font-bold">
-                                +{result.goldGain} 🪙
-                            </span>
-                        )}
-                        {result.teaGain > 0 && (
-                            <span className="bg-green-950/80 border border-green-400/50 px-3 py-1 rounded-full text-green-300 font-bold">
-                                +{result.teaGain} 🍵
-                            </span>
-                        )}
-                        {result.stabilityGain > 0 && (
-                            <span className="bg-amber-950/80 border border-amber-400/50 px-3 py-1 rounded-full text-amber-300 font-bold">
-                                +{result.stabilityGain}% 😊 {isJa ? '民心' : 'Happy'}
-                            </span>
-                        )}
-                    </div>
-                    {result.levelUps && result.levelUps.length > 0 && (
-                        <div className="text-xs text-amber-300 font-black animate-pulse">
-                            🎉 {isJa ? 'レベルアップ：' : 'LEVEL UP: '}
-                            {result.levelUps.map(l => `${getHeroName(l.mbti, language)} Lv.${l.newLevel}！`).join(' · ')}
-                        </div>
-                    )}
-                    <div className="flex justify-center gap-3 pt-1">
-                        <button onClick={() => { setResult(null); setStage('setup'); }} className="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-full font-bold text-sm text-white flex items-center gap-1.5">
-                            <CheckCircle2 size={15} /> {isJa ? 'もう一服点てる' : 'Play Another Cup!'}
-                        </button>
-                        <button onClick={() => setPhase('economy')} className="bg-slate-700 hover:bg-slate-600 px-5 py-2 rounded-full font-bold text-sm text-white">
-                            {isJa ? '城下町へ戻る' : 'Back to Village'}
-                        </button>
-                    </div>
-                </div>
-            )}
+            {/* STAGE 3: FLOATING PERFORMANCE SUMMARY OVERLAY */}
+            <AnimatePresence>
+                {stage === 'result' && result && (() => {
+                    const liveBanter = getTeaBanter(result.pair[0], result.pair[1], language);
+                    const grade = result.finalScore >= 420
+                        ? { g: isJa ? '極' : 'S+', stars: '★★★', title: isJa ? '利休の極み・神業つむ茶！' : 'Legendary Tea Master!', cls: 'border-yellow-300' }
+                        : result.finalScore >= 260
+                            ? { g: isJa ? '優' : 'S', stars: '★★★', title: isJa ? '黄金泡・見事な点前！' : 'Golden Foam Virtuoso!', cls: 'border-emerald-400' }
+                            : result.finalScore >= 140
+                                ? { g: isJa ? '良' : 'A', stars: '★★☆', title: isJa ? '香り豊かな極上の一服' : 'Smooth & Fragrant Brew', cls: 'border-sky-400' }
+                                : { g: isJa ? '和' : 'B', stars: '★☆☆', title: isJa ? 'のんびり癒やしの一服' : 'Chill Cozy Sip', cls: 'border-amber-400/75' };
+                    return (
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+                        >
+                            <motion.div
+                                initial={{ y: 30, scale: 0.9, opacity: 0 }}
+                                animate={{ y: 0, scale: 1, opacity: 1 }}
+                                exit={{ y: 16, scale: 0.94, opacity: 0 }}
+                                className={`bg-slate-900/95 p-4 sm:p-5 rounded-3xl border-2 text-center max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-3 shadow-2xl ${grade.cls}`}
+                            >
+                                <div className="flex items-center gap-3 bg-black/40 rounded-2xl p-3 border border-white/10 text-left">
+                                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-yellow-300 via-amber-400 to-emerald-400 text-black flex flex-col items-center justify-center shrink-0 border-2 border-white">
+                                        <span className="text-2xl font-black leading-none">{grade.g}</span>
+                                        <span className="text-[9px] font-black">{grade.stars}</span>
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                                            {getBlendName(result.blend)} · {result.finalScore} pt · {result.finalMult.toFixed(2)}×
+                                        </div>
+                                        <div className="text-lg font-black text-amber-300 leading-tight">{grade.title}</div>
+                                        <div className="flex flex-wrap gap-2 text-[10px] text-slate-300 font-bold mt-0.5">
+                                            <span>{isJa ? `最大連鎖：${result.bestChain}` : `Best Chain: ${result.bestChain}`}</span>
+                                            <span>·</span>
+                                            <span>{isJa ? `絶品茶筅：${result.perfectWhisks}回` : `Perfect Whisks: ${result.perfectWhisks}`}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <TeaRoomScene
+                                    hero1={result.pair[0]}
+                                    hero2={result.pair[1]}
+                                    banter={liveBanter}
+                                    isWhisking={false}
+                                    blendIcon={result.blend.icon}
+                                    language={language}
+                                />
+
+                                <div className="flex flex-wrap justify-center gap-1.5 text-xs font-mono">
+                                    <span className="bg-emerald-950/80 border border-emerald-400/50 px-2.5 py-1 rounded-full text-emerald-300 font-bold">
+                                        {isJa
+                                            ? `❤️ 絆 +${result.waGain}（${result.newScore}/100${result.newScore >= 61 ? ' 🤝連携可' : ''}）`
+                                            : `❤️ +${result.waGain} (${result.newScore}/100${result.newScore >= 61 ? ' 🤝 COMBO!' : ''})`}
+                                    </span>
+                                    <span className="bg-pink-950/80 border border-pink-400/50 px-2.5 py-1 rounded-full text-pink-300 font-bold">
+                                        +{result.prestigeGain} ✨{isJa ? ' 威信' : ' Sparkles'}
+                                    </span>
+                                    {result.expGain > 0 && (
+                                        <span className="bg-purple-950/80 border border-purple-400/50 px-2.5 py-1 rounded-full text-purple-300 font-bold">
+                                            +{result.expGain} ⭐ {isJa ? '経験値' : 'EXP each'}
+                                        </span>
+                                    )}
+                                    {result.goldGain > 0 && (
+                                        <span className="bg-yellow-950/80 border border-yellow-400/50 px-2.5 py-1 rounded-full text-yellow-300 font-bold">
+                                            +{result.goldGain} 🪙
+                                        </span>
+                                    )}
+                                    {result.teaGain > 0 && (
+                                        <span className="bg-green-950/80 border border-green-400/50 px-2.5 py-1 rounded-full text-green-300 font-bold">
+                                            +{result.teaGain} 🍵
+                                        </span>
+                                    )}
+                                    {result.stabilityGain > 0 && (
+                                        <span className="bg-amber-950/80 border border-amber-400/50 px-2.5 py-1 rounded-full text-amber-300 font-bold">
+                                            +{result.stabilityGain}% 😊 {isJa ? '民心' : 'Happy'}
+                                        </span>
+                                    )}
+                                </div>
+                                {result.levelUps && result.levelUps.length > 0 && (
+                                    <div className="text-xs text-amber-300 font-black animate-pulse">
+                                        🎉 {isJa ? 'レベルアップ：' : 'LEVEL UP: '}
+                                        {result.levelUps.map(l => `${getHeroName(l.mbti, language)} Lv.${l.newLevel}！`).join(' · ')}
+                                    </div>
+                                )}
+                                <div className="flex justify-center gap-2.5 pt-1">
+                                    <button onClick={() => { setResult(null); setStage('setup'); }} className="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-full font-bold text-sm text-white flex items-center gap-1.5">
+                                        <CheckCircle2 size={15} /> {isJa ? 'もう一服点てる' : 'Play Another Cup!'}
+                                    </button>
+                                    <button onClick={() => setPhase('economy')} className="bg-slate-700 hover:bg-slate-600 px-5 py-2 rounded-full font-bold text-sm text-white">
+                                        {isJa ? '城下町へ戻る' : 'Back to Village'}
+                                    </button>
+                                </div>
+                            </motion.div>
+                        </motion.div>
+                    );
+                })()}
+            </AnimatePresence>
 
             </div>
         </div>

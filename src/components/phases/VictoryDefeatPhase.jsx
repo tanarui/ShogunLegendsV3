@@ -122,7 +122,7 @@ const VictoryDefeatPhase = ({
                       {u.mbti ? getHeroName(u.mbti, language) : u.name}
                       <span className="text-[10px] font-mono bg-amber-900/70 text-amber-300 px-1.5 py-0.5 rounded">Lv.{st.level}</span>
                       {u.isDead && <span className="text-[9px] bg-slate-700 text-slate-300 px-1.5 py-0.5 rounded-full">{isJa ? '💤 離脱' : '💤 KO'}</span>}
-                      {didLevelUp && <span className="text-[10px] bg-amber-400 text-black font-black px-1.5 py-0.5 rounded-full animate-bounce">⬆️ UP!</span>}
+                      {didLevelUp && <span className="text-[10px] bg-amber-400 text-black font-black px-1.5 py-0.5 rounded-full animate-bounce">{isJa ? '⬆️ 昇格!' : '⬆️ UP!'}</span>}
                     </span>
                     <span className="text-red-300 font-mono font-bold shrink-0">{u.totalDmgDealt || 0} {isJa ? '与ダメ' : 'DMG'}</span>
                   </div>
@@ -131,7 +131,7 @@ const VictoryDefeatPhase = ({
                       <div className="flex-1 min-w-[90px] h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
                         <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-amber-400" style={{ width: `${Math.max(pct, (st.exp || 0) > 0 ? 4 : 0)}%` }} />
                       </div>
-                      <span className="text-[10px] font-mono text-purple-300 shrink-0">{st.exp || 0}/{nextNeed} EXP</span>
+                      <span className="text-[10px] font-mono text-purple-300 shrink-0">{st.exp || 0}/{nextNeed} {isJa ? '経験値' : 'EXP'}</span>
                     </div>
                   )}
                 </div>

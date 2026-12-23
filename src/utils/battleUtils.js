@@ -19,6 +19,8 @@ export const getSkillTargetMode = (skillName) => {
         case "Azai Blessing":
         case "Graceful Prayer":
         case "Bandit Barricade":
+        case "Wooden Wall":
+        case "Field Ration":
             return 'all_allies';
         case "Great Peace":
         case "Kamakura Law":
@@ -190,6 +192,18 @@ export const estimateSkillPreview = (attacker, target, allUnits = [], lang = 'en
         const mult = skillName === "Life-Giving Sword" ? 1.5 : 0.9;
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: mult, isSkill: true, deterministic: true }).damage;
         extraTag = isJa ? ' ⚡気絶' : ' ⚡STUN';
+    } else if (skillName === "Mountain Cleave") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.75, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Shadow Snatch") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.6, ignoreDefRatio: 0.5, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Rockfall Smash") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.55, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Ashigaru Charge") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.45, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Pike Volley") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4, isSkill: true, deterministic: true }).damage;
+    } else if (skillName === "Quick Thrust") {
+        dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.35, isSkill: true, deterministic: true }).damage;
     } else {
         dmg = calculateDamage(attacker, target, allUnits, { multiplier: 1.4, isSkill: true, deterministic: true }).damage;
     }

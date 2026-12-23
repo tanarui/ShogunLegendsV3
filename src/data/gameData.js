@@ -55,20 +55,47 @@ export const CHARACTERS = {
   ESFJ_2: { name: "Katakura Kojuro", title: "Right Eye of Date", role: "Guardian", rank: 'B', tierTag: 'warrior', clan: 'Hojo', mbtiType: 'ESFJ', shape: 'B_CORNER', hp: 98, mp: 50, atk: 29, def: 14, spd: 12, skillName: "Shield of Sendai", skillCost: 22, desc: "Heal Ally 45+ HP & DEF +6.", type: "single", heroId: 'u', quote: "A steady retainer catches every storm before his lord feels rain." },
   INFP_2: { name: "Hosokawa Gracia", title: "Steadfast Spirit", role: "Tactician", rank: 'B', tierTag: 'warrior', clan: 'Independent', mbtiType: 'INFP', shape: 'B_LINE', hp: 82, mp: 85, atk: 23, def: 11, spd: 13, skillName: "Graceful Prayer", skillCost: 30, desc: "Heal Party HP & +18 MP.", type: "aoe", heroId: 'v', quote: "Grace and serenity outlast every tempest." },
 
-  // SANZOKU (ROGUE MOUNTAIN BANDITS — spawn in rebellious/unattended rogue provinces!)
-  SANZOKU_1: { name: "Bandit Chief Onikuma", title: "Sanzoku Boss", role: "Warlord", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ESTP', spriteAlias: 'ESTP_2', shape: 'A_T', hp: 84, mp: 35, atk: 56, def: 11, spd: 12, skillName: "Mountain Cleave", skillCost: 22, desc: "1.75x Savage Strike.", type: "single", heroId: 'S1', quote: "No lord rules these hills — hand over your rice!" },
-  SANZOKU_2: { name: "Ronin Kurogane", title: "Iron Outlaw", role: "Guardian", rank: 'B', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ESTJ', spriteAlias: 'ESTJ_2', shape: 'A_SQUARE', hp: 102, mp: 30, atk: 30, def: 15, spd: 11, skillName: "Bandit Barricade", skillCost: 20, desc: "Party DEF +5 & Guard.", type: "aoe", heroId: 'S2', quote: "Your Guard Captain couldn't hold this pass!" },
-  SANZOKU_3: { name: "Raider Hayate", title: "Night Ambush", role: "Duelist", rank: 'B', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ISTP', spriteAlias: 'ISFP_2', shape: 'B_LINE', hp: 78, mp: 35, atk: 42, def: 9, spd: 19, skillName: "Shadow Snatch", skillCost: 20, desc: "1.6x Strike ignoring 50% DEF.", type: "single", heroId: 'S3', quote: "Strike from the fog and vanish!" },
-  SANZOKU_4: { name: "Brute Iwakudaki", title: "Boulder Crusher", role: "Guardian", rank: 'B', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'INTJ', spriteAlias: 'ESFJ_2', shape: 'B_CORNER', hp: 104, mp: 35, atk: 34, def: 14, spd: 10, skillName: "Rockfall Smash", skillCost: 22, desc: "Heavy Smash + Self DEF +8.", type: "single", heroId: 'S4', quote: "Smash their gates, keep the gold!" },
-  SANZOKU_5: { name: "Bandit Mystic Karasu", title: "Mountain Hexer", role: "Tactician", rank: 'B', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ENTP', spriteAlias: 'ENTP_2', shape: 'B_LINE', hp: 80, mp: 65, atk: 28, def: 10, spd: 14, skillName: "Wildfire Ambush", skillCost: 28, desc: "Fire DMG to ALL enemies.", type: "aoe", heroId: 'S5', quote: "Smoke in the pines — our fortress now!" },
+  // SANZOKU (ROGUE MOUNTAIN BANDITS — tougher than commoner garrison squads, with Rat / Dirty Dog / Dirty Cat avatars!)
+  SANZOKU_1: { name: "Bandit Chief Onikuma", title: "Sanzoku Rat Boss", role: "Warlord", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ESTP', spriteAlias: 'SANZOKU_RAT', shape: 'A_T', hp: 98, mp: 40, atk: 64, def: 14, spd: 13, skillName: "Mountain Cleave", skillCost: 22, desc: "1.75x Savage Strike.", type: "single", heroId: 'S1', quote: "No lord rules these hills — hand over your rice!" },
+  SANZOKU_2: { name: "Outlaw Kurogane", title: "Dirty Dog Guard", role: "Guardian", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ESTJ', spriteAlias: 'SANZOKU_DOG', shape: 'A_SQUARE', hp: 118, mp: 35, atk: 38, def: 18, spd: 12, skillName: "Bandit Barricade", skillCost: 20, desc: "Party DEF +5 & Guard.", type: "aoe", heroId: 'S2', quote: "Your Guard Captain couldn't hold this pass!" },
+  SANZOKU_3: { name: "Raider Hayate", title: "Alley Cat Rogue", role: "Duelist", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ISTP', spriteAlias: 'SANZOKU_CAT', shape: 'B_LINE', hp: 92, mp: 40, atk: 52, def: 12, spd: 20, skillName: "Shadow Snatch", skillCost: 20, desc: "1.6x Strike ignoring 50% DEF.", type: "single", heroId: 'S3', quote: "Strike from the fog and vanish!" },
+  SANZOKU_4: { name: "Brute Iwakudaki", title: "Stray Hound Brute", role: "Guardian", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'INTJ', spriteAlias: 'SANZOKU_DOG', shape: 'B_CORNER', hp: 120, mp: 40, atk: 44, def: 17, spd: 12, skillName: "Rockfall Smash", skillCost: 22, desc: "Heavy Smash + Self DEF +8.", type: "single", heroId: 'S4', quote: "Smash their gates, keep the gold!" },
+  SANZOKU_5: { name: "Bandit Hexer Karasu", title: "Alley Cat Hexer", role: "Tactician", rank: 'A', tierTag: 'bandit', clan: 'Sanzoku', mbtiType: 'ENTP', spriteAlias: 'SANZOKU_CAT', shape: 'B_LINE', hp: 94, mp: 75, atk: 36, def: 13, spd: 15, skillName: "Wildfire Ambush", skillCost: 28, desc: "Fire DMG to ALL enemies.", type: "aoe", heroId: 'S5', quote: "Smoke in the pines — our fortress now!" },
+
+  // GENERIC COMMONER GARRISON ARMY (spawns on unattended/independent red provinces with random common names!)
+  COMMONER_1: { name: "Ashigaru Captain", title: "Local Garrison", role: "Warlord", rank: 'B', tierTag: 'commoner', clan: 'Commoner', mbtiType: 'ESTJ', spriteAlias: 'DEFAULT', shape: 'B_LINE', hp: 66, mp: 30, atk: 44, def: 9, spd: 10, skillName: "Ashigaru Charge", skillCost: 22, desc: "1.45x Spear Strike.", type: "single", heroId: 'C1', quote: "Hold the village gate!" },
+  COMMONER_2: { name: "Shield Footman", title: "Town Watch", role: "Guardian", rank: 'B', tierTag: 'commoner', clan: 'Commoner', mbtiType: 'ISTJ', spriteAlias: 'DEFAULT', shape: 'B_CORNER', hp: 82, mp: 25, atk: 24, def: 12, spd: 9, skillName: "Wooden Wall", skillCost: 20, desc: "Party DEF +4 & Guard.", type: "aoe", heroId: 'C2', quote: "Raise the wooden shields!" },
+  COMMONER_3: { name: "Village Scout", title: "Local Militia", role: "Duelist", rank: 'B', tierTag: 'commoner', clan: 'Commoner', mbtiType: 'ISTP', spriteAlias: 'DEFAULT', shape: 'B_LINE', hp: 64, mp: 25, atk: 34, def: 7, spd: 15, skillName: "Quick Thrust", skillCost: 20, desc: "1.35x Fast Strike.", type: "single", heroId: 'C3', quote: "Spotted 'em on the road!" },
+  COMMONER_4: { name: "Spear Levy", title: "Province Levy", role: "Warlord", rank: 'B', tierTag: 'commoner', clan: 'Commoner', mbtiType: 'ESTP', spriteAlias: 'DEFAULT', shape: 'B_LINE', hp: 74, mp: 25, atk: 38, def: 10, spd: 11, skillName: "Pike Volley", skillCost: 22, desc: "1.4x Spear Thrust.", type: "single", heroId: 'C4', quote: "Form up the pikes!" },
+  COMMONER_5: { name: "Field Scribe", title: "Town Steward", role: "Tactician", rank: 'B', tierTag: 'commoner', clan: 'Commoner', mbtiType: 'ISFJ', spriteAlias: 'DEFAULT', shape: 'B_CORNER', hp: 64, mp: 50, atk: 20, def: 8, spd: 11, skillName: "Field Ration", skillCost: 26, desc: "Heal Party 18+ HP.", type: "aoe", heroId: 'C5', quote: "Pass out the rice balls!" },
 
   // HELL MODE CHARACTERS
   TRUMP: { name: "Donald Trump", title: "The Leader", role: "Warlord", rank: 'S', tierTag: 'boss', clan: 'Boss', mbtiType: 'ENTJ', shape: 'S_CROSS', hp: 200, mp: 100, atk: 100, def: 30, spd: 15, skillName: "Make America Great Again", skillCost: 40, desc: "40 DMG to ALL enemies, Heal Self 30 HP.", type: "aoe", heroId: 'Z' },
   DROID: { name: "Droid", title: "Protector", role: "Guardian", rank: 'A', tierTag: 'boss', clan: 'Boss', mbtiType: 'ISTJ', shape: 'A_SQUARE', hp: 100, mp: 30, atk: 40, def: 20, spd: 12, skillName: "Guard Protocol", skillCost: 0, desc: "Passive: Guards attacks on Trump.", type: "passive", heroId: 'Y' },
 };
 
-// All playable hero keys (excludes Hell Mode bosses & Sanzoku bandits)
-export const PLAYABLE_HERO_KEYS = Object.keys(CHARACTERS).filter(k => k !== 'TRUMP' && k !== 'DROID' && !k.startsWith('SANZOKU_'));
+// Random common Japanese peasant/soldier names for unattended (red) province generic armies
+export const COMMONER_RANDOM_NAMES = [
+  { en: 'Taro', ja: '太郎' }, { en: 'Jiro', ja: '次郎' }, { en: 'Saburo', ja: '三郎' }, { en: 'Goro', ja: '五郎' },
+  { en: 'Heisuke', ja: '平助' }, { en: 'Gonbei', ja: '権兵衛' }, { en: 'Yosuke', ja: '与助' }, { en: 'Matasuke', ja: '又助' },
+  { en: 'Kichizo', ja: '吉蔵' }, { en: 'Shichibei', ja: '七兵衛' }, { en: 'Tomekichi', ja: '留吉' }, { en: 'Sukezo', ja: '助蔵' },
+  { en: 'Chobei', ja: '長兵衛' }, { en: 'Hachiro', ja: '八郎' }, { en: 'Mosuke', ja: '茂助' }, { en: 'Rokuro', ja: '六郎' },
+  { en: 'Katsuzo', ja: '勝蔵' }, { en: 'Genzo', ja: '源蔵' }, { en: 'Tasuke', ja: '太助' }, { en: 'Shinpei', ja: '新平' },
+  { en: 'Kumakichi', ja: '熊吉' }, { en: 'Denbei', ja: '伝兵衛' }, { en: 'Sanpei', ja: '三平' }, { en: 'Juzo', ja: '重蔵' }
+];
+
+export const COMMONER_ROLE_PREFIX = {
+  COMMONER_1: { en: 'Ashigaru', ja: '足軽' },
+  COMMONER_2: { en: 'Guard', ja: '番兵' },
+  COMMONER_3: { en: 'Scout', ja: '斥候' },
+  COMMONER_4: { en: 'Spearman', ja: '槍兵' },
+  COMMONER_5: { en: 'Scribe', ja: '目付' }
+};
+
+// All playable hero keys (excludes Hell Mode bosses, Sanzoku bandits & Generic Commoner garrisons)
+export const PLAYABLE_HERO_KEYS = Object.keys(CHARACTERS).filter(
+  k => k !== 'TRUMP' && k !== 'DROID' && !k.startsWith('SANZOKU_') && !k.startsWith('COMMONER_')
+);
 
 // Extract pure 4-letter MBTI type for any hero key (e.g. 'ENTJ_2' -> 'ENTJ')
 export const getPureMBTI = (heroKey) => {
@@ -82,7 +109,7 @@ export const CLAN_ROSTERS = {
   ai_uesugi: ['INFJ', 'INFJ_2', 'ESFP_2', 'ENFP_2', 'INTP_2', 'ISFJ_2', 'ESFP'],
   ai_hojo: ['ESTJ_2', 'ISTP_2', 'ESFJ_2', 'INTJ_2', 'ENFJ_2', 'ENTP_2', 'ESTJ'],
   rogue: ['SANZOKU_1', 'SANZOKU_2', 'SANZOKU_3', 'SANZOKU_4', 'SANZOKU_5'],
-  hostile: ['ENTJ_2', 'ENFP_2', 'ENTP_2', 'ENFJ_2', 'ISFP_2', 'INFJ_2', 'ESFP_2', 'ISTP_2', 'INTJ_2', 'ESTJ_2', 'ESTP_2', 'ISTJ_2', 'INTP_2', 'ISFJ_2', 'ESFJ_2', 'INFP_2']
+  hostile: ['COMMONER_1', 'COMMONER_2', 'COMMONER_3', 'COMMONER_4', 'COMMONER_5']
 };
 
 // Hero ID to MBTI mapping (for decoding hashcodes)

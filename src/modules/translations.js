@@ -462,6 +462,7 @@ Object.keys(CHARACTERS).forEach(mbti => {
     "INTJ_2": "毛利元就", "ESTJ_2": "北条氏康", "ESTP_2": "島津義弘",
     "ISTJ_2": "柳生宗矩", "INTP_2": "黒田官兵衛", "ISFJ_2": "お市の方", "ESFJ_2": "片倉小十郎", "INFP_2": "細川ガラシャ",
     "SANZOKU_1": "山賊頭・鬼熊", "SANZOKU_2": "野武士・黒鉄", "SANZOKU_3": "夜盗・疾風", "SANZOKU_4": "荒武者・岩砕き", "SANZOKU_5": "妖術盗賊・鴉",
+    "COMMONER_1": "足軽組頭", "COMMONER_2": "番兵・盾足軽", "COMMONER_3": "地侍・斥候", "COMMONER_4": "領国槍兵", "COMMONER_5": "陣中目付",
     "TRUMP": "ドナルド・トランプ", "DROID": "ドロイド"
   };
   
@@ -474,7 +475,8 @@ Object.keys(CHARACTERS).forEach(mbti => {
     "ISFP_2": "くノ一の頭領", "INFJ_2": "義の智将", "ESFP_2": "槍の又左", "ISTP_2": "無傷の豪傑",
     "INTJ_2": "謀神・三本の矢", "ESTJ_2": "相模の獅子", "ESTP_2": "鬼島津",
     "ISTJ_2": "将軍家剣術指南", "INTP_2": "黒き軍師", "ISFJ_2": "戦国一の美女", "ESFJ_2": "伊達の右目", "INFP_2": "気高き祈り人",
-    "SANZOKU_1": "山賊の頭領", "SANZOKU_2": "はぐれ鉄壁野武士", "SANZOKU_3": "霧隠れの夜盗", "SANZOKU_4": "峠の怪力男", "SANZOKU_5": "山の呪術師",
+    "SANZOKU_1": "山賊の頭領（大鼠）", "SANZOKU_2": "泥まみれの野犬番", "SANZOKU_3": "薄汚れた路地猫", "SANZOKU_4": "荒くれ野良犬", "SANZOKU_5": "山の黒猫呪術師",
+    "COMMONER_1": "領国守備隊", "COMMONER_2": "城下見張り", "COMMONER_3": "地侍の斥候", "COMMONER_4": "徴兵槍足軽", "COMMONER_5": "小荷駄の目付",
     "TRUMP": "黄金の大将", "DROID": "鉄壁の機兵"
   };
 
@@ -515,7 +517,12 @@ Object.keys(CHARACTERS).forEach(mbti => {
     "SANZOKU_2": "城代が弱腰だから、この城は俺たちがいただいたぜ！",
     "SANZOKU_3": "霧の中から斬り込んで、宝だけ奪って消えるのさ！",
     "SANZOKU_4": "城門ごとぶち壊して、小判を山分けだぁ！",
-    "SANZOKU_5": "山火事の煙があがれば、ここも俺たち山賊の砦よ！"
+    "SANZOKU_5": "山火事の煙があがれば、ここも俺たち山賊の砦よ！",
+    "COMMONER_1": "この村の門は俺たちが守る！",
+    "COMMONER_2": "木の盾を構えろ！",
+    "COMMONER_3": "街道に敵影あり！",
+    "COMMONER_4": "槍の穂先を揃えろ！",
+    "COMMONER_5": "握り飯で元気を出すんだ！"
   };
   
   const jaSkillNames = {
@@ -528,6 +535,7 @@ Object.keys(CHARACTERS).forEach(mbti => {
     "INTJ_2": "三本の矢", "ESTJ_2": "小田原鉄壁", "ESTP_2": "薩摩チェスト",
     "ISTJ_2": "活人剣", "INTP_2": "備中高松水攻め", "ISFJ_2": "浅井の祈り", "ESFJ_2": "仙台の盾", "INFP_2": "慈愛の祈り",
     "SANZOKU_1": "鬼熊の大鉈", "SANZOKU_2": "山賊の柵守り", "SANZOKU_3": "闇討ち一閃", "SANZOKU_4": "岩砕き落とし", "SANZOKU_5": "山火事の術",
+    "COMMONER_1": "足軽突撃", "COMMONER_2": "木盾の陣", "COMMONER_3": "素早い突き", "COMMONER_4": "槍衾", "COMMONER_5": "兵糧配り",
     "TRUMP": "メイク・アメリカ・グレイト・アゲイン！", "DROID": "鉄壁ガードプロトコル"
   };
   
@@ -569,6 +577,11 @@ Object.keys(CHARACTERS).forEach(mbti => {
     "SANZOKU_3": "防御50%無視の1.6倍奇襲。",
     "SANZOKU_4": "強打＋自身の防御+8。",
     "SANZOKU_5": "敵全体に炎ダメージ。",
+    "COMMONER_1": "敵単体に1.45倍の槍攻撃。",
+    "COMMONER_2": "味方全体の防御+4＆自身は防御態勢。",
+    "COMMONER_3": "敵単体に素早い1.35倍攻撃。",
+    "COMMONER_4": "敵単体に1.4倍の槍突き。",
+    "COMMONER_5": "味方全体のHPを18以上回復。",
     "TRUMP": "敵全体に40ダメージ＆自身を回復。",
     "DROID": "常時：ボスへの攻撃をかばう。"
   };

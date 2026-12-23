@@ -4,7 +4,13 @@ import { CHARACTERS } from '../data/gameData.js';
 import { getHeroName } from '../modules/translations.js';
 import { getKidRoleLabel, getShortHeroName } from '../data/kidFriendly.js';
 
-const VALID_SPRITE_KEYS = new Set(Object.keys(CHARACTERS));
+const VALID_SPRITE_KEYS = new Set([
+  ...Object.keys(CHARACTERS),
+  'DEFAULT',
+  'SANZOKU_RAT',
+  'SANZOKU_DOG',
+  'SANZOKU_CAT'
+]);
 
 /**
  * Authentic JRPG Pixel-Art (Dot Art) Samurai Sprite!
@@ -24,7 +30,7 @@ export const SamuraiSprite = ({
   const resolvedKey = charMeta?.spriteAlias || heroKey;
   const spriteKey = resolvedKey && VALID_SPRITE_KEYS.has(resolvedKey) ? resolvedKey : 'DEFAULT';
   const isSRank = charMeta?.rank === 'S';
-  const isBandit = charMeta?.tierTag === 'bandit';
+  const isCustomBanditArt = resolvedKey === 'SANZOKU_RAT' || resolvedKey === 'SANZOKU_DOG' || resolvedKey === 'SANZOKU_CAT';
   const spriteSrc = `${import.meta.env.BASE_URL}sprites/${spriteKey}.png`;
 
   return (
@@ -58,8 +64,8 @@ export const SamuraiSprite = ({
         style={{
           imageRendering: 'pixelated',
           transform: flip ? 'scaleX(-1)' : undefined,
-          filter: isBandit && !isDead
-            ? 'sepia(0.35) saturate(1.8) hue-rotate(-28deg) drop-shadow(0 0 3px rgba(239, 68, 68, 0.7))'
+          filter: isCustomBanditArt && !isDead
+            ? 'drop-shadow(0 1px 3px rgba(239, 68, 68, 0.55))'
             : isSRank && !isDead
               ? 'drop-shadow(0 0 3px rgba(250, 204, 21, 0.45))'
               : 'drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45))'

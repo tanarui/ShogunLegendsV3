@@ -5,6 +5,13 @@ import { calculateDamage, getSkillTargetMode, findWaSupportPartner, triggerSound
 import { getEffectiveStats } from '../utils/unitUtils';
 import { getHeroName, getSkillName } from '../modules/translations.js';
 
+const getUnitDisplayName = (unit, lang = 'en') => {
+  if (!unit) return '';
+  if (lang === 'ja' && unit.customJaName) return unit.customJaName;
+  if (lang !== 'ja' && unit.customName) return unit.customName;
+  return unit.mbti ? getHeroName(unit.mbti, lang) : (unit.name || '');
+};
+
 export const useBattleLogic = ({
   units,
   unitsRef,
@@ -108,9 +115,9 @@ export const useBattleLogic = ({
     if (target.isTrump) {
       const guardDroid = unitsRef.current.find(u => u.guardsTrump && !u.isDead && u.currentHp > 0);
       if (guardDroid) {
-        const dName = guardDroid.mbti ? getHeroName(guardDroid.mbti, language) : guardDroid.name;
-        const tName = target.mbti ? getHeroName(target.mbti, language) : target.name;
-        setBattleLog(prev => [...prev, language === 'ja' ? `🤖 ${dName}が${tName}への攻撃をかばった！` : `🤖 ${guardDroid.name} intercepts the attack on ${target.name}!`]);
+        const dName = getUnitDisplayName(guardDroid, language);
+        const tName = getUnitDisplayName(target, language);
+        setBattleLog(prev => [...prev, language === 'ja' ? `🤖 ${dName}が${tName}への攻撃をかばった！` : `🤖 ${dName} intercepts the attack on ${tName}!`]);
         target = guardDroid;
         targetId = guardDroid.id;
       }
@@ -139,16 +146,16 @@ export const useBattleLogic = ({
     const brokeSentinel = Boolean(target.isSentinel && actualDamage > 0);
 
     const isJa = language === 'ja';
-    const targetDisplayName = target.mbti ? getHeroName(target.mbti, language) : target.name;
+    const targetDisplayName = getUnitDisplayName(target, language);
 
     if (shieldAbsorbed) {
       setBattleLog(prev => [...prev, isJa
         ? `🛡️ ${targetDisplayName}の盾がダメージを防ぎきった！`
-        : `🛡️ ${target.name}'s shield absorbed the damage!`]);
+        : `🛡️ ${targetDisplayName}'s shield absorbed the damage!`]);
     } else if (shieldBroke) {
       setBattleLog(prev => [...prev, isJa
         ? `💥 ${targetDisplayName}の盾が砕け散った！`
-        : `💥 ${target.name}'s shield broke!`]);
+        : `💥 ${targetDisplayName}'s shield broke!`]);
     }
 
     // Update target HP, sentinel break, and attacker totalDmgDealt synchronously
@@ -174,7 +181,7 @@ export const useBattleLogic = ({
     if (brokeSentinel && !isDead) {
       setBattleLog(prev => [...prev, isJa
         ? `🛡️ ${targetDisplayName}の挑発が解けた！`
-        : `🛡️ ${target.name}'s Sentinel Stance broke!`]);
+        : `🛡️ ${targetDisplayName}'s Sentinel Stance broke!`]);
     }
 
     if (isDead) {
@@ -188,7 +195,7 @@ export const useBattleLogic = ({
         setTimeout(() => {
           setBattleLog(prev => [...prev, isJa
             ? `💀 総大将・${targetDisplayName}が討ち取られた！💔 ${teamLabel}の士気低下（攻防-15%）！`
-            : `💀 ${target.name} fell! 💔 ${teamLabel} loses 15% ATK/DEF!`]);
+            : `💀 ${targetDisplayName} fell! 💔 ${teamLabel} loses 15% ATK/DEF!`]);
         }, 10);
         updateUnitsSync(prev => prev.map(u => {
           if (u.isPlayer === target.isPlayer && !u.isDead && u.currentHp > 0) {
@@ -204,7 +211,7 @@ export const useBattleLogic = ({
         setTimeout(() => {
           setBattleLog(prev => [...prev, isJa
             ? `💀 ${targetDisplayName}を撃破した！`
-            : `💀 ${target.name} is defeated!`]);
+            : `💀 ${targetDisplayName} is defeated!`]);
         }, 10);
       }
     }
@@ -312,7 +319,7 @@ export const useBattleLogic = ({
     // Handle Stunned unit skipping their turn
     if (nextActor.status === 'stun') {
       setProcessing(true);
-      const actorName = nextActor.mbti ? getHeroName(nextActor.mbti, language) : nextActor.name;
+      const actorName = getUnitDisplayName(nextActor, language);
       setBattleLog(prev => [...prev, language === 'ja' ? `⚡ ${actorName}は気絶して動けない！` : `⚡ ${actorName} is stunned and skips their turn!`]);
       updateUnitsSync(prev => prev.map(u => u.id === nextActorId ? { ...u, status: null, anim: 'shake' } : u));
       setTimeout(() => {
@@ -334,8 +341,9 @@ export const useBattleLogic = ({
     const partner = findWaSupportPartner(liveAttacker, unitsRef.current, relationsRef.current);
     if (!partner) return { killed: false };
 
-    const partnerName = partner.mbti ? getHeroName(partner.mbti, language) : partner.name;
-    const attackerName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
+    const partnerName = getUnitDisplayName(partner, language);
+    const attackerName = getUnitDisplayName(liveAttacker, language);
+    const targetName = getUnitDisplayName(liveTarget, language);
     const supportCalc = calculateDamage(partner, liveTarget, unitsRef.current, { multiplier: 0.45, isSkill: true });
     triggerAnim(partner.id, 'buff');
     triggerAnim(liveTarget.id, 'slash');
@@ -344,7 +352,7 @@ export const useBattleLogic = ({
       type: 'linkup',
       attacker: { name: attackerName, role: liveAttacker.role, mbti: liveAttacker.mbti, isPlayer: liveAttacker.isPlayer },
       partner: { name: partnerName, role: partner.role, mbti: partner.mbti },
-      target: { name: liveTarget.name, role: liveTarget.role, mbti: liveTarget.mbti, isPlayer: liveTarget.isPlayer },
+      target: { name: targetName, role: liveTarget.role, mbti: liveTarget.mbti, isPlayer: liveTarget.isPlayer },
       label: `-${supportRes.damage}!`
     }, 680);
     triggerSound('linkup');
@@ -362,7 +370,7 @@ export const useBattleLogic = ({
       : [];
 
     if (scoredKill && liveAttacker && !liveAttacker.isDead && remainingEnemies.length > 0 && (liveAttacker.chanceStepsThisTurn || 0) < 1) {
-      const attackerName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
+      const attackerName = getUnitDisplayName(liveAttacker, language);
       updateUnitsSync(prev => prev.map(u => u.id === attackerId ? {
         ...u,
         hasHyped: true,
@@ -387,8 +395,8 @@ export const useBattleLogic = ({
   // Execute Basic Attack (with Gundam-style Clash Animation, Wa Link-Up & Chance Step!)
   const executeAttack = useCallback((attacker, target) => {
     setProcessing(true);
-    const attackerName = attacker.mbti ? getHeroName(attacker.mbti, language) : attacker.name;
-    const targetName = target.mbti ? getHeroName(target.mbti, language) : target.name;
+    const attackerName = getUnitDisplayName(attacker, language);
+    const targetName = getUnitDisplayName(target, language);
     try {
       triggerAnim(attacker.id, 'shake');
       triggerSound('attack');
@@ -446,11 +454,11 @@ export const useBattleLogic = ({
   const executeSkillEffect = useCallback((attacker, skill, targets) => {
     const liveAttacker = unitsRef.current.find(u => u.id === attacker.id) || attacker;
     const skillName = skill.name || liveAttacker.skillName;
-    const actorName = liveAttacker.mbti ? getHeroName(liveAttacker.mbti, language) : liveAttacker.name;
+    const actorName = getUnitDisplayName(liveAttacker, language);
     const translatedSkillName = liveAttacker.mbti ? getSkillName(liveAttacker.mbti, language) : skillName;
     const target = targets && targets[0] ? (unitsRef.current.find(u => u.id === targets[0].id) || targets[0]) : null;
     const isJa = language === 'ja';
-    const targetName = target ? (target.mbti ? getHeroName(target.mbti, language) : target.name) : '';
+    const targetName = target ? getUnitDisplayName(target, language) : '';
     const effStats = getEffectiveStats(liveAttacker);
     let scoredKill = false;
 
@@ -462,16 +470,45 @@ export const useBattleLogic = ({
     } : u));
 
     // --- SINGLE-TARGET OFFENSIVE SKILLS ---
-    if ((skillName === "Tenka Fubu" || skillName === "Satsuma Charge") && target) {
+    if ((skillName === "Tenka Fubu" || skillName === "Satsuma Charge" || skillName === "Mountain Cleave") && target) {
       triggerAnim(target.id, 'slash');
-      const mult = skillName === "Satsuma Charge" ? 1.9 : 1.8;
+      const mult = skillName === "Satsuma Charge" ? 1.9 : (skillName === "Mountain Cleave" ? 1.75 : 1.8);
       const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
       const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
       scoredKill = res.killed;
       setBattleLog(prev => [...prev, isJa
         ? `🔥 ${actorName}の奥義「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
-        : `🔥 ${actorName} unleashes ${translatedSkillName} on ${target.name} for ${res.damage} DMG!`]);
+        : `🔥 ${actorName} unleashes ${translatedSkillName} on ${targetName} for ${res.damage} DMG!`]);
       if (!scoredKill) { if (tryWaSupportAttack(liveAttacker, res.actualTargetId).killed) scoredKill = true; }
+    }
+    else if ((skillName === "Ashigaru Charge" || skillName === "Pike Volley" || skillName === "Quick Thrust") && target) {
+      triggerAnim(target.id, 'slash');
+      const mult = skillName === "Ashigaru Charge" ? 1.45 : (skillName === "Pike Volley" ? 1.4 : 1.35);
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: mult, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      setBattleLog(prev => [...prev, isJa
+        ? `⚔️ ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `⚔️ ${actorName}'s ${translatedSkillName} hits ${targetName} for ${res.damage} DMG!`]);
+    }
+    else if (skillName === "Rockfall Smash" && target) {
+      triggerAnim(target.id, 'slash');
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.55, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      updateUnitsSync(prev => prev.map(u => u.id === liveAttacker.id ? { ...u, def: capDef(u, 8), buffs: [...(u.buffs || []), 'def'].slice(-5) } : u));
+      setBattleLog(prev => [...prev, isJa
+        ? `🪨 ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ＆自身の防御+8！`
+        : `🪨 ${actorName}'s ${translatedSkillName} smashes ${targetName} for ${res.damage} DMG & Self DEF +8!`]);
+    }
+    else if (skillName === "Shadow Snatch" && target) {
+      triggerAnim(target.id, 'slash');
+      const calc = calculateDamage(liveAttacker, target, unitsRef.current, { multiplier: 1.6, ignoreDefRatio: 0.5, isSkill: true });
+      const res = applyDamage(target.id, calc.damage, calc.isCrit, liveAttacker.id);
+      scoredKill = res.killed;
+      setBattleLog(prev => [...prev, isJa
+        ? `🗡️ ${actorName}の「${translatedSkillName}」！${targetName}に ${res.damage} ダメージ！`
+        : `🗡️ ${actorName}'s ${translatedSkillName} strikes ${targetName} for ${res.damage} DMG!`]);
     }
     else if (skillName === "Thunder Cut" && target) {
       triggerAnim(target.id, 'slash');
@@ -622,15 +659,16 @@ export const useBattleLogic = ({
     }
 
     // --- PARTY BUFF / HYBRID SKILLS ---
-    else if (["Sunomata", "Furinkazan", "Matsuri Beat", "Shikoku Rally", "Three Arrows", "Odawara Wall", "Red Guard Vow", "Bandit Barricade"].includes(skillName)) {
+    else if (["Sunomata", "Furinkazan", "Matsuri Beat", "Shikoku Rally", "Three Arrows", "Odawara Wall", "Red Guard Vow", "Bandit Barricade", "Wooden Wall"].includes(skillName)) {
       const healMult = getHealMult();
-      if (skillName === "Bandit Barricade") {
+      if (skillName === "Bandit Barricade" || skillName === "Wooden Wall") {
+        const defGain = skillName === "Wooden Wall" ? 4 : 5;
         updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
-          ? { ...u, def: capDef(u, 5), isGuarding: u.id === liveAttacker.id ? true : u.isGuarding, buffs: [...(u.buffs || []), 'def'].slice(-5), anim: 'buff' }
+          ? { ...u, def: capDef(u, defGain), isGuarding: u.id === liveAttacker.id ? true : u.isGuarding, buffs: [...(u.buffs || []), 'def'].slice(-5), anim: 'buff' }
           : u));
         setBattleLog(prev => [...prev, isJa
-          ? `🪵 ${actorName}の「${translatedSkillName}」！味方全員の防御+5！`
-          : `🪵 ${actorName} builds ${translatedSkillName}! Party DEF +5!`]);
+          ? `🪵 ${actorName}の「${translatedSkillName}」！味方全員の防御+${defGain}！`
+          : `🪵 ${actorName} builds ${translatedSkillName}! Party DEF +${defGain}!`]);
       } else if (skillName === "Three Arrows") {
         updateUnitsSync(prev => prev.map(u => (u.isPlayer === liveAttacker.isPlayer && !u.isDead && u.currentHp > 0)
           ? { ...u, atk: u.atk + 5, def: capDef(u, 5), buffs: [...(u.buffs || []), 'atk', 'def'].slice(-5), anim: 'buff' }
@@ -742,9 +780,9 @@ export const useBattleLogic = ({
     }
 
     // --- HEALING SKILLS ---
-    else if (skillName === "Supply Lines" || skillName === "Azai Blessing") {
-      const pct = skillName === "Azai Blessing" ? 0.30 : 0.26;
-      const minHeal = skillName === "Azai Blessing" ? 30 : 26;
+    else if (skillName === "Supply Lines" || skillName === "Azai Blessing" || skillName === "Field Ration") {
+      const pct = skillName === "Azai Blessing" ? 0.30 : (skillName === "Field Ration" ? 0.20 : 0.26);
+      const minHeal = skillName === "Azai Blessing" ? 30 : (skillName === "Field Ration" ? 18 : 26);
       const healMult = getHealMult();
       const healedIds = [];
       updateUnitsSync(prev => prev.map(u => {
@@ -827,10 +865,10 @@ export const useBattleLogic = ({
     setProcessing(true);
     const skillName = skill.name || attacker.skillName;
     const mode = getSkillTargetMode(skillName);
-    const actorName = attacker.mbti ? getHeroName(attacker.mbti, language) : attacker.name;
+    const actorName = getUnitDisplayName(attacker, language);
     const translatedSkillName = attacker.mbti ? getSkillName(attacker.mbti, language) : skillName;
     const firstTarget = targets && targets[0] ? targets[0] : null;
-    const isHeal = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow"].includes(skillName);
+    const isHeal = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow", "Field Ration"].includes(skillName);
     const isStun = ["Eight Gates", "Life-Giving Sword"].includes(skillName);
 
     try {
@@ -847,7 +885,7 @@ export const useBattleLogic = ({
 
         if (isHeal) {
           triggerSound('heal');
-          const firstTargetName = firstTarget ? (firstTarget.mbti ? getHeroName(firstTarget.mbti, language) : firstTarget.name) : '';
+          const firstTargetName = firstTarget ? getUnitDisplayName(firstTarget, language) : '';
           emitFx({
             type: 'heal',
             attacker: { name: actorName, role: attacker.role, mbti: attacker.mbti, isPlayer: attacker.isPlayer },
@@ -913,7 +951,7 @@ export const useBattleLogic = ({
     const targetMode = getSkillTargetMode(actor.skillName);
     const canUseSkill = targetMode !== 'passive' && (actor.currentMp || 0) >= (actor.skillCost || 0);
     const skillObj = { id: actor.skillName, name: actor.skillName, cost: actor.skillCost };
-    const healSkills = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow"];
+    const healSkills = ["Supply Lines", "Mother's Love", "Wabi-Sabi", "Kamakura Law", "Azai Blessing", "Shield of Sendai", "Graceful Prayer", "Red Guard Vow", "Field Ration"];
 
     // 1. Smart Healing Skills (solo unit in late rounds fights instead of stalling forever!)
     const allowHeal = !(allies.length === 1 && roundRef.current >= 5);
@@ -970,7 +1008,7 @@ export const useBattleLogic = ({
   // Manual Player Action Handler
   const handleAction = useCallback((type, targetId, _units, currentActorId) => {
     if (type === 'instant_win') {
-      setBattleLog(prev => [...prev, "⚡ Force Victory triggered!"]);
+      setBattleLog(prev => [...prev, language === 'ja' ? '⚡ 強制勝利を発動！' : '⚡ Force Victory triggered!']);
       setPhase('victory');
       return;
     }
@@ -995,7 +1033,7 @@ export const useBattleLogic = ({
         currentSentinelCharges: canSentinel ? u.currentSentinelCharges - 1 : u.currentSentinelCharges,
         currentMp: Math.min(u.maxMp || 100, (u.currentMp || 0) + 15)
       } : u));
-      const actorName = actor.mbti ? getHeroName(actor.mbti, language) : actor.name;
+      const actorName = getUnitDisplayName(actor, language);
       if (canSentinel) {
         setBattleLog(prev => [...prev, language === 'ja'
           ? `🛡️ ${actorName}が鉄壁の挑発！（敵の攻撃を引きつける＆MP+15）`

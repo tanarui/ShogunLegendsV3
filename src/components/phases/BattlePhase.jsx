@@ -329,9 +329,9 @@ const BattlePhase = ({
                       });
                       
                       return [
-                        { stat: 'ATK', player: playerTotals.atk, enemy: enemyTotals.atk, zero: 0 },
-                        { stat: 'DEF', player: playerTotals.def, enemy: enemyTotals.def, zero: 0 },
-                        { stat: 'SPD', player: playerTotals.spd, enemy: enemyTotals.spd, zero: 0 },
+                        { stat: isJa ? '攻撃' : 'ATK', player: playerTotals.atk, enemy: enemyTotals.atk, zero: 0 },
+                        { stat: isJa ? '防御' : 'DEF', player: playerTotals.def, enemy: enemyTotals.def, zero: 0 },
+                        { stat: isJa ? '素早さ' : 'SPD', player: playerTotals.spd, enemy: enemyTotals.spd, zero: 0 },
                         { stat: 'HP', player: playerTotals.hp, enemy: enemyTotals.hp, zero: 0 },
                         { stat: 'MP', player: playerTotals.mp, enemy: enemyTotals.mp, zero: 0 }
                       ];
@@ -449,7 +449,7 @@ const BattlePhase = ({
                               tick={{ fill: '#6B7280', fontSize: 7 }}
                             />
                             <Radar
-                              name="Exposure"
+                              name={isJa ? '適性' : 'Exposure'}
                               dataKey="heroExposure"
                               stroke="#3B82F6"
                               fill="#3B82F6"
@@ -457,7 +457,7 @@ const BattlePhase = ({
                               strokeWidth={1.5}
                             />
                             <Radar
-                              name="Factor Return"
+                              name={t('factorReturn', language)}
                               dataKey="returnValue"
                               stroke="#10B981"
                               fill="none"
@@ -484,7 +484,7 @@ const BattlePhase = ({
                             />
                             <Tooltip 
                               formatter={(value, name, props) => {
-                                if (name === 'Factor Return') {
+                                if (name === t('factorReturn', language) || name === 'Factor Return') {
                                   const percent = props.payload?.returnPercent;
                                   return percent !== undefined ? `${percent > 0 ? '+' : ''}${percent.toFixed(1)}%` : `${value.toFixed(1)}`;
                                 }
@@ -501,17 +501,17 @@ const BattlePhase = ({
                             <div className="flex flex-wrap gap-1 text-[8px]">
                               {unit.factorMods.atk !== 0 && (
                                 <span className={`px-1.5 py-0.5 rounded ${unit.factorMods.atk > 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                                  ATK {unit.factorMods.atk > 0 ? '+' : ''}{unit.factorMods.atk}
+                                  {isJa ? '攻' : 'ATK'} {unit.factorMods.atk > 0 ? '+' : ''}{unit.factorMods.atk}
                                 </span>
                               )}
                               {unit.factorMods.def !== 0 && (
                                 <span className={`px-1.5 py-0.5 rounded ${unit.factorMods.def > 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                                  DEF {unit.factorMods.def > 0 ? '+' : ''}{unit.factorMods.def}
+                                  {isJa ? '防' : 'DEF'} {unit.factorMods.def > 0 ? '+' : ''}{unit.factorMods.def}
                                 </span>
                               )}
                               {unit.factorMods.spd !== 0 && (
                                 <span className={`px-1.5 py-0.5 rounded ${unit.factorMods.spd > 0 ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                                  SPD {unit.factorMods.spd > 0 ? '+' : ''}{unit.factorMods.spd}
+                                  {isJa ? '速' : 'SPD'} {unit.factorMods.spd > 0 ? '+' : ''}{unit.factorMods.spd}
                                 </span>
                               )}
                               {unit.factorMods.hp !== 0 && (
@@ -598,7 +598,7 @@ const BattlePhase = ({
           <span className="hidden sm:inline text-[10px] text-slate-400 font-bold uppercase shrink-0">{isJa ? '行動順：' : 'Next Up:'}</span>
           {activeUnit && !activeUnit.isDead && (
             <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1 shrink-0">
-              {activeUnit.hasHyped ? (isJa ? '🔥 再行動：' : '🔥 BONUS:') : (isJa ? '▶' : '▶')} {getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
+              {activeUnit.hasHyped ? (isJa ? '🔥 再行動：' : '🔥 BONUS:') : (isJa ? '▶' : '▶')} {isJa && activeUnit.customShortJaName ? activeUnit.customShortJaName : (!isJa && activeUnit.customShortName) ? activeUnit.customShortName : getShortHeroName(activeUnit.mbti, activeUnit.name, language)}
             </span>
           )}
           {turnQueue
@@ -612,7 +612,7 @@ const BattlePhase = ({
                   key={`${id}-${i}`}
                   className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border whitespace-nowrap shrink-0 ${u.isPlayer ? 'bg-blue-950/90 border-blue-500/60 text-blue-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}
                 >
-                  {getShortHeroName(u.mbti, u.name, language)}
+                  {isJa && u.customShortJaName ? u.customShortJaName : (!isJa && u.customShortName) ? u.customShortName : getShortHeroName(u.mbti, u.name, language)}
                 </span>
               );
             })}
@@ -813,7 +813,7 @@ const BattlePhase = ({
         ) : (
           <div className="h-full flex items-center justify-center text-slate-400 text-sm font-semibold animate-pulse">
             {activeUnit
-              ? <><Bot size={16} className="mr-2 text-red-400" /> {isJa ? `${activeUnit.mbti ? getHeroName(activeUnit.mbti, 'ja') : activeUnit.name} 行動中…` : `${activeUnit.name}'s Turn...`}</>
+              ? <><Bot size={16} className="mr-2 text-red-400" /> {isJa ? `${activeUnit.customJaName || (activeUnit.mbti ? getHeroName(activeUnit.mbti, 'ja') : activeUnit.name)} 行動中…` : `${activeUnit.customName || activeUnit.name}'s Turn...`}</>
               : (isJa ? '次の行動へ…' : 'Advancing Turn...')}
           </div>
         )}

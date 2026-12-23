@@ -73,13 +73,17 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
     factorImpact = (unit.factorMods.atk || 0) + (unit.factorMods.def || 0) + (unit.factorMods.spd || 0) + ((unit.factorMods.hp || 0) / 10);
   }
 
-  const displayName = unit.mbti
-    ? (unit.name.startsWith('Elite ')
-        ? (isJa ? `精鋭・${getHeroName(unit.mbti, language)}` : `Elite ${getHeroName(unit.mbti, language)}`)
-        : unit.name.startsWith('👹 ')
-          ? `👹 ${getHeroName(unit.mbti, language)}`
-          : getHeroName(unit.mbti, language))
-    : unit.name;
+  const displayName = isJa && unit.customJaName
+    ? unit.customJaName
+    : (!isJa && unit.customName)
+      ? unit.customName
+      : unit.mbti
+        ? (unit.name.startsWith('Elite ')
+            ? (isJa ? `精鋭・${getHeroName(unit.mbti, language)}` : `Elite ${getHeroName(unit.mbti, language)}`)
+            : unit.name.startsWith('👹 ')
+              ? `👹 ${getHeroName(unit.mbti, language)}`
+              : getHeroName(unit.mbti, language))
+        : unit.name;
 
   const roleShort = isJa
     ? ({
@@ -95,9 +99,13 @@ const UnitCard = ({ unit, onClick, currentActorId, selectedAction, processing, u
         Tactician: '✨ Magic'
       }[unit.role] || unit.role);
 
-  const shortDisplayName = unit.mbti
-    ? getShortHeroName(unit.mbti, unit.name, language)
-    : unit.name;
+  const shortDisplayName = isJa && unit.customShortJaName
+    ? unit.customShortJaName
+    : (!isJa && unit.customShortName)
+      ? unit.customShortName
+      : unit.mbti
+        ? getShortHeroName(unit.mbti, unit.name, language)
+        : unit.name;
   const roleIconOnly = { Warlord: '⚔️', Duelist: '⚡', Guardian: '🛡️', Tactician: '✨' }[unit.role] || '⚔️';
 
   return (

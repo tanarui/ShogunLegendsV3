@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flag, Sword, Shield, Activity, Zap, Crown, X, Users, Bot, HeartHandshake, Wheat, Store, Castle, ArrowRight, Skull } from 'lucide-react';
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ReferenceLine, CartesianGrid } from 'recharts';
-import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers } from '../../data/mapData';
+import { MAP_NODES, REGION_OMYO_AFFINITY, getProvinceName, getShortProvinceName, getRegionName, getNodeTier, generateRandomizedNodeTiers, areNodesAdjacent, getShortestPathNextStep } from '../../data/mapData';
 import { CLAN_ROSTERS, CHARACTERS } from '../../data/gameData';
 import { getWaBonus } from '../../utils/gameUtils';
 import { computeCastleAdjacencyBonuses, grantHeroExp, CLAN_EDICTS, getClanEdictInfo, getProvinceTenureYield } from '../../modules/economy';
@@ -130,7 +130,8 @@ const ConquestMapPhase = ({
     handleSaveProfile,
     startRecruit,
     onRecruitRegionalHero,
-    onRecruitOmyoji
+    onRecruitOmyoji,
+    onUnlockOmyoCouncil
 }) => {
     const [selectedNode, setSelectedNode] = useState(null);
     const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
@@ -143,8 +144,11 @@ const ConquestMapPhase = ({
     const [turnChronicle, setTurnChronicle] = useState(null);
     const [chronicleChartMode, setChronicleChartMode] = useState('growth'); // 'growth' | 'exposure'
     const [showRivalLines, setShowRivalLines] = useState(false);
+    const [autoCouncilActive, setAutoCouncilActive] = useState(false);
+    const [councilStatus, setCouncilStatus] = useState('');
     const mapScrollRef = useRef(null);
     const mapCanvasRef = useRef(null);
+    const councilStepRef = useRef(null);
 
     const isJa = language === 'ja';
     const getEffectiveTier = (node) => getNodeTier(node, conquest.nodeTiers);
@@ -194,8 +198,14 @@ const ConquestMapPhase = ({
     const pendingInvasion = conquest.pendingInvasion || null;
     const lastTurnLog = conquest.lastTurnLog || [];
     const hasOmyoji = Boolean(conquest.hasOmyoji);
+    const hasOmyoCouncil = Boolean(conquest.hasOmyoCouncil);
+    const councilRequiredNodes = Math.ceil(MAP_NODES.length * 0.20); // 20% of Japan (6 of 27 provinces)
+    const ownedPct = Math.round((ownedCount / MAP_NODES.length) * 100);
+    const councilUnlocked = hasOmyoji && ownedCount >= councilRequiredNodes;
+    const canAffordCouncil = (resources.gold || 0) >= 90 && (resources.teaLeaves || 0) >= 1;
     const omyojiUnlocked = ownedCount >= 4 || (conquest.gameTime || 0) >= 3;
     const canAffordOmyoji = (resources.gold || 0) >= 70 && (resources.teaLeaves || 0) >= 1;
+    const aiBases = conquest.aiBases || {};
 
     // On mobile portrait pan mode, smoothly center map scroll on Main General (or Yamashiro during setup)
     useEffect(() => {
@@ -224,6 +234,17 @@ const ConquestMapPhase = ({
     const handleClickRecruitOmyoji = () => {
         if (!onRecruitOmyoji) return;
         const res = onRecruitOmyoji();
+        if (res?.ok) {
+            triggerSound('victory');
+            showToast(res.message, 'success');
+        } else if (res?.message) {
+            showToast(res.message, 'error');
+        }
+    };
+
+    const handleClickUnlockCouncil = () => {
+        if (!onUnlockOmyoCouncil) return;
+        const res = onUnlockOmyoCouncil();
         if (res?.ok) {
             triggerSound('victory');
             showToast(res.message, 'success');
@@ -313,10 +334,15 @@ const ConquestMapPhase = ({
                     if (nextGen === inv.targetNodeId) {
                         nextGen = nextNodes.find(n => n.status === 'owned')?.id || null;
                     }
+                    const nextAiBases = { ...(prev.aiBases || {}) };
+                    if (inv.attackerClan?.startsWith('ai_')) {
+                        nextAiBases[inv.attackerClan] = inv.targetNodeId;
+                    }
                     return {
                         ...prev,
                         nodes: nextNodes,
                         generalNodeId: nextGen,
+                        aiBases: nextAiBases,
                         ownedTenure: nextTenure,
                         pendingInvasion: null,
                         lastTurnCapturedIds: [...(prev.lastTurnCapturedIds || []), inv.targetNodeId],
@@ -429,29 +455,21 @@ const ConquestMapPhase = ({
         };
     })();
 
+    // 1-NODE BASE RULE: Player can ONLY invade or move Base to a node 1 hop from current Base (generalNodeId)!
+    const isAdjacentToBase = (targetNode) => {
+        if (!generalNodeId || !targetNode) return false;
+        return areNodesAdjacent(generalNodeId, targetNode.id);
+    };
+
     const isAdjacentToOwnedTerritory = (targetNode) => {
-        if (ownedNodes.length === 0) return false;
-        return ownedNodes.some(ownedNode => {
-            const ownedMapNode = MAP_NODES.find(n => n.id === ownedNode.id);
-            if (!ownedMapNode) return false;
-            const dx = targetNode.x - ownedMapNode.x;
-            const dy = targetNode.y - ownedMapNode.y;
-            return Math.sqrt(dx * dx + dy * dy) < 25;
-        });
+        return isAdjacentToBase(targetNode);
     };
 
     const getDistanceFromNearestOwned = (targetNode) => {
-        if (ownedNodes.length === 0) return 0;
-        let minDist = Infinity;
-        ownedNodes.forEach(ownedNode => {
-            const ownedMapNode = MAP_NODES.find(n => n.id === ownedNode.id);
-            if (!ownedMapNode) return;
-            const dx = targetNode.x - ownedMapNode.x;
-            const dy = targetNode.y - ownedMapNode.y;
-            const d = Math.sqrt(dx * dx + dy * dy);
-            if (d < minDist) minDist = d;
-        });
-        return minDist === Infinity ? 0 : minDist;
+        if (!generalNodeId) return 0;
+        const baseMapNode = MAP_NODES.find(n => n.id === generalNodeId);
+        if (!baseMapNode || !targetNode) return 0;
+        return Math.hypot(targetNode.x - baseMapNode.x, targetNode.y - baseMapNode.y);
     };
 
     const getDisplayX = (x) => 4 + (x * 0.89);
@@ -505,8 +523,10 @@ const ConquestMapPhase = ({
         const fieldFit = evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, targetNode.region, language);
 
         let effectiveDifficulty = targetNode.status === 'rogue'
-            ? (conquest.rogueLevels?.[targetNode.id] || getEffectiveTier(targetNode))
-            : getEffectiveTier(targetNode);
+            ? ((conquest.rogueLevels?.[targetNode.id] || getEffectiveTier(targetNode)) + 1.0)
+            : targetNode.status === 'hostile'
+                ? Math.max(0.6, getEffectiveTier(targetNode) - 0.35)
+                : getEffectiveTier(targetNode);
         if (conquest.coalitionActive && (targetNode.status || '').startsWith('ai_')) {
             effectiveDifficulty += 1.25;
         }
@@ -567,6 +587,11 @@ const ConquestMapPhase = ({
             ...conquest,
             nodes: initializedNodes,
             generalNodeId: playerStartId,
+            aiBases: {
+                ai_takeda: takedaStart,
+                ai_uesugi: uesugiStart,
+                ai_hojo: hojoStart
+            },
             nodeTiers: startTiers,
             ownedTenure: { [playerStartId]: 1 },
             rogueLevels: {},
@@ -578,6 +603,7 @@ const ConquestMapPhase = ({
             coalitionActive: false,
             hasOmyoji: false,
             omyojiAnnounced: false,
+            hasOmyoCouncil: false,
             targetNodeId: null,
             edict: 'balanced',
             provinceDev: {},
@@ -652,6 +678,13 @@ const ConquestMapPhase = ({
     };
 
     const handlePeacefulInvite = (node) => {
+        if (!isAdjacentToBase(node)) {
+            const gName = getProvinceName(generalNodeId, language);
+            showToast(isJa
+                ? `本陣（${gName}）から隣接する1領国のみ帰順勧告できます。`
+                : `Can only invite a castle 1 node from your Base (${gName})!`, 'error');
+            return;
+        }
         const costs = getPeacefulInviteCosts(node);
         if ((resources.socialCapital || 0) < costs.prestige || (resources.gold || 0) < costs.gold || (resources.teaLeaves || 0) < costs.tea) {
             showToast(isJa
@@ -671,14 +704,25 @@ const ConquestMapPhase = ({
         newNodes.push({ id: node.id, status: 'owned' });
         const newOwnedCount = newNodes.filter(n => n.status === 'owned').length;
         const nodeTier = getEffectiveTier(node);
-        setConquest(prev => ({
-            ...prev,
-            nodes: newNodes,
-            ownedTenure: { ...(prev.ownedTenure || {}), [node.id]: 1 },
-            lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
-            stability: Math.min(100, (prev.stability ?? 100) + 3),
-            coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
-        }));
+        setConquest(prev => {
+            const nextAiBases = { ...(prev.aiBases || {}) };
+            Object.keys(nextAiBases).forEach(cid => {
+                if (nextAiBases[cid] === node.id) {
+                    const rem = newNodes.find(n => n.status === cid);
+                    nextAiBases[cid] = rem ? rem.id : null;
+                }
+            });
+            return {
+                ...prev,
+                nodes: newNodes,
+                generalNodeId: node.id,
+                aiBases: nextAiBases,
+                ownedTenure: { ...(prev.ownedTenure || {}), [node.id]: 1 },
+                lastTurnCapturedIds: (prev.lastTurnCapturedIds || []).filter(id => id !== node.id),
+                stability: Math.min(100, (prev.stability ?? 100) + 3),
+                coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
+            };
+        });
 
         if (setHeroStats && placedUnits.length > 0) {
             const expRes = grantHeroExp(heroStats, placedUnits.map(u => u.mbti), 22 + (nodeTier * 8));
@@ -700,6 +744,13 @@ const ConquestMapPhase = ({
     };
 
     const handleInvasion = (targetNode) => {
+        if (!isAdjacentToBase(targetNode)) {
+            const gName = getProvinceName(generalNodeId, language);
+            showToast(isJa
+                ? `本陣（${gName}）から隣接する1領国のみ出陣できます！`
+                : `Can only invade 1 node from your current Base (${gName})!`, 'error');
+            return;
+        }
         if (!placedUnits || placedUnits.length < 5) {
             showToast(isJa ? '先に「部隊編成」で5名編成してから出陣してください。' : 'Recruit a full 5-hero squad in War Council before invading!', 'error');
             return;
@@ -737,10 +788,18 @@ const ConquestMapPhase = ({
             setConquest(prev => {
                 const nextRogue = { ...(prev.rogueLevels || {}) };
                 delete nextRogue[targetNode.id];
+                const nextAiBases = { ...(prev.aiBases || {}) };
+                Object.keys(nextAiBases).forEach(cid => {
+                    if (nextAiBases[cid] === targetNode.id) {
+                        const rem = newNodes.find(n => n.status === cid);
+                        nextAiBases[cid] = rem ? rem.id : null;
+                    }
+                });
                 return {
                     ...prev,
                     nodes: newNodes,
                     generalNodeId: targetNode.id,
+                    aiBases: nextAiBases,
                     ownedTenure: { ...(prev.ownedTenure || {}), [targetNode.id]: 1 },
                     rogueLevels: nextRogue,
                     coalitionActive: newOwnedCount >= 13 || prev.coalitionActive
@@ -781,6 +840,13 @@ const ConquestMapPhase = ({
     };
 
     const handleManualInvasion = (node, autoDelegate = false) => {
+        if (!isAdjacentToBase(node)) {
+            const gName = getProvinceName(generalNodeId, language);
+            showToast(isJa
+                ? `本陣（${gName}）から隣接する1領国のみ出陣できます！`
+                : `Can only invade 1 node from your current Base (${gName})!`, 'error');
+            return;
+        }
         if (!placedUnits || placedUnits.length < 5) {
             showToast(isJa ? '先に「部隊編成」で5名編成してから出陣してください。' : 'Recruit a full 5-hero squad in War Council before invading!', 'error');
             return;
@@ -814,6 +880,120 @@ const ConquestMapPhase = ({
             ? `城代が Lv.${currentLevel + 1} へ成長＆疲労全回復！全軍戦力+5%＆防衛力強化！`
             : `Captain trained to Lv.${currentLevel + 1} & fatigue cleared! +5% army power & stronger rogue/invasion defense.`, 'success');
     };
+
+    // OMYO COUNCIL AUTO-PROGRESS ENGINE (runs step-by-step when player toggles Omyo Council ON!)
+    councilStepRef.current = () => {
+        if (!hasOmyoCouncil || isSelectingStart) {
+            setAutoCouncilActive(false);
+            return;
+        }
+        if (ownedCount >= MAP_NODES.length) {
+            setAutoCouncilActive(false);
+            return;
+        }
+        if (turnChronicle) {
+            setTurnChronicle(null);
+            return;
+        }
+        if (pendingInvasion) {
+            const gChance = getGarrisonDefenseChance(pendingInvasion);
+            const canTruce = (resources.teaLeaves || 0) >= 1 && (resources.gold || 0) >= 25;
+            if (gChance < 0.48 && canTruce) {
+                setCouncilStatus(isJa ? '🍵 陰陽評議会：敵侵攻を停戦交渉で撃退中…' : '🍵 Omyo Council: Negotiating truce against invasion…');
+                handleNegotiateDefenseTruce();
+            } else {
+                setCouncilStatus(isJa ? '🛡️ 陰陽評議会：城代防衛を指揮中…' : '🛡️ Omyo Council: Directing Guard Captain defense…');
+                handleAutoDefend();
+            }
+            return;
+        }
+
+        // 1. Keep Guard Captain healthy so Sanzoku uprisings don't break out
+        const capLv = conquest.captainLevel || 1;
+        const trainCost = getCaptainTrainCost();
+        if (((capLv < 4 && ownedCount >= 3) || captainFatigue > 0) && capLv < 10 && (resources.gold || 0) >= trainCost + 45) {
+            setCouncilStatus(isJa ? `🛡️ 陰陽評議会：城代をLv.${capLv + 1}へ鍛錬！` : `🛡️ Omyo Council: Training Guard Captain to Lv.${capLv + 1}!`);
+            handleTrainCaptain();
+            return;
+        }
+
+        // 2. Inspect all 1-hop enemy/neutral/rogue targets from current Base (generalNodeId)
+        const adjacentFoes = MAP_NODES
+            .map(n => ({ ...n, status: getNodeStatus(n.id) }))
+            .filter(n => n.status !== 'owned' && areNodesAdjacent(generalNodeId, n.id))
+            .map(n => ({
+                node: n,
+                chance: placedUnits.length >= 5 ? getAutoResolveChance(n, true) : 0.45,
+                invCost: getInvasionCosts(n),
+                peaceCost: getPeacefulInviteCosts(n)
+            }))
+            .sort((a, b) => b.chance - a.chance);
+
+        // 2a. Try Peaceful Invite on an adjacent non-rogue target if affordable & smart
+        const peacePick = adjacentFoes.find(item =>
+            item.node.status !== 'rogue' &&
+            (resources.socialCapital || 0) >= item.peaceCost.prestige &&
+            (resources.gold || 0) >= item.peaceCost.gold &&
+            (resources.teaLeaves || 0) >= item.peaceCost.tea &&
+            (item.chance < 0.68 || (resources.socialCapital || 0) >= item.peaceCost.prestige + 25)
+        );
+        if (peacePick) {
+            const pName = getShortProvinceName(peacePick.node, language);
+            setCouncilStatus(isJa ? `🕊️ 陰陽評議会：「${pName}」へ帰順勧告を実施！` : `🕊️ Omyo Council: Peacefully inviting ${pName}!`);
+            handlePeacefulInvite(peacePick.node);
+            return;
+        }
+
+        // 2b. Try Auto-Resolve Invasion on the best 1-hop target from current Base
+        if (placedUnits.length >= 5 && adjacentFoes.length > 0) {
+            const best = adjacentFoes[0];
+            const canAffordMarch = (resources.koku || 0) >= best.invCost.koku && (resources.gold || 0) >= best.invCost.gold;
+            const highStockpile = (resources.koku || 0) >= best.invCost.koku + 140 && (resources.gold || 0) >= best.invCost.gold + 60;
+            if (canAffordMarch && (best.chance >= 0.50 || highStockpile)) {
+                const pName = getShortProvinceName(best.node, language);
+                setCouncilStatus(isJa
+                    ? `⚔️ 陰陽評議会：「${pName}」へ進軍！（勝率 ${Math.round(best.chance * 100)}%）`
+                    : `⚔️ Omyo Council: Marching on ${pName} (${Math.round(best.chance * 100)}% win)!`);
+                handleInvasion(best.node);
+                return;
+            }
+        }
+
+        // 3. If Base has NO 1-hop enemy neighbors, march Base 1 node toward the nearest frontier!
+        if (adjacentFoes.length === 0 && generalNodeId && onEndTurn) {
+            const nextStep = getShortestPathNextStep(
+                generalNodeId,
+                (nid) => getNodeStatus(nid) !== 'owned',
+                (nid) => getNodeStatus(nid) === 'owned'
+            );
+            if (nextStep && getNodeStatus(nextStep) === 'owned') {
+                const pName = getShortProvinceName(nextStep, language);
+                setCouncilStatus(isJa ? `🐎 陰陽評議会：前線へ向けて本陣を「${pName}」へ1マス移動！` : `🐎 Omyo Council: Moving Base 1 step to ${pName} toward frontier!`);
+                triggerSound('cozy');
+                setSelectedNode(null);
+                onEndTurn({ generalMoveTo: nextStep });
+                return;
+            }
+        }
+
+        // 4. Otherwise advance 1 turn to gather Rice/Gold & refresh Omyo season!
+        if (onEndTurn) {
+            triggerSound('cozy');
+            setSelectedNode(null);
+            const res = onEndTurn() || {};
+            setCouncilStatus(isJa
+                ? `🏛️ 陰陽評議会：次ターンへ進行（+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 +${res.prestigeIncome || 0}✨）`
+                : `🏛️ Omyo Council: Advanced turn (+${res.kokuIncome || 0}🍚 +${res.goldIncome || 0}🪙 +${res.prestigeIncome || 0}✨)`);
+        }
+    };
+
+    useEffect(() => {
+        if (!autoCouncilActive) return;
+        const id = setInterval(() => {
+            if (councilStepRef.current) councilStepRef.current();
+        }, 1150);
+        return () => clearInterval(id);
+    }, [autoCouncilActive]);
 
     return (
         <div className="flex-1 flex flex-col bg-slate-900 overflow-hidden relative">
@@ -1449,10 +1629,68 @@ const ConquestMapPhase = ({
                                                 ❄️{f.info.icon}{f.info.short} {(f.val * 100).toFixed(0)}%
                                             </span>
                                         ))}
+
+                                        {/* OMYO COUNCIL UPGRADE / AUTO-PROGRESS TOGGLE (Unlocks after Omyo-ji + 20% land!) */}
+                                        {hasOmyoCouncil ? (
+                                            <button
+                                                onClick={() => {
+                                                    triggerSound('click');
+                                                    setAutoCouncilActive(v => {
+                                                        const next = !v;
+                                                        setCouncilStatus(next
+                                                            ? (isJa ? '🏛️ 陰陽評議会・自動進行を開始！' : '🏛️ Omyo Council Auto-Progress started!')
+                                                            : '');
+                                                        return next;
+                                                    });
+                                                }}
+                                                className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${autoCouncilActive
+                                                    ? 'bg-amber-400 hover:bg-amber-300 text-black border-white animate-pulse'
+                                                    : 'bg-indigo-700 hover:bg-indigo-600 text-white border-indigo-300'}`}
+                                                title={isJa ? '陰陽評議会による自動進軍・内政・ターン進行のON/OFF' : 'Toggle Omyo Council automatic conquest progression'}
+                                            >
+                                                <span>{autoCouncilActive ? '⏸️' : '🏛️'}</span>
+                                                <span>{autoCouncilActive ? (isJa ? '自動進行中（停止）' : 'Auto ON (Pause)') : (isJa ? '陰陽自動進行' : 'Omyo Auto')}</span>
+                                            </button>
+                                        ) : councilUnlocked ? (
+                                            <button
+                                                onClick={handleClickUnlockCouncil}
+                                                disabled={!canAffordCouncil}
+                                                className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${canAffordCouncil
+                                                    ? 'bg-gradient-to-r from-amber-400 to-indigo-400 hover:from-amber-300 hover:to-indigo-300 text-black border-white animate-pulse'
+                                                    : 'bg-slate-800 text-indigo-300 border-indigo-500/40 cursor-not-allowed'}`}
+                                                title={isJa ? '陰陽評議会を設立すると全国制覇の自動進行が解放されます！（90🪙＋1🍵）' : 'Establish Omyo Council to unlock Conquest Auto-Progress (90🪙 + 1🍵)!'}
+                                            >
+                                                🏛️ {isJa ? '陰陽評議会を設立 (90🪙+1🍵)' : 'Omyo Council (90🪙+1🍵)'}
+                                            </button>
+                                        ) : (
+                                            <span
+                                                className="px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-700 text-[10px] font-bold text-slate-400"
+                                                title={isJa ? `領土20%（${councilRequiredNodes}カ国）制圧で陰陽評議会（自動進行）が解放` : `Conquer 20% of Japan (${councilRequiredNodes} castles) to unlock Omyo Council Auto-Progress`}
+                                            >
+                                                🔒 {isJa ? `評議会 20%解放 (${ownedPct}%)` : `Council @20% (${ownedPct}%)`}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             );
                         })())}
+
+                        {autoCouncilActive && (
+                            <div className="bg-gradient-to-r from-amber-950/95 via-indigo-950/95 to-emerald-950/90 border-2 border-amber-400/80 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 text-xs shadow-lg">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="animate-spin text-sm shrink-0">☯️</span>
+                                    <span className="font-black text-amber-200 truncate">
+                                        {councilStatus || (isJa ? '陰陽評議会が最善の進軍策を立案中…' : 'Omyo Council planning next move…')}
+                                    </span>
+                                </div>
+                                <button
+                                    onClick={() => { triggerSound('click'); setAutoCouncilActive(false); setCouncilStatus(''); }}
+                                    className="shrink-0 px-2.5 py-0.5 rounded-lg bg-red-600 hover:bg-red-500 text-white font-black text-[10px] border border-red-300"
+                                >
+                                    {isJa ? '⏸️ 停止' : '⏸️ Stop'}
+                                </button>
+                            </div>
+                        )}
 
                         {conquest.coalitionActive && (
                             <div className="flex justify-end">
@@ -1586,13 +1824,14 @@ const ConquestMapPhase = ({
                                     const s1 = getNodeStatus(node.id);
                                     const s2 = getNodeStatus(targetNode.id);
                                     const bothOwned = s1 === 'owned' && s2 === 'owned';
-                                    const frontier = !isSelectingStart && ((s1 === 'owned' && s2 !== 'owned') || (s2 === 'owned' && s1 !== 'owned'));
+                                    const touchesBase = !isSelectingStart && (node.id === generalNodeId || targetNode.id === generalNodeId);
+                                    const frontierFromBase = touchesBase && ((s1 === 'owned' && s2 !== 'owned') || (s2 === 'owned' && s1 !== 'owned'));
                                     const x1 = `${getDisplayX(node.x)}%`;
                                     const y1 = `${node.y}%`;
                                     const x2 = `${getDisplayX(targetNode.x)}%`;
                                     const y2 = `${targetNode.y}%`;
 
-                                    if (frontier) {
+                                    if (frontierFromBase) {
                                         const enemyNode = s1 === 'owned' ? { ...targetNode, status: s2 } : { ...node, status: s1 };
                                         const chance = placedUnits.length >= 5 ? getAutoResolveChance(enemyNode, hasOmyoji) : 0.55;
                                         const isEasy = chance >= 0.60;
@@ -1600,18 +1839,18 @@ const ConquestMapPhase = ({
                                         if (isEasy) {
                                             return (
                                                 <g key={`edge-${node.id}-${targetNode.id}`}>
-                                                    {/* Soft dim-light aura along easier-to-conquer road */}
+                                                    {/* Soft dim-light aura along reachable 1-hop easy invasion road from Base */}
                                                     <line
                                                         x1={x1} y1={y1} x2={x2} y2={y2}
-                                                        stroke="rgba(110, 231, 183, 0.36)"
+                                                        stroke="rgba(110, 231, 183, 0.42)"
                                                         strokeWidth="8"
                                                         strokeLinecap="round"
                                                         filter="url(#easyRoadGlow)"
                                                     />
                                                     <line
                                                         x1={x1} y1={y1} x2={x2} y2={y2}
-                                                        stroke="rgba(167, 243, 208, 0.78)"
-                                                        strokeWidth="2.4"
+                                                        stroke="rgba(167, 243, 208, 0.85)"
+                                                        strokeWidth="2.6"
                                                         strokeLinecap="round"
                                                     />
                                                 </g>
@@ -1621,9 +1860,20 @@ const ConquestMapPhase = ({
                                             <line
                                                 key={`edge-${node.id}-${targetNode.id}`}
                                                 x1={x1} y1={y1} x2={x2} y2={y2}
-                                                stroke={isHard ? "rgba(248, 113, 113, 0.25)" : "rgba(251, 191, 36, 0.42)"}
-                                                strokeWidth={isHard ? "1.5" : "2"}
+                                                stroke={isHard ? "rgba(248, 113, 113, 0.48)" : "rgba(251, 191, 36, 0.65)"}
+                                                strokeWidth={isHard ? "2" : "2.4"}
                                                 strokeDasharray="4 4"
+                                            />
+                                        );
+                                    }
+
+                                    if (touchesBase && bothOwned) {
+                                        return (
+                                            <line
+                                                key={`edge-${node.id}-${targetNode.id}`}
+                                                x1={x1} y1={y1} x2={x2} y2={y2}
+                                                stroke="rgba(251, 191, 36, 0.72)"
+                                                strokeWidth="3"
                                             />
                                         );
                                     }
@@ -1632,8 +1882,8 @@ const ConquestMapPhase = ({
                                         <line
                                             key={`edge-${node.id}-${targetNode.id}`}
                                             x1={x1} y1={y1} x2={x2} y2={y2}
-                                            stroke={bothOwned ? "rgba(34, 197, 94, 0.52)" : "rgba(255, 255, 255, 0.12)"}
-                                            strokeWidth={bothOwned ? "2.8" : "1"}
+                                            stroke={bothOwned ? "rgba(34, 197, 94, 0.42)" : "rgba(255, 255, 255, 0.12)"}
+                                            strokeWidth={bothOwned ? "2.2" : "1"}
                                             strokeDasharray={bothOwned ? "none" : "4 4"}
                                         />
                                     );
@@ -1664,6 +1914,8 @@ const ConquestMapPhase = ({
                         const nodeTier = getEffectiveTier(node);
                         const nodeDiameter = getNodeDiameter(nodeTier);
                         const isGeneralHere = !isSelectingStart && status === 'owned' && node.id === generalNodeId;
+                        const isEnemyBaseHere = !isSelectingStart && status.startsWith('ai_') && aiBases[status] === node.id;
+                        const isMovableOwned = !isSelectingStart && status === 'owned' && !isGeneralHere && isAdjacentToBase(node);
                         const rogueLv = status === 'rogue' ? (conquest.rogueLevels?.[node.id] || nodeTier) : null;
                         const nodeFit = (hasOmyoji && isAdjacent && placedUnits && placedUnits.length >= 5)
                             ? evaluateSquadFieldFit(placedUnits, omyoState?.currentReturns || {}, node.region, language)
@@ -1694,17 +1946,19 @@ const ConquestMapPhase = ({
                                         ? (isJa ? `${displayName} (★${nodeTier}) — ${setupRivalTag.label}家の本拠地！` : `${displayName} (T${nodeTier}) — ${setupRivalTag.label} Clan starts here!`)
                                         : isGeneralHere
                                             ? (isJa ? `${displayName} (★${nodeTier}) — 👑大将駐屯中！` : `${displayName} (T${nodeTier}) — 👑 Main General Here!`)
-                                            : status === 'rogue'
-                                                ? (isJa ? `${displayName} — 🏴‍☠️山賊占拠 Lv.${rogueLv}` : `${displayName} — 🏴‍☠️ Rogue Sanzoku Lv.${rogueLv}`)
-                                                : nodeFit
-                                                    ? `${displayName} (T${nodeTier}) — ${nodeFit.label} (${nodeFit.powerDeltaPct >= 0 ? '+' : ''}${nodeFit.powerDeltaPct}%)`
-                                                    : `${displayName} (T${nodeTier})`}
-                                    className={`relative rounded-full border-2 ${isCompactMap ? "before:content-[''] before:absolute before:-inset-1.5" : ''} ${meta.color} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-2 sm:ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : wasJustCapturedByRival ? 'ring-2 sm:ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
+                                            : isEnemyBaseHere
+                                                ? (isJa ? `${displayName} (★${nodeTier}) — 🏯${getFactionLabel(status, 'ja')}の本陣（ここから1マス侵攻）` : `${displayName} (T${nodeTier}) — 🏯 ${getFactionLabel(status, 'en')} Base (1-node reach)`)
+                                                : status === 'rogue'
+                                                    ? (isJa ? `${displayName} — 🏴‍☠️山賊占拠 Lv.${rogueLv}` : `${displayName} — 🏴‍☠️ Rogue Sanzoku Lv.${rogueLv}`)
+                                                    : nodeFit
+                                                        ? `${displayName} (${isJa ? `★${nodeTier}` : `T${nodeTier}`}) — ${nodeFit.label} (${nodeFit.powerDeltaPct >= 0 ? '+' : ''}${nodeFit.powerDeltaPct}%)`
+                                                        : `${displayName} (${isJa ? `★${nodeTier}` : `T${nodeTier}`})`}
+                                    className={`relative rounded-full border-2 ${isCompactMap ? "before:content-[''] before:absolute before:-inset-1.5" : ''} ${meta.color} ${isSelected ? 'border-white scale-115 shadow-[0_0_18px_rgba(255,255,255,0.9)]' : 'shadow-lg'} ${isGeneralHere ? 'ring-2 sm:ring-4 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.7)]' : isEnemyBaseHere ? 'ring-2 ring-white/80' : wasJustCapturedByRival ? 'ring-2 sm:ring-4 ring-pink-400 animate-bounce' : isAdjacent ? (nodeFit?.rating === 'STRONG' ? 'ring-2 ring-emerald-300 animate-pulse' : nodeFit?.rating === 'WEAK' ? 'ring-2 ring-rose-400/90' : 'ring-2 ring-yellow-300/90 animate-pulse') : isMovableOwned ? 'ring-1 ring-amber-300/75' : (!isSelectingStart && status !== 'owned' ? 'opacity-80' : '')} hover:scale-110 transition-all duration-200 flex items-center justify-center`}
                                 >
                                     {status === 'owned' && (isGeneralHere ? <Crown size={Math.max(9, Math.round(nodeDiameter * 0.42))} className="text-amber-200 drop-shadow-md" /> : <Flag size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
                                     {status === 'rogue' && <Skull size={Math.max(9, Math.round(nodeDiameter * 0.4))} className="text-orange-200 drop-shadow-md" />}
                                     {status === 'revolting' && <Activity size={isCompactMap ? 10 : 15} className="text-black drop-shadow-md" />}
-                                    {status !== 'owned' && status !== 'revolting' && status !== 'rogue' && <Sword size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />}
+                                    {status !== 'owned' && status !== 'revolting' && status !== 'rogue' && (isEnemyBaseHere ? <Crown size={Math.max(8, Math.round(nodeDiameter * 0.38))} className="text-yellow-200 drop-shadow-md" /> : <Sword size={Math.max(8, Math.round(nodeDiameter * 0.36))} className="text-white drop-shadow-md" />)}
 
                                     {status === 'rogue' ? (
                                         <div className={`absolute bg-orange-950/95 rounded-full border border-orange-300 font-black text-orange-200 leading-none ${isCompactMap ? '-top-1 -right-1.5 px-0.5 py-[1px] text-[6.5px]' : '-top-1.5 -right-2 px-1 text-[8px]'}`}>
@@ -2141,13 +2395,22 @@ const ConquestMapPhase = ({
                                                     {isJa ? `⚠️ 城代Lv.${capLv} — 山賊蜂起の恐れあり（Lv.4以上で安全）` : `⚠️ Captain Lv.${capLv} — Rogue risk (safe at Lv.4+)`}
                                                 </div>
                                             )}
-                                            <button
-                                                disabled={Boolean(pendingInvasion || turnChronicle)}
-                                                onClick={() => triggerTurnEnd({ generalMoveTo: liveNode.id })}
-                                                className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-black font-black py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow transition-colors"
-                                            >
-                                                🐎 {isJa ? '本陣をここへ移す（1ターン経過）' : 'Move Main General Here (Uses 1 Turn)'}
-                                            </button>
+                                            {(() => {
+                                                const canMoveHere = isAdjacentToBase(liveNode);
+                                                return (
+                                                    <>
+                                                        <button
+                                                            disabled={Boolean(pendingInvasion || turnChronicle || !canMoveHere)}
+                                                            onClick={() => triggerTurnEnd({ generalMoveTo: liveNode.id })}
+                                                            className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-black font-black py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 shadow transition-colors"
+                                                        >
+                                                            {canMoveHere
+                                                                ? (isJa ? '🐎 本陣をここへ移す（1マス移動・1T）' : '🐎 Move Base Here (1 Node · 1 Turn)')
+                                                                : (isJa ? `🔒 本陣（${getShortProvinceName(generalNodeId, 'ja')}）から隣接1マスのみ移動可` : `🔒 Must be 1 node from Base (${getShortProvinceName(generalNodeId, 'en')})`)}
+                                                        </button>
+                                                    </>
+                                                );
+                                            })()}
                                         </div>
                                     )}
 
@@ -2174,7 +2437,7 @@ const ConquestMapPhase = ({
                                             className="w-full bg-emerald-900/50 hover:bg-emerald-800/60 disabled:opacity-45 border border-emerald-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
                                             <span className="flex items-center gap-1.5"><Wheat size={14} className="text-emerald-400" /> {isJa ? `新田開発 Lv.${dev.farms}/3` : `Farms Lv.${dev.farms}/3`} <span className="text-slate-400">(+10🍚)</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.farms >= 3 ? 'MAX' : `${35 * (dev.farms + 1)}🪙`}</span>
+                                            <span className="text-yellow-300 font-mono">{dev.farms >= 3 ? (isJa ? '最大' : 'MAX') : `${35 * (dev.farms + 1)}🪙`}</span>
                                         </button>
                                         <button
                                             onClick={() => handleDevelopProvince(liveNode.id, 'markets')}
@@ -2182,7 +2445,7 @@ const ConquestMapPhase = ({
                                             className="w-full bg-yellow-900/40 hover:bg-yellow-800/50 disabled:opacity-45 border border-yellow-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
                                             <span className="flex items-center gap-1.5"><Store size={14} className="text-yellow-400" /> {isJa ? `楽市整備 Lv.${dev.markets}/3` : `Markets Lv.${dev.markets}/3`} <span className="text-slate-400">(+10🪙)</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? 'MAX' : `${35 * (dev.markets + 1)}🪙`}</span>
+                                            <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? (isJa ? '最大' : 'MAX') : `${35 * (dev.markets + 1)}🪙`}</span>
                                         </button>
                                         <button
                                             onClick={() => handleDevelopProvince(liveNode.id, 'forts')}
@@ -2190,7 +2453,7 @@ const ConquestMapPhase = ({
                                             className="w-full bg-purple-900/40 hover:bg-purple-800/50 disabled:opacity-45 border border-purple-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
                                         >
                                             <span className="flex items-center gap-1.5"><Castle size={14} className="text-purple-400" /> {isJa ? `城砦強化 Lv.${dev.forts}/3` : `Fortress Lv.${dev.forts}/3`} <span className="text-slate-400">{isJa ? '(防衛＆+2✨)' : '(Def & +2✨)'}</span></span>
-                                            <span className="text-yellow-300 font-mono">{dev.forts >= 3 ? 'MAX' : `${45 * (dev.forts + 1)}🪙`}</span>
+                                            <span className="text-yellow-300 font-mono">{dev.forts >= 3 ? (isJa ? '最大' : 'MAX') : `${45 * (dev.forts + 1)}🪙`}</span>
                                         </button>
                                     </div>
 
@@ -2268,8 +2531,8 @@ const ConquestMapPhase = ({
                                     {hasFullSquad && (() => {
                                         const nodeTier = getEffectiveTier(liveNode);
                                         const estEnemyLv = liveStatus === 'rogue'
-                                            ? (conquest.rogueLevels?.[liveNode.id] || nodeTier)
-                                            : Math.max(1, Math.round(nodeTier * 1.32));
+                                            ? Math.max(2, (conquest.rogueLevels?.[liveNode.id] || nodeTier) + 1)
+                                            : Math.max(1, Math.round(nodeTier * 1.25));
                                         const myAvgLv = placedUnits.reduce((s, u) => s + (heroStats[u.mbti]?.level || 1), 0) / Math.max(1, placedUnits.length);
                                         const lvDiff = myAvgLv - estEnemyLv;
                                         const isCoalition = Boolean(conquest.coalitionActive && liveStatus.startsWith('ai_'));
@@ -2336,7 +2599,9 @@ const ConquestMapPhase = ({
                                         </div>
                                     ) : (
                                         <div className="text-xs text-orange-300 bg-slate-800 p-2 rounded-lg border border-orange-600/70">
-                                            {isJa ? '🔒 隣接する自軍領が必要' : '🔒 Must border your land first'}
+                                            {isJa
+                                                ? `🔒 本陣（${getShortProvinceName(generalNodeId, 'ja')}）から隣接する1領国のみ出陣可`
+                                                : `🔒 Must be 1 node from your Base (${getShortProvinceName(generalNodeId, 'en')})`}
                                         </div>
                                     )}
 
@@ -2345,7 +2610,7 @@ const ConquestMapPhase = ({
                                         const missingGold = Math.max(0, invasionCosts.gold - resources.gold);
                                         const missingRice = Math.max(0, invasionCosts.koku - resources.koku);
                                         const marchDisabledReason = !isAdjacent
-                                            ? (isJa ? '隣接する領国のみ出陣可' : 'Must touch your land first')
+                                            ? (isJa ? `本陣から1マス以内の領国のみ出陣可` : 'Must be 1 node from your Base')
                                             : !hasFullSquad
                                                 ? (isJa ? '先に部隊を5名編成してください' : 'Pick 5 heroes in Squad first')
                                                 : missingGold > 0 && missingRice > 0
@@ -2362,7 +2627,7 @@ const ConquestMapPhase = ({
                                         const peaceDisabledReason = liveStatus === 'rogue'
                                             ? (isJa ? '山賊には帰順勧告が通じない' : 'Sanzoku bandits refuse peaceful invites!')
                                             : !isAdjacent
-                                                ? (isJa ? '隣接する領国のみ勧告可' : 'Must touch your land first')
+                                                ? (isJa ? '本陣から1マス以内の領国のみ勧告可' : 'Must be 1 node from your Base')
                                             : missingSparkles > 0
                                                 ? (isJa ? `威信があと ${missingSparkles}✨ 不足` : `Need ${missingSparkles} more ✨ Sparkles`)
                                                 : missingPeaceGold > 0
@@ -2538,10 +2803,14 @@ const ConquestMapPhase = ({
             {!isSelectingStart && !selectedNode && (() => {
                 const adjacentEnemies = MAP_NODES
                     .map(n => ({ ...n, status: getNodeStatus(n.id) }))
-                    .filter(n => n.status !== 'owned' && isAdjacentToOwnedTerritory(n))
+                    .filter(n => n.status !== 'owned' && isAdjacentToBase(n))
                     .map(n => ({ node: n, chance: placedUnits.length >= 5 ? getAutoResolveChance(n, hasOmyoji) : 0.5 }))
                     .sort((a, b) => b.chance - a.chance);
                 const easiest = adjacentEnemies[0] || null;
+                const moveStepId = !easiest && generalNodeId
+                    ? getShortestPathNextStep(generalNodeId, nid => getNodeStatus(nid) !== 'owned', nid => getNodeStatus(nid) === 'owned')
+                    : null;
+                const moveStepNode = moveStepId ? MAP_NODES.find(n => n.id === moveStepId) : null;
 
                 return (
                     <>
@@ -2568,6 +2837,13 @@ const ConquestMapPhase = ({
                                     <span className="bg-black/30 px-1.5 py-0.5 rounded font-mono text-[10px] shrink-0">
                                         {hasOmyoji ? `${Math.round(easiest.chance * 100)}%` : `~${Math.round(easiest.chance * 100)}%`}
                                     </span>
+                                </button>
+                            ) : moveStepNode ? (
+                                <button
+                                    onClick={() => { triggerSound('click'); handleNodeClick(moveStepNode); }}
+                                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shadow-lg flex items-center justify-between gap-2"
+                                >
+                                    <span className="truncate">🐎 {isJa ? '本陣を1マス前進：' : 'Move Base 1 Node: '}{getProvinceName(moveStepNode, language)}</span>
                                 </button>
                             ) : (
                                 <div className="flex-1 text-xs text-slate-300 font-bold truncate">
@@ -2610,7 +2886,7 @@ const ConquestMapPhase = ({
                                 </div>
                             </div>
 
-                            {easiest && (
+                            {easiest ? (
                                 <button
                                     onClick={() => { triggerSound('click'); handleNodeClick(easiest.node); }}
                                     className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-lg flex items-center justify-between gap-1 transition-transform hover:scale-[1.02]"
@@ -2619,6 +2895,13 @@ const ConquestMapPhase = ({
                                     <span className="bg-black/30 px-1.5 py-0.5 rounded font-mono text-[10px]">
                                         {hasOmyoji ? `${Math.round(easiest.chance * 100)}%` : `~${Math.round(easiest.chance * 100)}%`}
                                     </span>
+                                </button>
+                            ) : moveStepNode && (
+                                <button
+                                    onClick={() => { triggerSound('click'); handleNodeClick(moveStepNode); }}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shadow-lg flex items-center justify-between gap-1 transition-transform hover:scale-[1.02]"
+                                >
+                                    <span>🐎 {isJa ? '1マス前進：' : 'Step Base: '}{getShortProvinceName(moveStepNode, language)}</span>
                                 </button>
                             )}
                         </div>

@@ -111,7 +111,8 @@ const EconomyPhase = ({
     onEndTurn,
     startRecruit,
     onRecruitVisitor,
-    onRecruitOmyoji
+    onRecruitOmyoji,
+    onUnlockOmyoCouncil
 }) => {
     const [activeTab, setActiveTab] = useState('tea_town'); // 'tea_town' | 'rules' | 'omyo'
     const [scholarView, setScholarView] = useState(false);
@@ -715,16 +716,17 @@ const EconomyPhase = ({
         let bonusHappiness = 2;
 
         const luckRoll = Math.random();
+        let gambleType = null;
         if (dist <= 11) {
             pourTier = 'perfect';
             pourMult = 2.0;
             bonusHappiness = 5;
             if (luckRoll < 0.45) {
                 pourMult = 2.4;
-                gambleTitle = isJa ? '🎋 隠し大吉：茶柱が立った！（倍率 2.4×）' : '🎋 Secret Omen: Upright Tea Stalk! (2.4×)';
+                gambleType = 'stalk';
             } else if (luckRoll < 0.72) {
                 bonusTea = 1;
-                gambleTitle = isJa ? '🍃 隠し大吉：極上茶葉のおまけ（+1🍵）' : '🍃 Secret Bonus: Extra Tea Leaf (+1🍵)!';
+                gambleType = 'leaf';
             }
         } else if (dist <= 26) {
             pourTier = 'smooth';
@@ -732,14 +734,14 @@ const EconomyPhase = ({
             bonusHappiness = 3;
             if (luckRoll < 0.35) {
                 pourMult = 1.75;
-                gambleTitle = isJa ? '🌸 隠し吉兆：桜吹雪の余韻（倍率 1.75×）' : '🌸 Secret Breeze: Sakura Swirl (1.75×)!';
+                gambleType = 'sakura';
             }
         } else {
             pourTier = 'chill';
             pourMult = 1.0;
             if (luckRoll < 0.30) {
                 pourMult = 1.35;
-                gambleTitle = isJa ? '🍀 怪我の功名：まろやか泡立ち（倍率 1.35×）' : '🍀 Happy Splash: Lucky Swirl (1.35×)!';
+                gambleType = 'splash';
             }
         }
 
@@ -818,16 +820,19 @@ const EconomyPhase = ({
         const h1Obj = { ...CHARACTERS[featured1Key], mbti: featured1Key };
         const h2Obj = { ...CHARACTERS[featured2Key], mbti: featured2Key };
 
-        const rankMeta = pourTier === 'perfect'
-            ? { icon: '🏆', title: isJa ? '八角黄金注ぎ・大盛況！' : 'PERFECT OCTAGON POUR!', cls: 'border-yellow-400' }
-            : pourTier === 'smooth'
-                ? { icon: '🍵', title: isJa ? '見事な八角茶会！' : 'SMOOTH OCTAGON POUR!', cls: 'border-emerald-400' }
-                : { icon: '☕', title: isJa ? 'のんびり八角茶会・完了' : 'CHILL OCTAGON POUR!', cls: 'border-sky-400' };
+        const perfScore = Math.min(100, Math.round(
+            (pourTier === 'perfect' ? 52 : pourTier === 'smooth' ? 36 : 22) +
+            Math.min(28, popCount * 2.8) +
+            Math.min(20, (snap.maxChain || 0) * 4.5)
+        ));
 
         setPourResult({
+            pourTier,
             pourMult,
-            rankMeta,
-            gambleTitle,
+            gambleType,
+            popCount,
+            maxChain: snap.maxChain || 0,
+            perfScore,
             finalGold,
             finalKoku,
             finalPrestige,
@@ -839,11 +844,10 @@ const EconomyPhase = ({
             statGain: { hp: hpAdd, atk: atkAdd, def: defAdd, mp: mpAdd },
             levelUps,
             h1Obj,
-            h2Obj,
-            banter: getTeaBanter(h1Obj, h2Obj, language)
+            h2Obj
         });
         setMiniStage('result');
-    }, [miniStage, pourCursor, isJa, setResources, relations, octagonSlots, placedHeroKeys, setRelations, setHeroStats, heroStats, setCastle, setConquest, language]);
+    }, [miniStage, pourCursor, popCount, setResources, relations, octagonSlots, placedHeroKeys, setRelations, setHeroStats, heroStats, setCastle, setConquest]);
 
     useEffect(() => {
         if (miniStage !== 'pour') return;
@@ -887,7 +891,7 @@ const EconomyPhase = ({
             triggerSound('cozy');
             setResources(prev => ({ ...prev, socialCapital: (prev.socialCapital || 0) + 12 }));
             setCastle(prev => ({ ...prev, visitorGreeted: true }));
-            notify(getVisitorChatReply(visitorChar, language));
+            notify(getVisitorChatReply(visitorChar, language, visitorName));
         }
     };
 
@@ -970,8 +974,8 @@ const EconomyPhase = ({
                 <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-mono bg-slate-950/85 border border-emerald-500/35 px-2.5 py-1 rounded-full" title={isJa ? '八角配置による自軍武将の平均バトルバフ' : 'Average Octagon Battle Buff across placed heroes'}>
                     <span className="font-sans font-black text-emerald-300">{isJa ? '平均バフ:' : 'Avg Buff:'}</span>
                     <span className="text-emerald-200">+{avgBuff.hp}HP</span>
-                    <span className="text-amber-300">+{avgBuff.atk}ATK</span>
-                    <span className="text-sky-300">+{avgBuff.def}DEF</span>
+                    <span className="text-amber-300">+{avgBuff.atk}{isJa ? '攻' : 'ATK'}</span>
+                    <span className="text-sky-300">+{avgBuff.def}{isJa ? '防' : 'DEF'}</span>
                 </div>
             </div>
 
@@ -983,78 +987,176 @@ const EconomyPhase = ({
 
             {/* TAB 1: UNIFIED OCTAGON CASTLE TEA TOWN */}
             {activeTab === 'tea_town' && (
-                <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-                    {miniStage === 'result' && pourResult ? (
-                        /* CELEBRATION RESULT SCREEN */
-                        <div className="max-w-2xl mx-auto space-y-4">
-                            <TeaRoomScene
-                                hero1={pourResult.h1Obj}
-                                hero2={pourResult.h2Obj}
-                                banter={pourResult.banter}
-                                isWhisking={false}
-                                blendIcon="🍵"
-                                language={language}
-                            />
+                <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] relative">
+                    {/* FLOATING PERFORMANCE SUMMARY OVERLAY (Replaces old bottom box!) */}
+                    <AnimatePresence>
+                        {miniStage === 'result' && pourResult && (() => {
+                            const liveBanter = getTeaBanter(pourResult.h1Obj, pourResult.h2Obj, language);
+                            const liveGambleTitle = pourResult.gambleType === 'stalk'
+                                ? (isJa ? '🎋 隠し大吉：茶柱が立った！（倍率 2.4×）' : '🎋 Secret Omen: Upright Tea Stalk! (2.4×)')
+                                : pourResult.gambleType === 'leaf'
+                                    ? (isJa ? '🍃 隠し大吉：極上茶葉のおまけ（+1🍵）' : '🍃 Secret Bonus: Extra Tea Leaf (+1🍵)!')
+                                    : pourResult.gambleType === 'sakura'
+                                        ? (isJa ? '🌸 隠し吉兆：桜吹雪の余韻（倍率 1.75×）' : '🌸 Secret Breeze: Sakura Swirl (1.75×)!')
+                                        : pourResult.gambleType === 'splash'
+                                            ? (isJa ? '🍀 怪我の功名：まろやか泡立ち（倍率 1.35×）' : '🍀 Happy Splash: Lucky Swirl (1.35×)!')
+                                            : null;
+                            const perf = pourResult.perfScore ?? 70;
+                            const gradeMeta = perf >= 88
+                                ? { grade: isJa ? '極' : 'S+', stars: '★★★', label: isJa ? '利休級・神業の点前！' : 'LEGENDARY TEA MASTER!', verdict: isJa ? '完璧な連鎖と黄金注ぎ！城下中が沸き立った！' : 'Flawless chains & Golden Pour — the whole town cheers!', ring: 'border-yellow-300 shadow-[0_0_50px_rgba(250,204,21,0.45)]', badgeBg: 'from-yellow-300 via-amber-400 to-orange-500 text-black' }
+                                : perf >= 72
+                                    ? { grade: isJa ? '優' : 'S', stars: '★★★', label: isJa ? '見事な黄金茶会！' : 'MASTERFUL BREW!', verdict: isJa ? '香りも泡立ちも極上！武将たちの士気が急上昇！' : 'Rich aroma & silky foam — your heroes are fired up!', ring: 'border-emerald-400 shadow-[0_0_45px_rgba(52,211,153,0.4)]', badgeBg: 'from-emerald-300 via-teal-400 to-cyan-400 text-black' }
+                                    : perf >= 52
+                                        ? { grade: isJa ? '良' : 'A', stars: '★★☆', label: isJa ? '香り豊かな良点前' : 'GREAT COZY BREW!', verdict: isJa ? '心地よい一服！次は金色ゾーンで2.0×を狙おう！' : 'Smooth and fragrant! Aim for the gold zone next for 2.0×!', ring: 'border-sky-400 shadow-[0_0_40px_rgba(56,189,248,0.35)]', badgeBg: 'from-sky-300 to-indigo-400 text-black' }
+                                        : { grade: isJa ? '和' : 'B', stars: '★☆☆', label: isJa ? 'のんびり癒やしの一服' : 'CHILL COZY SIP', verdict: isJa ? 'ほっと一息。大きな連鎖をつなぐとさらに大増収！' : 'Relaxing cup! Chain 3+ orbs next time for huge boosts!', ring: 'border-amber-400/75 shadow-[0_0_35px_rgba(251,191,36,0.3)]', badgeBg: 'from-amber-200 to-amber-400 text-black' };
 
-                            <div className={`bg-slate-900/95 p-5 rounded-3xl border-2 text-center space-y-3.5 shadow-2xl ${pourResult.rankMeta.cls}`}>
-                                <div className="text-xs font-black uppercase tracking-widest text-amber-300">
-                                    {isJa ? `黄金注ぎ倍率 ${pourResult.pourMult.toFixed(2)}×` : `Golden Pour Multiplier · ${pourResult.pourMult.toFixed(2)}×`}
-                                </div>
-                                <div className="text-2xl font-black text-white flex items-center justify-center gap-2">
-                                    <span>{pourResult.rankMeta.icon}</span> {pourResult.rankMeta.title}
-                                </div>
+                            const pourLabel = pourResult.pourTier === 'perfect'
+                                ? (isJa ? `完璧 ${pourResult.pourMult.toFixed(2)}×` : `PERFECT ${pourResult.pourMult.toFixed(2)}×`)
+                                : pourResult.pourTier === 'smooth'
+                                    ? (isJa ? `良好 ${pourResult.pourMult.toFixed(2)}×` : `SMOOTH ${pourResult.pourMult.toFixed(2)}×`)
+                                    : (isJa ? `穏やか ${pourResult.pourMult.toFixed(2)}×` : `CHILL ${pourResult.pourMult.toFixed(2)}×`);
 
-                                {pourResult.gambleTitle && (
-                                    <div className="inline-block px-3 py-1 rounded-full bg-amber-950/90 border border-amber-400 text-xs font-black text-amber-200">
-                                        {pourResult.gambleTitle}
-                                    </div>
-                                )}
-
-                                <div className="flex flex-wrap justify-center gap-2 text-xs font-mono">
-                                    <span className="bg-yellow-950/80 border border-yellow-400/50 px-3 py-1 rounded-full text-yellow-300 font-bold">+{pourResult.finalGold} 🪙</span>
-                                    <span className="bg-blue-950/80 border border-blue-400/50 px-3 py-1 rounded-full text-blue-300 font-bold">+{pourResult.finalKoku} 🍚</span>
-                                    <span className="bg-pink-950/80 border border-pink-400/50 px-3 py-1 rounded-full text-pink-300 font-bold">+{pourResult.finalPrestige} ✨</span>
-                                    {pourResult.finalTea > 0 && <span className="bg-green-950/80 border border-green-400/50 px-3 py-1 rounded-full text-green-300 font-bold">+{pourResult.finalTea} 🍵</span>}
-                                    <span className="bg-emerald-950/80 border border-emerald-400/50 px-3 py-1 rounded-full text-emerald-300 font-bold">+{pourResult.bonusHappiness}% 😊</span>
-                                </div>
-
-                                <div className="bg-slate-950/85 border border-emerald-500/40 rounded-2xl p-3 space-y-1.5">
-                                    <div className="text-[10px] font-black uppercase text-emerald-300">
-                                        {isJa ? '⚔️ 八角コーナー絆＆永続バトル強化！' : '⚔️ Octagon Corner Bonds & Permanent Battle Stats!'}
-                                    </div>
-                                    <div className="flex flex-wrap justify-center gap-2 text-xs font-mono font-bold">
-                                        {pourResult.boostedPairs.slice(0, 3).map((bp, i) => (
-                                            <span key={i} className="text-pink-300">
-                                                ❤️ {getShortHeroName(bp.h1, CHARACTERS[bp.h1]?.name, language)}×{getShortHeroName(bp.h2, CHARACTERS[bp.h2]?.name, language)} {bp.next}/100{bp.next >= 61 ? ' 🤝' : ''}
-                                            </span>
-                                        ))}
-                                    </div>
-                                    <div className="flex flex-wrap justify-center gap-2 text-xs font-mono font-bold">
-                                        <span className="text-purple-300">⭐ +{pourResult.finalExp} EXP</span>
-                                        <span className="text-emerald-300 flex items-center gap-0.5"><Heart size={11} /> +{pourResult.statGain.hp}HP</span>
-                                        {pourResult.statGain.atk > 0 && <span className="text-amber-300 flex items-center gap-0.5"><Sword size={11} /> +{pourResult.statGain.atk}ATK</span>}
-                                        {pourResult.statGain.def > 0 && <span className="text-sky-300 flex items-center gap-0.5"><Shield size={11} /> +{pourResult.statGain.def}DEF</span>}
-                                    </div>
-                                    {pourResult.levelUps && pourResult.levelUps.length > 0 && (
-                                        <div className="text-xs text-amber-300 font-black animate-pulse">
-                                            🎉 {isJa ? 'レベルアップ：' : 'LEVEL UP: '}
-                                            {pourResult.levelUps.map(l => `${getHeroName(l.mbti, language)} Lv.${l.newLevel}！`).join(' · ')}
+                            return (
+                                <motion.div
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    exit={{ opacity: 0 }}
+                                    className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+                                >
+                                    <motion.div
+                                        initial={{ y: 34, scale: 0.9, opacity: 0 }}
+                                        animate={{ y: 0, scale: 1, opacity: 1 }}
+                                        exit={{ y: 20, scale: 0.94, opacity: 0 }}
+                                        transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+                                        className={`w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-3xl border-2 bg-gradient-to-b from-slate-900/95 via-stone-950/95 to-emerald-950/95 p-4 sm:p-5 space-y-3.5 ${gradeMeta.ring}`}
+                                    >
+                                        {/* Floating Performance Header: Animated Grade Seal + How Good You Did Meter */}
+                                        <div className="flex items-center gap-3.5 bg-black/40 rounded-2xl p-3 border border-white/10">
+                                            <motion.div
+                                                initial={{ rotate: -22, scale: 0.3 }}
+                                                animate={{ rotate: -6, scale: 1 }}
+                                                transition={{ type: 'spring', stiffness: 320, damping: 16, delay: 0.08 }}
+                                                className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br ${gradeMeta.badgeBg} border-2 border-white shadow-xl flex flex-col items-center justify-center shrink-0`}
+                                            >
+                                                <span className="text-[9px] font-black uppercase tracking-wider leading-none opacity-80">
+                                                    {isJa ? '点前評価' : 'RANK'}
+                                                </span>
+                                                <span className="text-3xl sm:text-4xl font-black leading-none">{gradeMeta.grade}</span>
+                                                <span className="text-[10px] font-black leading-none mt-0.5">{gradeMeta.stars}</span>
+                                            </motion.div>
+                                            <div className="min-w-0 flex-1 text-left space-y-1">
+                                                <div className="text-base sm:text-lg font-black text-amber-200 leading-tight">
+                                                    {gradeMeta.label}
+                                                </div>
+                                                <div className="text-[11px] text-slate-200 leading-snug">
+                                                    {gradeMeta.verdict}
+                                                </div>
+                                                {/* Animated Quality Meter Bar */}
+                                                <div className="flex items-center gap-2 pt-0.5">
+                                                    <div className="flex-1 h-2 rounded-full bg-slate-900 border border-white/10 overflow-hidden">
+                                                        <motion.div
+                                                            initial={{ width: 0 }}
+                                                            animate={{ width: `${perf}%` }}
+                                                            transition={{ duration: 0.65, ease: 'easeOut' }}
+                                                            className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-yellow-300"
+                                                        />
+                                                    </div>
+                                                    <span className="text-[11px] font-mono font-black text-amber-300 shrink-0">{perf}/100</span>
+                                                </div>
+                                            </div>
                                         </div>
-                                    )}
-                                </div>
 
-                                <div className="flex flex-wrap justify-center gap-2.5 pt-1">
-                                    <button onClick={() => setMiniStage('hub')} className="bg-emerald-600 hover:bg-emerald-500 px-5 py-2 rounded-full font-bold text-sm text-white flex items-center gap-1.5">
-                                        <CheckCircle2 size={15} /> {isJa ? '八角配置へ戻る' : 'Back to Octagon'}
-                                    </button>
-                                    <button onClick={() => { triggerSound('click'); setPhase('conquest_map'); }} className="bg-blue-600 hover:bg-blue-500 px-5 py-2 rounded-full font-bold text-sm text-white">
-                                        {isJa ? '全国マップへ →' : 'World Map →'}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        /* LIVE OCTAGON ARENA + SIDE/BOTTOM CONTROLS */
+                                        {/* Floating Performance Breakdown Badges */}
+                                        <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-bold">
+                                            <span className="px-2.5 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/60 text-amber-200">
+                                                🎯 {isJa ? `注ぎ：${pourLabel}` : `Pour: ${pourLabel}`}
+                                            </span>
+                                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400/50 text-emerald-200">
+                                                ✨ {isJa ? `ポップ ${pourResult.popCount}回` : `${pourResult.popCount} Pops`}
+                                            </span>
+                                            <span className="px-2.5 py-0.5 rounded-full bg-indigo-950/90 border border-indigo-400/50 text-indigo-200">
+                                                🔥 {isJa ? `最大${pourResult.maxChain}連鎖` : `Best ${pourResult.maxChain}× Chain`}
+                                            </span>
+                                        </div>
+
+                                        {liveGambleTitle && (
+                                            <div className="text-center">
+                                                <span className="inline-block px-3 py-1 rounded-full bg-amber-950/95 border border-yellow-300 text-xs font-black text-yellow-200 shadow">
+                                                    {liveGambleTitle}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {/* Integrated Tatami Shogun Dialogs (100% live-translated!) */}
+                                        <TeaRoomScene
+                                            hero1={pourResult.h1Obj}
+                                            hero2={pourResult.h2Obj}
+                                            banter={liveBanter}
+                                            isWhisking={false}
+                                            blendIcon="🍵"
+                                            language={language}
+                                        />
+
+                                        {/* Floating Staggered Reward & Stat Pills */}
+                                        <motion.div
+                                            initial={{ y: 12, opacity: 0 }}
+                                            animate={{ y: 0, opacity: 1 }}
+                                            transition={{ delay: 0.14 }}
+                                            className="flex flex-wrap justify-center gap-1.5 text-xs font-mono"
+                                        >
+                                            <span className="bg-yellow-950/90 border border-yellow-400/60 px-2.5 py-1 rounded-full text-yellow-300 font-black shadow">+{pourResult.finalGold} 🪙</span>
+                                            <span className="bg-blue-950/90 border border-blue-400/60 px-2.5 py-1 rounded-full text-blue-300 font-black shadow">+{pourResult.finalKoku} 🍚</span>
+                                            <span className="bg-pink-950/90 border border-pink-400/60 px-2.5 py-1 rounded-full text-pink-300 font-black shadow">+{pourResult.finalPrestige} ✨</span>
+                                            {pourResult.finalTea > 0 && <span className="bg-green-950/90 border border-green-400/60 px-2.5 py-1 rounded-full text-green-300 font-black shadow">+{pourResult.finalTea} 🍵</span>}
+                                            <span className="bg-emerald-950/90 border border-emerald-400/60 px-2.5 py-1 rounded-full text-emerald-300 font-black shadow">+{pourResult.bonusHappiness}% 😊</span>
+                                            <span className="bg-purple-950/90 border border-purple-400/60 px-2.5 py-1 rounded-full text-purple-300 font-black shadow">⭐ +{pourResult.finalExp} {isJa ? '経験値' : 'EXP'}</span>
+                                            <span className="bg-teal-950/90 border border-teal-400/60 px-2.5 py-1 rounded-full text-emerald-300 font-black shadow flex items-center gap-0.5"><Heart size={11} /> +{pourResult.statGain.hp}HP</span>
+                                            {pourResult.statGain.atk > 0 && <span className="bg-amber-950/90 border border-amber-400/60 px-2.5 py-1 rounded-full text-amber-300 font-black shadow flex items-center gap-0.5"><Sword size={11} /> +{pourResult.statGain.atk}{isJa ? '攻' : 'ATK'}</span>}
+                                            {pourResult.statGain.def > 0 && <span className="bg-sky-950/90 border border-sky-400/60 px-2.5 py-1 rounded-full text-sky-300 font-black shadow flex items-center gap-0.5"><Shield size={11} /> +{pourResult.statGain.def}{isJa ? '防' : 'DEF'}</span>}
+                                        </motion.div>
+
+                                        {/* Bond Growth & Level Ups */}
+                                        {(pourResult.boostedPairs.length > 0 || (pourResult.levelUps && pourResult.levelUps.length > 0)) && (
+                                            <div className="bg-black/40 border border-emerald-500/35 rounded-2xl px-3 py-2 text-center space-y-1">
+                                                {pourResult.boostedPairs.length > 0 && (
+                                                    <div className="flex flex-wrap justify-center gap-2 text-[11px] font-mono font-bold">
+                                                        {pourResult.boostedPairs.slice(0, 3).map((bp, i) => (
+                                                            <span key={i} className="text-pink-300">
+                                                                ❤️ {getShortHeroName(bp.h1, CHARACTERS[bp.h1]?.name, language)}×{getShortHeroName(bp.h2, CHARACTERS[bp.h2]?.name, language)} {bp.next}/100{bp.next >= 61 ? (isJa ? ' 🤝連携可' : ' 🤝') : ''}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                                {pourResult.levelUps && pourResult.levelUps.length > 0 && (
+                                                    <div className="text-xs text-amber-300 font-black animate-pulse">
+                                                        🎉 {isJa ? 'レベルアップ：' : 'LEVEL UP: '}
+                                                        {pourResult.levelUps.map(l => `${getHeroName(l.mbti, language)} Lv.${l.newLevel}！`).join(' · ')}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Floating Action Buttons */}
+                                        <div className="flex flex-wrap justify-center gap-2 pt-1">
+                                            <button onClick={() => setMiniStage('hub')} className="bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-full font-black text-xs sm:text-sm text-white flex items-center gap-1.5 shadow-lg">
+                                                <CheckCircle2 size={15} /> {isJa ? '八角配置へ戻る' : 'Back to Octagon'}
+                                            </button>
+                                            {canPlayMiniGame && (
+                                                <button onClick={handleStartOctagonGame} className="bg-amber-500 hover:bg-amber-400 px-4 py-2 rounded-full font-black text-xs sm:text-sm text-black flex items-center gap-1 shadow-lg">
+                                                    <Sparkles size={14} /> {isJa ? 'もう一服！' : 'Pour Again!'}
+                                                </button>
+                                            )}
+                                            <button onClick={() => { triggerSound('click'); setPhase('conquest_map'); }} className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-full font-black text-xs sm:text-sm text-white shadow-lg">
+                                                {isJa ? '全国マップへ →' : 'World Map →'}
+                                            </button>
+                                        </div>
+                                    </motion.div>
+                                </motion.div>
+                            );
+                        })()}
+                    </AnimatePresence>
+
+                    {/* LIVE OCTAGON ARENA + SIDE/BOTTOM CONTROLS */}
                         <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                             {/* LEFT/CENTER: THE INTERACTIVE 8-CORNER OCTAGON + TSUM-TSUM BOWL */}
                             <div className="lg:col-span-7 flex flex-col items-center space-y-2.5">
@@ -1069,9 +1171,9 @@ const EconomyPhase = ({
                                                 <span className="text-pink-300">❤️+{basket.wa}</span>
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                {feverLeft > 0 && <span className="px-1.5 py-0.5 rounded bg-yellow-400 text-black text-[10px] font-black animate-pulse">🔥 FEVER 1.45×</span>}
+                                                {feverLeft > 0 && <span className="px-1.5 py-0.5 rounded bg-yellow-400 text-black text-[10px] font-black animate-pulse">{isJa ? '🔥 フィーバー 1.45×' : '🔥 FEVER 1.45×'}</span>}
                                                 <span className={`font-mono font-black text-sm ${popTimeLeft <= 3 ? 'text-amber-300 animate-pulse' : 'text-emerald-300'}`}>
-                                                    {Math.ceil(popTimeLeft)}s
+                                                    {Math.ceil(popTimeLeft)}{isJa ? '秒' : 's'}
                                                 </span>
                                                 <button onClick={triggerPourCutscene} className="px-2 py-0.5 rounded-lg bg-amber-400 text-black font-black text-[10px]">
                                                     {isJa ? '注ぐ→' : 'Pour→'}
@@ -1278,7 +1380,7 @@ const EconomyPhase = ({
                                                         </span>
                                                         {miniStage === 'hub' && hBuff && (hBuff.atk > 0 || hBuff.hp > 0) && (
                                                             <span className="absolute -top-2 px-1 rounded-full bg-emerald-950/95 border border-emerald-400/70 text-[7px] font-mono font-black text-emerald-300 whitespace-nowrap leading-tight">
-                                                                +{hBuff.hp}H{hBuff.atk > 0 ? `/+${hBuff.atk}A` : ''}
+                                                                +{hBuff.hp}{isJa ? '体' : 'H'}{hBuff.atk > 0 ? `/+${hBuff.atk}${isJa ? '攻' : 'A'}` : ''}
                                                             </span>
                                                         )}
                                                     </>
@@ -1704,7 +1806,6 @@ const EconomyPhase = ({
                                 )}
                             </div>
                         </div>
-                    )}
                 </div>
             )}
 
@@ -1861,11 +1962,53 @@ const EconomyPhase = ({
                                 </div>
                             </div>
 
+                            {/* OMYO COUNCIL UPGRADE BANNER (After recruiting Omyo-ji + 20% land!) */}
+                            {(() => {
+                                const hasCouncil = Boolean(conquest.hasOmyoCouncil);
+                                const totalNodes = Math.max(27, (conquest.nodes || []).length || 27);
+                                const reqCount = Math.ceil(totalNodes * 0.20);
+                                const pct = Math.round((ownedCountTown / totalNodes) * 100);
+                                const unlocked = ownedCountTown >= reqCount;
+                                const canAfford = (resources.gold || 0) >= 90 && (resources.teaLeaves || 0) >= 1;
+                                return (
+                                    <div className={`rounded-2xl p-4 border-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${hasCouncil ? 'bg-emerald-950/50 border-emerald-400/60' : unlocked ? 'bg-gradient-to-r from-amber-950/80 via-indigo-950/80 to-slate-900 border-amber-400/75' : 'bg-slate-900/90 border-slate-700'}`}>
+                                        <div className="space-y-0.5">
+                                            <div className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                                                <span>🏛️</span> {isJa ? '陰陽評議会（天下統一・自動進行）' : 'Omyo Council (Conquest Auto-Progress)'}
+                                            </div>
+                                            <div className="text-xs text-slate-300">
+                                                {hasCouncil
+                                                    ? (isJa ? '設立済み！全国マップ上部の「陰陽自動進行」ボタンから自動進軍・外交・ターン進行を切り替えられます。' : 'Established! Toggle "Omyo Auto" on the World Map to automate marches, diplomacy & turns.')
+                                                    : unlocked
+                                                        ? (isJa ? '領土20%以上を達成！評議会を設立して天下統一の自動進行を解放しよう。' : '20%+ of Japan conquered! Establish the Omyo Council to unlock automatic Conquest progression.')
+                                                        : (isJa ? `領土20%（${reqCount}カ国）制圧で解放されます。（現在 ${ownedCountTown}/${totalNodes}カ国・${pct}%）` : `Unlocks after conquering 20% of Japan (${reqCount} castles — currently ${ownedCountTown}/${totalNodes}, ${pct}%).`)}
+                                            </div>
+                                        </div>
+                                        {!hasCouncil && unlocked && (
+                                            <button
+                                                onClick={() => {
+                                                    if (!onUnlockOmyoCouncil) return;
+                                                    const res = onUnlockOmyoCouncil();
+                                                    if (res?.ok) { triggerSound('victory'); notify(res.message); }
+                                                    else if (res?.message) notify(res.message);
+                                                }}
+                                                disabled={!canAfford}
+                                                className={`shrink-0 px-4 py-2.5 rounded-xl font-black text-xs transition-all ${canAfford
+                                                    ? 'bg-gradient-to-r from-amber-400 to-indigo-400 hover:from-amber-300 hover:to-indigo-300 text-black shadow-lg'
+                                                    : 'bg-slate-800 text-indigo-300 border border-indigo-500/40 cursor-not-allowed'}`}
+                                            >
+                                                🏛️ {isJa ? '評議会を設立（90🪙＋1🍵）' : 'Establish Council (90🪙 + 1🍵)'}
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
                             <div className="bg-slate-900/90 border border-slate-700 rounded-2xl p-4 h-64">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <LineChart data={omyoState?.history || []}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                                        <XAxis dataKey="turn" tick={{ fill: '#94a3b8', fontSize: 11 }} tickFormatter={(v) => `T${v}`} />
+                                        <XAxis dataKey="turn" tick={{ fill: '#94a3b8', fontSize: 11 }} tickFormatter={(v) => isJa ? `第${v}T` : `T${v}`} />
                                         <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} tickFormatter={(v) => `${Number(v).toFixed(2)}x`} />
                                         <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#4f46e5', borderRadius: 10 }} />
                                         <Legend />

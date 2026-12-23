@@ -20,8 +20,9 @@ import { shuffleArray, getRoleColor, getWaBonus, getFactorScoresFromMBTI } from 
 import { createUnit, getEffectiveStats } from './utils/unitUtils.js';
 import { startChallengeMode as buildChallengeMode, startHellMode as buildHellMode } from './utils/challengeMode.js';
 import { canPlace, getRotatedPoints } from './utils/gridUtils.js';
-import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS } from './data/gameData.js';
-import { MAP_NODES, getProvinceName, generateRandomizedNodeTiers, getNodeTier } from './data/mapData.js';
+import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS, COMMONER_RANDOM_NAMES, COMMONER_ROLE_PREFIX } from './data/gameData.js';
+import { MAP_NODES, getProvinceName, generateRandomizedNodeTiers, getNodeTier, areNodesAdjacent, getShortestPathNextStep } from './data/mapData.js';
+import { SamuraiSprite } from './components/SamuraiArt.jsx';
 import { getKidRegimeDesc } from './data/kidFriendly.js';
 import { t, getTranslations, getQuizQuestion, getHeroName, getHeroTitle, getSkillName, getSkillDesc } from './modules/translations.js';
 
@@ -81,6 +82,7 @@ export default function ShogunLegendsV3() {
   const [conquest, setConquest] = useState({
     nodes: [],
     generalNodeId: null,
+    aiBases: { ai_takeda: 'kai', ai_uesugi: 'echizen', ai_hojo: 'sagami' },
     nodeTiers: generateRandomizedNodeTiers(),
     ownedTenure: {},
     rogueLevels: {},
@@ -92,6 +94,7 @@ export default function ShogunLegendsV3() {
     coalitionActive: false,
     hasOmyoji: false,
     omyojiAnnounced: false,
+    hasOmyoCouncil: false,
     targetNodeId: null,
     edict: 'balanced',
     provinceDev: {},
@@ -217,10 +220,15 @@ export default function ShogunLegendsV3() {
               const remainingOwned = nextNodes.find(n => n.status === 'owned');
               nextGeneral = remainingOwned ? remainingOwned.id : null;
             }
+            const nextAiBases = { ...(prev.aiBases || {}) };
+            if (lostCastle && activeDef.attackerClan?.startsWith('ai_')) {
+              nextAiBases[activeDef.attackerClan] = targetId;
+            }
             return {
               ...prev,
               nodes: nextNodes,
               generalNodeId: nextGeneral,
+              aiBases: nextAiBases,
               ownedTenure: nextTenure,
               activeDefense: null,
               lastTurnCapturedIds: lostCastle ? [...(prev.lastTurnCapturedIds || []), targetId] : prev.lastTurnCapturedIds,
@@ -255,10 +263,18 @@ export default function ShogunLegendsV3() {
           setConquest(prev => {
             const nextRogue = { ...(prev.rogueLevels || {}) };
             delete nextRogue[targetId];
+            const nextAiBases = { ...(prev.aiBases || {}) };
+            Object.keys(nextAiBases).forEach(cid => {
+              if (nextAiBases[cid] === targetId) {
+                const rem = newNodes.find(n => n.status === cid);
+                nextAiBases[cid] = rem ? rem.id : null;
+              }
+            });
             return {
               ...prev,
               nodes: newNodes,
               generalNodeId: targetId,
+              aiBases: nextAiBases,
               ownedTenure: { ...(prev.ownedTenure || {}), [targetId]: 1 },
               rogueLevels: nextRogue,
               targetNodeId: null,
@@ -359,17 +375,42 @@ export default function ShogunLegendsV3() {
     );
   };
 
-  // Pick 5 unique, non-clone enemy hero keys tailored to the province/clan!
-  const pickNonCloneEnemyKeys = (nodeStatus = 'hostile', playerSquadKeys = []) => {
+  // Pick 5 unique, non-clone enemy unit keys tailored to the province/clan!
+  // - 'rogue' (Sanzoku): Mountain Bandit squad (Rat / Dirty Dog / Dirty Cat)
+  // - 'hostile' (Unattended red land in Conquest): Generic Commoner Garrison (NO heroes!)
+  // - 'skirmish' / 'ai_*': Thematic hero squads
+  const pickNonCloneEnemyKeys = (nodeStatus = 'hostile', playerSquadKeys = [], allowGenericCommoners = true) => {
     if (nodeStatus === 'rogue') {
       return shuffleArray([...CLAN_ROSTERS.rogue]).slice(0, 5);
     }
+    if (nodeStatus === 'hostile' && allowGenericCommoners) {
+      return shuffleArray([...CLAN_ROSTERS.hostile]).slice(0, 5);
+    }
     const playerSet = new Set(playerSquadKeys);
-    const preferred = shuffleArray((CLAN_ROSTERS[nodeStatus] || CLAN_ROSTERS.hostile).filter(k => !playerSet.has(k)));
+    const baseRoster = (nodeStatus !== 'hostile' && CLAN_ROSTERS[nodeStatus]) ? CLAN_ROSTERS[nodeStatus] : PLAYABLE_HERO_KEYS;
+    const preferred = shuffleArray(baseRoster.filter(k => !playerSet.has(k)));
     const fallbackDaimyos = shuffleArray(PLAYABLE_HERO_KEYS.filter(k => k.includes('_2') && !playerSet.has(k) && !preferred.includes(k)));
     const fallbackAll = shuffleArray(PLAYABLE_HERO_KEYS.filter(k => !playerSet.has(k) && !preferred.includes(k) && !fallbackDaimyos.includes(k)));
     const combined = [...preferred, ...fallbackDaimyos, ...fallbackAll];
     return combined.slice(0, 5);
+  };
+
+  // Assign randomized common Japanese names to generic commoner army units (red unattended provinces)
+  const attachRandomCommonerNames = (enemyUnits) => {
+    const pickedNames = shuffleArray([...COMMONER_RANDOM_NAMES]);
+    return enemyUnits.map((u, idx) => {
+      if (!u?.mbti?.startsWith('COMMONER_')) return u;
+      const nm = pickedNames[idx % pickedNames.length];
+      const pref = COMMONER_ROLE_PREFIX[u.mbti] || { en: 'Ashigaru', ja: '足軽' };
+      return {
+        ...u,
+        name: `${pref.en} ${nm.en}`,
+        customName: `${pref.en} ${nm.en}`,
+        customJaName: `${pref.ja}・${nm.ja}`,
+        customShortName: nm.en,
+        customShortJaName: nm.ja
+      };
+    });
   };
 
   // Recruit a Castle visitor or regional warrior into owned clan roster + availablePool
@@ -391,7 +432,9 @@ export default function ShogunLegendsV3() {
   const handleRecruitRegionalHero = (node) => {
     const status = node?.status || 'hostile';
     if (status === 'rogue') return null;
-    const roster = CLAN_ROSTERS[status] || CLAN_ROSTERS.hostile;
+    const roster = (status !== 'hostile' && CLAN_ROSTERS[status])
+      ? CLAN_ROSTERS[status]
+      : PLAYABLE_HERO_KEYS.filter(k => k.includes('_2'));
     const ownedSet = new Set([...placedUnits.map(u => u.mbti), ...(castle.recruitedHeroes || [])]);
     const candidate = roster.find(k => !ownedSet.has(k));
     return candidate ? recruitHeroIntoPool(candidate) : null;
@@ -409,6 +452,7 @@ export default function ShogunLegendsV3() {
     setConquest({
       nodes: [],
       generalNodeId: null,
+      aiBases: { ai_takeda: 'kai', ai_uesugi: 'echizen', ai_hojo: 'sagami' },
       nodeTiers: generateRandomizedNodeTiers(),
       ownedTenure: {},
       rogueLevels: {},
@@ -420,6 +464,7 @@ export default function ShogunLegendsV3() {
       coalitionActive: false,
       hasOmyoji: false,
       omyojiAnnounced: false,
+      hasOmyoCouncil: false,
       targetNodeId: null,
       edict: 'balanced',
       provinceDev: {},
@@ -478,6 +523,50 @@ export default function ShogunLegendsV3() {
       ...prev,
       hasOmyoji: true,
       omyojiAnnounced: true,
+      lastTurnLog: [msg, ...(prev.lastTurnLog || []).slice(0, 4)]
+    }));
+    return { ok: true, message: msg };
+  };
+
+  // Omyo Council Auto-Progress Upgrade (unlocks AFTER recruiting Omyo-ji Priest AND conquering >= 20% of the land; costs 90 Gold + 1 Tea)
+  const handleUnlockOmyoCouncil = () => {
+    const ownedNow = (conquest.nodes || []).filter(n => n.status === 'owned').length;
+    const reqProvinces = Math.ceil(MAP_NODES.length * 0.20); // 6 of 27 provinces (22.2%)
+    const isJa = language === 'ja';
+    if (conquest.hasOmyoCouncil) {
+      return { ok: false, message: isJa ? 'すでに陰陽評議会が設立されています！' : 'The Omyo Council is already established!' };
+    }
+    if (!conquest.hasOmyoji) {
+      return { ok: false, message: isJa ? '先に陰陽師を招聘する必要があります。' : 'Recruit the Omyo-ji Priest first!' };
+    }
+    if (ownedNow < reqProvinces) {
+      const pct = Math.round((ownedNow / MAP_NODES.length) * 100);
+      return {
+        ok: false,
+        message: isJa
+          ? `陰陽評議会の設立には領土20%以上（${reqProvinces}カ国以上）が必要です！（現在 ${ownedNow}/${MAP_NODES.length}カ国・${pct}%）`
+          : `Omyo Council requires 20%+ of Japan (${reqProvinces} castles — currently ${ownedNow}/${MAP_NODES.length}, ${pct}%)!`
+      };
+    }
+    if ((resources.gold || 0) < 90 || (resources.teaLeaves || 0) < 1) {
+      return {
+        ok: false,
+        message: isJa
+          ? '陰陽評議会の設立には小判90🪙・茶葉1🍵が必要です。'
+          : 'Establishing the Omyo Council requires 90 Gold and 1 Tea Leaf!'
+      };
+    }
+    setResources(prev => ({
+      ...prev,
+      gold: (prev.gold || 0) - 90,
+      teaLeaves: (prev.teaLeaves || 0) - 1
+    }));
+    const msg = isJa
+      ? '🏛️ 陰陽評議会を設立！【自動進行 解放】マップ上で「陰陽自動進行」をONにすると、評議会が自動で進軍・外交・内政を指揮します！'
+      : '🏛️ Omyo Council Established! [Auto-Progress Unlocked] Toggle Omyo Auto-Progress on the World Map to let the Council march, expand & govern automatically!';
+    setConquest(prev => ({
+      ...prev,
+      hasOmyoCouncil: true,
       lastTurnLog: [msg, ...(prev.lastTurnLog || []).slice(0, 4)]
     }));
     return { ok: true, message: msg };
@@ -760,7 +849,7 @@ export default function ShogunLegendsV3() {
 
     const myBattleUnits = buildPlayerBattleUnits(placedUnits, userMBTI, returns, false);
 
-    const enemyKeys = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== 'TRUMP' && k !== 'DROID')).slice(0, 5);
+    const enemyKeys = shuffleArray(PLAYABLE_HERO_KEYS).slice(0, 5);
     const enemies = enemyKeys.map((k, i) => {
       const heroFactorScores = getFactorScoresFromMBTI(k);
       const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
@@ -1089,7 +1178,7 @@ export default function ShogunLegendsV3() {
         return unit;
       });
       // Normal Mode: Generate fresh enemies (exclude TRUMP and DROID - Hell Mode only)
-      const enemyKeys = shuffleArray(Object.keys(CHARACTERS).filter(k => k !== 'TRUMP' && k !== 'DROID')).slice(0, 5);
+      const enemyKeys = shuffleArray(PLAYABLE_HERO_KEYS).slice(0, 5);
       setLastEnemyKeys(enemyKeys);
 
       // Conquest Difficulty Logic
@@ -1154,7 +1243,7 @@ export default function ShogunLegendsV3() {
     const returns = generateFactorReturns();
     setFactorReturns(returns);
     const myBattleUnits = buildPlayerBattleUnits(placedUnits, userMBTI, returns, false);
-    const enemyKeys = pickNonCloneEnemyKeys('hostile', placedUnits.map(u => u.mbti));
+    const enemyKeys = pickNonCloneEnemyKeys('hostile', placedUnits.map(u => u.mbti), false);
     const enemies = enemyKeys.map((k, i) => {
       const heroFactorScores = getFactorScoresFromMBTI(k);
       const factorMods = applyFactorReturns({ mbti: k }, returns, heroFactorScores);
@@ -1175,7 +1264,7 @@ export default function ShogunLegendsV3() {
     const returns = generateFactorReturns();
     setFactorReturns(returns);
     const myBattleUnits = buildPlayerBattleUnits(placedUnits, userMBTI, returns, false);
-    const enemyKeys = lastEnemyKeys.length >= 5 ? lastEnemyKeys : pickNonCloneEnemyKeys('hostile', placedUnits.map(u => u.mbti));
+    const enemyKeys = lastEnemyKeys.length >= 5 ? lastEnemyKeys : pickNonCloneEnemyKeys('hostile', placedUnits.map(u => u.mbti), false);
     const enemies = enemyKeys.map((k, i) => {
       const heroFactorScores = getFactorScoresFromMBTI(k);
       const factorMods = applyFactorReturns({ mbti: k }, returns, heroFactorScores);
@@ -1203,13 +1292,18 @@ export default function ShogunLegendsV3() {
       if (ownedCountNow > 1) {
         const nextNodes = (conquest.nodes || []).filter(n => n.id !== def.targetNodeId);
         nextNodes.push({ id: def.targetNodeId, status: def.attackerClan });
-        setConquest(prev => ({
-          ...prev,
-          nodes: nextNodes,
-          activeDefense: null,
-          targetNodeId: null,
-          lastTurnCapturedIds: [...(prev.lastTurnCapturedIds || []), def.targetNodeId]
-        }));
+        setConquest(prev => {
+          const nextAiBases = { ...(prev.aiBases || {}) };
+          if (def.attackerClan?.startsWith('ai_')) nextAiBases[def.attackerClan] = def.targetNodeId;
+          return {
+            ...prev,
+            nodes: nextNodes,
+            aiBases: nextAiBases,
+            activeDefense: null,
+            targetNodeId: null,
+            lastTurnCapturedIds: [...(prev.lastTurnCapturedIds || []), def.targetNodeId]
+          };
+        });
       } else {
         setConquest(prev => ({ ...prev, activeDefense: null, targetNodeId: null, stability: Math.max(15, (prev.stability ?? 100) - 10) }));
       }
@@ -1248,18 +1342,24 @@ export default function ShogunLegendsV3() {
     // Build player squad with Hero Levels, Captain Level, Castle Adjacency, Wa, Compounded Omyo, and Field Omyo
     const myBattleUnits = buildPlayerBattleUnits(placedUnits, userMBTI, returns, true);
 
-    // Non-clone thematic enemy garrison (Rogue provinces spawn random-level Sanzoku mountain bandits!)
+    // Non-clone thematic enemy garrison:
+    // - Rogue provinces: tougher Sanzoku mountain bandits (Rat / Dirty Dog / Dirty Cat!)
+    // - Hostile (unattended red) provinces: Generic commoner garrison with random common names (NO heroes!)
+    // - Rival AI clans: Thematic rival clan heroes
     const tier = getNodeTier(node, conquest.nodeTiers);
     const isRogue = node.status === 'rogue';
+    const isHostileCommoner = (node.status || 'hostile') === 'hostile';
     const rogueLv = conquest.rogueLevels?.[node.id] || Math.max(1, Math.min(6, tier));
-    const enemyLevel = isRogue ? rogueLv : Math.max(1, Math.round(tier * 1.32));
+    const enemyLevel = isRogue ? Math.max(2, rogueLv + 1) : Math.max(1, Math.round(tier * 1.25));
     const isCoalitionDefended = Boolean(!isRogue && conquest.coalitionActive && (node.status || '').startsWith('ai_'));
     const statScale = isRogue
-      ? (0.84 + (rogueLv * 0.075))
-      : ((0.88 + (tier * 0.074)) * (isCoalitionDefended ? 1.13 : 1.0));
+      ? (0.98 + (rogueLv * 0.088))
+      : isHostileCommoner
+        ? (0.80 + (tier * 0.068))
+        : ((0.90 + (tier * 0.076)) * (isCoalitionDefended ? 1.13 : 1.0));
 
-    const enemyKeys = pickNonCloneEnemyKeys(node.status || 'hostile', placedUnits.map(u => u.mbti));
-    const enemies = enemyKeys.map((k, i) => {
+    const enemyKeys = pickNonCloneEnemyKeys(node.status || 'hostile', placedUnits.map(u => u.mbti), true);
+    const rawEnemies = enemyKeys.map((k, i) => {
       const heroFactorScores = getFactorScoresFromMBTI(k);
       const factorMods = returns ? applyFactorReturns({ mbti: k }, returns, heroFactorScores) : {};
       const unit = createUnit(k, false, `enemy_${i}`, {}, i === 2, factorMods, enemyLevel);
@@ -1269,13 +1369,14 @@ export default function ShogunLegendsV3() {
       unit.atk = Math.max(5, Math.floor(unit.atk * statScale));
       unit.def = Math.max(0, Math.floor(unit.def * statScale));
       // Prevent unfair Turn-1 double-AoE wipes on starter Tier 1–2 neutral castles before slow squads act!
-      if (!isRogue && tier <= 2 && (node.status || 'hostile') === 'hostile') {
+      if (isHostileCommoner && tier <= 2) {
         unit.currentMp = Math.min(unit.currentMp, 15);
       }
 
       if (unit.role === 'Guardian') unit.isGuarding = true;
       return unit;
     });
+    const enemies = isHostileCommoner ? attachRandomCommonerNames(rawEnemies) : rawEnemies;
 
     const allUnits = [...myBattleUnits, ...enemies];
     setUnits(allUnits);
@@ -1612,6 +1713,7 @@ export default function ShogunLegendsV3() {
 
     // Allow AI clans to expand through T1-T5 immediately, unlocking T6-T7 after a few turns
     const maxAiTier = Math.min(7, 5 + Math.floor((conquest.gameTime || 0) / 2));
+    const nextAiBases = { ...(conquest.aiBases || {}) };
 
     aiFactions.forEach(ai => {
       const clanName = getClanName(ai);
@@ -1622,7 +1724,18 @@ export default function ShogunLegendsV3() {
       if (hasTruce) dip.truceTurns = Math.max(0, dip.truceTurns - 1);
 
       const aiOwned = currentNodes.filter(n => n.status === ai);
-      if (aiOwned.length === 0) return;
+      if (aiOwned.length === 0) {
+        nextAiBases[ai] = null;
+        return;
+      }
+
+      // Ensure AI clan has a valid current Base (HQ) among its owned provinces
+      const aiOwnedSet = new Set(aiOwned.map(n => n.id));
+      let aiBaseId = nextAiBases[ai];
+      if (!aiBaseId || !aiOwnedSet.has(aiBaseId)) {
+        aiBaseId = aiOwned[0].id;
+        nextAiBases[ai] = aiBaseId;
+      }
 
       // Evaluate how strongly this turn's live Omyo state favors this AI clan's roster! (AI ALWAYS has Omyo Vision!)
       const clanRoster = CLAN_ROSTERS[ai] || [];
@@ -1632,15 +1745,12 @@ export default function ShogunLegendsV3() {
       const rivalAiTargets = [];
       const playerTargets = [];
 
+      // SAME 1-NODE RULE AS PLAYER: Enemy clans can ONLY invade nodes 1 hop from their current Base (aiBaseId)!
       MAP_NODES.forEach(mapNode => {
         const currentStatus = currentNodes.find(n => n.id === mapNode.id)?.status || 'hostile';
         if (currentStatus === ai) return;
 
-        const isAdj = aiOwned.some(aio => {
-          const aioMap = MAP_NODES.find(n => n.id === aio.id);
-          return aioMap && getDist(aioMap, mapNode) < 25;
-        });
-        if (!isAdj) return;
+        if (!areNodesAdjacent(aiBaseId, mapNode.id)) return;
 
         const nodeTier = getNodeTier(mapNode, conquest.nodeTiers);
         if ((currentStatus === 'hostile' || currentStatus === 'rogue') && nodeTier <= maxAiTier) {
@@ -1651,6 +1761,24 @@ export default function ShogunLegendsV3() {
           playerTargets.push(mapNode);
         }
       });
+
+      // If no non-owned target is within 1 node of this AI clan's Base, march Base 1 node toward the nearest frontier!
+      if (neutralTargets.length === 0 && rivalAiTargets.length === 0 && playerTargets.length === 0) {
+        const nextStep = getShortestPathNextStep(
+          aiBaseId,
+          (nid) => {
+            const st = currentNodes.find(n => n.id === nid)?.status || 'hostile';
+            if (st === ai) return false;
+            if (st === 'owned' && (hasTruce || (dip.goodwill || 0) >= 60)) return false;
+            return true;
+          },
+          (nid) => aiOwnedSet.has(nid)
+        );
+        if (nextStep && aiOwnedSet.has(nextStep)) {
+          nextAiBases[ai] = nextStep;
+        }
+        return;
+      }
 
       // A) Attack bordering Player territory! AI invades MUCH more aggressively when Omyo favors them!
       const canInvadePlayer = playerTargets.length > 0 && !triggeredInvasion && (conquest.gameTime || 0) >= 1;
@@ -1753,6 +1881,11 @@ export default function ShogunLegendsV3() {
           if (attScore >= defScore) {
             currentNodes = currentNodes.filter(n => n.id !== pick.node.id);
             currentNodes.push({ id: pick.node.id, status: ai });
+            nextAiBases[ai] = pick.node.id;
+            if (nextAiBases[defenderClan] === pick.node.id) {
+              const defRem = currentNodes.find(n => n.status === defenderClan);
+              nextAiBases[defenderClan] = defRem ? defRem.id : null;
+            }
             lastTurnCapturedIds.push(pick.node.id);
             const seizeLine = isJa
               ? `⚔️ ${clanName}が${defenderName}から「${targetName}」を奪取！${surgeTag}`
@@ -1824,6 +1957,7 @@ export default function ShogunLegendsV3() {
         const picked = pool[Math.floor(Math.random() * pool.length)];
         currentNodes = currentNodes.filter(n => n.id !== picked.id);
         currentNodes.push({ id: picked.id, status: ai });
+        nextAiBases[ai] = picked.id;
         delete nextRogueLevels[picked.id];
         lastTurnCapturedIds.push(picked.id);
         const targetName = getProvinceName(picked, language);
@@ -1884,6 +2018,7 @@ export default function ShogunLegendsV3() {
       ...prev,
       nodes: currentNodes,
       generalNodeId: activeGeneralNodeId,
+      aiBases: nextAiBases,
       ownedTenure: nextOwnedTenure,
       rogueLevels: nextRogueLevels,
       diplomacy: nextDiplomacy,
@@ -2357,6 +2492,7 @@ export default function ShogunLegendsV3() {
           startRecruit={startRecruit}
           onRecruitRegionalHero={handleRecruitRegionalHero}
           onRecruitOmyoji={handleRecruitOmyoji}
+          onUnlockOmyoCouncil={handleUnlockOmyoCouncil}
         />
       )}
 
@@ -2382,61 +2518,71 @@ export default function ShogunLegendsV3() {
           startRecruit={startRecruit}
           onRecruitVisitor={recruitHeroIntoPool}
           onRecruitOmyoji={handleRecruitOmyoji}
+          onUnlockOmyoCouncil={handleUnlockOmyoCouncil}
         />
       )}
 
       {phase === 'shogun_victory' && (
-        <div 
-          className="min-h-screen flex flex-col items-center justify-center p-8 text-center animate-in fade-in duration-1000 bg-cover bg-center relative"
+        <div
+          className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden bg-cover bg-center relative"
           style={{ backgroundImage: `url('${import.meta.env.BASE_URL}shogun_victory_bg.png')` }}
         >
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
-            <div className="relative z-10 flex flex-col items-center">
-                <Crown size={80} className="text-yellow-500 mb-6 drop-shadow-[0_0_30px_rgba(234,179,8,1)] animate-pulse" />
-                <h1 className="text-5xl sm:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-white to-yellow-500 mb-4 drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)]">
-                    {language === 'ja' ? '天下統一！征夷大将軍' : 'SHOGUN OF JAPAN'}
-                </h1>
-                <p className="text-xl text-slate-100 font-medium max-w-2xl leading-relaxed mb-12 drop-shadow-lg bg-black/40 p-4 rounded-xl border border-white/10">
-                    {language === 'ja'
-                      ? `見事な采配と固い絆により、全${MAP_NODES.length}領国をひとつの旗のもとに統一した。乱世に泰平をもたらしたその武名は、後世まで語り継がれるだろう。`
-                      : `Through brilliant strategy, unbreakable Wa, and relentless conquest, you have united all ${MAP_NODES.length} provinces of central Japan under your banner. The rival clans have fallen, and your legend will echo through history for a thousand years.`}
-                </p>
-                
-                <div className="grid grid-cols-3 gap-6 mb-12 w-full max-w-3xl">
-                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
-                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">
-                            {language === 'ja' ? '統一ターン数' : 'Campaign Time'}
-                        </div>
-                        <div className="text-3xl font-bold text-white drop-shadow-md">
-                            {language === 'ja' ? `${(conquest.gameTime || 0) + 1} ターン` : `${(conquest.gameTime || 0) + 1} Turns`}
-                        </div>
-                    </div>
-                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
-                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">
-                            {language === 'ja' ? '保有小判' : 'Wealth Amassed'}
-                        </div>
-                        <div className="text-3xl font-bold text-yellow-400 drop-shadow-md">
-                            {language === 'ja' ? `${resources.gold} 両` : `${resources.gold} Gold`}
-                        </div>
-                    </div>
-                    <div className="bg-slate-900/80 backdrop-blur-md border border-yellow-500/30 p-6 rounded-xl flex flex-col items-center shadow-[0_0_20px_rgba(0,0,0,0.8)]">
-                        <div className="text-gray-300 text-sm uppercase tracking-wider mb-2">
-                            {language === 'ja' ? '総大将' : 'Army Leader'}
-                        </div>
-                        <div className="text-3xl font-bold text-blue-400 drop-shadow-md">
-                            {userMBTI ? getHeroName(userMBTI, language) : (language === 'ja' ? '将軍' : 'Shogun')}
-                        </div>
-                    </div>
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm pointer-events-none" />
+          <div className="relative z-10 min-h-full w-full max-w-3xl mx-auto px-4 py-6 sm:p-8 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center text-center animate-in fade-in duration-700">
+            <div className="flex items-center justify-center gap-3 mb-3 sm:mb-5">
+              <Crown className="w-12 h-12 sm:w-16 sm:h-16 text-yellow-400 drop-shadow-[0_0_24px_rgba(234,179,8,0.95)] animate-pulse shrink-0" />
+              {userMBTI && (
+                <div className="p-1.5 rounded-2xl bg-amber-950/75 border-2 border-yellow-400/70 shadow-xl">
+                  <SamuraiSprite role={CHARACTERS[userMBTI]?.role || 'Warlord'} heroKey={userMBTI} isPlayer={true} size={56} />
                 </div>
-
-                <button 
-                    onClick={() => window.location.reload()}
-                    className="px-8 py-4 bg-gradient-to-r from-red-700 to-red-900 hover:from-red-600 hover:to-red-800 text-white font-bold rounded-full shadow-[0_0_30px_rgba(220,38,38,0.5)] transition-all hover:scale-105 flex items-center gap-3 text-lg border-2 border-red-400/50"
-                >
-                    <Repeat size={24} />
-                    {language === 'ja' ? 'タイトルへ戻る' : 'Begin New Legend'}
-                </button>
+              )}
             </div>
+
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-white to-amber-400 mb-3 sm:mb-4 leading-tight drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] px-1">
+              {language === 'ja' ? '天下統一！征夷大将軍' : 'SHOGUN OF JAPAN'}
+            </h1>
+
+            <p className="text-sm sm:text-lg md:text-xl text-slate-100 font-medium max-w-2xl leading-relaxed mb-5 sm:mb-8 drop-shadow-lg bg-slate-950/65 p-3.5 sm:p-5 rounded-2xl border border-amber-400/25">
+              {language === 'ja'
+                ? `見事な采配と固い絆により、全${MAP_NODES.length}領国をひとつの旗のもとに統一した。乱世に泰平をもたらしたその武名は、後世まで語り継がれるだろう。`
+                : `Through brilliant strategy, unbreakable Wa, and relentless conquest, you have united all ${MAP_NODES.length} provinces of Japan under your banner. The rival clans have fallen, and your legend will echo through history for a thousand years.`}
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 mb-6 sm:mb-10 w-full">
+              <div className="bg-slate-900/85 backdrop-blur-md border border-yellow-500/35 p-3.5 sm:p-5 rounded-2xl flex sm:flex-col items-center justify-between sm:justify-center gap-2 shadow-[0_0_20px_rgba(0,0,0,0.7)]">
+                <div className="text-slate-300 text-xs sm:text-sm uppercase tracking-wider font-bold">
+                  {language === 'ja' ? '統一ターン数' : 'Campaign Time'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl font-black text-white drop-shadow-md">
+                  {language === 'ja' ? `${(conquest.gameTime || 0) + 1} ターン` : `${(conquest.gameTime || 0) + 1} Turns`}
+                </div>
+              </div>
+              <div className="bg-slate-900/85 backdrop-blur-md border border-yellow-500/35 p-3.5 sm:p-5 rounded-2xl flex sm:flex-col items-center justify-between sm:justify-center gap-2 shadow-[0_0_20px_rgba(0,0,0,0.7)]">
+                <div className="text-slate-300 text-xs sm:text-sm uppercase tracking-wider font-bold">
+                  {language === 'ja' ? '保有小判' : 'Wealth Amassed'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl font-black text-yellow-400 drop-shadow-md">
+                  {language === 'ja' ? `${resources.gold} 両` : `${resources.gold} Gold`}
+                </div>
+              </div>
+              <div className="bg-slate-900/85 backdrop-blur-md border border-yellow-500/35 p-3.5 sm:p-5 rounded-2xl flex sm:flex-col items-center justify-between sm:justify-center gap-2 shadow-[0_0_20px_rgba(0,0,0,0.7)]">
+                <div className="text-slate-300 text-xs sm:text-sm uppercase tracking-wider font-bold">
+                  {language === 'ja' ? '総大将' : 'Army Leader'}
+                </div>
+                <div className="text-xl sm:text-2xl md:text-3xl font-black text-sky-400 drop-shadow-md break-words">
+                  {userMBTI ? getHeroName(userMBTI, language) : (language === 'ja' ? '将軍' : 'Shogun')}
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => window.location.reload()}
+              className="w-full sm:w-auto px-7 py-3.5 sm:px-8 sm:py-4 bg-gradient-to-r from-red-700 to-red-900 hover:from-red-600 hover:to-red-800 text-white font-black rounded-full shadow-[0_0_30px_rgba(220,38,38,0.5)] transition-all hover:scale-105 flex items-center justify-center gap-2.5 text-base sm:text-lg border-2 border-red-400/50"
+            >
+              <Repeat size={20} />
+              {language === 'ja' ? 'タイトルへ戻る' : 'Begin New Legend'}
+            </button>
+          </div>
         </div>
       )}
 

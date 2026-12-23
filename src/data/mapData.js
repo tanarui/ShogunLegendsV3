@@ -86,3 +86,54 @@ export const getRegionName = (region, lang = 'en') => {
     if (!info) return region;
     return lang === 'ja' ? (info.jaName || region) : region;
 };
+
+// Map graph adjacency distance threshold (all 27 provinces form a single connected graph)
+export const MAP_ADJ_DIST = 25;
+
+const getNodeObj = (nodeOrId) => {
+    if (!nodeOrId) return null;
+    if (typeof nodeOrId === 'string') return MAP_NODES.find(n => n.id === nodeOrId) || null;
+    return nodeOrId;
+};
+
+export const areNodesAdjacent = (aOrId, bOrId) => {
+    const a = getNodeObj(aOrId);
+    const b = getNodeObj(bOrId);
+    if (!a || !b || a.id === b.id) return false;
+    return Math.hypot(a.x - b.x, a.y - b.y) < MAP_ADJ_DIST;
+};
+
+export const getAdjacentNodeIds = (nodeOrId) => {
+    const src = getNodeObj(nodeOrId);
+    if (!src) return [];
+    return MAP_NODES
+        .filter(n => n.id !== src.id && Math.hypot(n.x - src.x, n.y - src.y) < MAP_ADJ_DIST)
+        .map(n => n.id);
+};
+
+// BFS helper: returns the immediate 1-hop neighbor ID from `fromId` on the shortest path to any node matching `targetPredicate`.
+// Optional `canTraverse(nodeId)` restricts intermediate stepping nodes (e.g. moving only through owned territory).
+export const getShortestPathNextStep = (fromId, targetPredicate, canTraverse = null) => {
+    if (!fromId || !targetPredicate) return null;
+    const visited = new Set([fromId]);
+    const queue = [];
+    for (const nb of getAdjacentNodeIds(fromId)) {
+        if (targetPredicate(nb)) return nb;
+        if (!canTraverse || canTraverse(nb)) {
+            visited.add(nb);
+            queue.push({ id: nb, firstStep: nb });
+        }
+    }
+    while (queue.length > 0) {
+        const cur = queue.shift();
+        for (const nb of getAdjacentNodeIds(cur.id)) {
+            if (visited.has(nb)) continue;
+            if (targetPredicate(nb)) return cur.firstStep;
+            if (!canTraverse || canTraverse(nb)) {
+                visited.add(nb);
+                queue.push({ id: nb, firstStep: cur.firstStep });
+            }
+        }
+    }
+    return null;
+};
