@@ -136,9 +136,9 @@ const RecruitmentPhase = ({
             {autoFillTeam && (
               <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-700">
                 <button
+                  data-guide="autofill-balanced"
                   onClick={() => { triggerSound('cozy'); autoFillTeam('balanced'); }}
                   className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
-                  title={isJa ? '猛将・守護・剣豪・軍師をバランス良く自動編成' : 'Auto-pick a balanced dream team (Warlord + Shield + Speed + Magic)'}
                 >
                   <Shield size={13} /> {isJa ? 'バランス編成' : 'Balanced'}
                 </button>
@@ -181,6 +181,7 @@ const RecruitmentPhase = ({
             </button>
 
             <button
+              data-guide="deploy-btn"
               disabled={placedUnits.length < 5 || !hasLeader}
               onClick={() => { triggerSound('click'); handleDeploy(); }}
               className="px-5 py-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 text-black rounded-xl font-black text-sm shadow-lg transition-all"
@@ -219,15 +220,15 @@ const RecruitmentPhase = ({
           {/* Left: Formation Grid + Active Hero Inspector */}
           <div className="md:flex-1 flex flex-col items-center justify-center bg-slate-900/70 rounded-2xl border border-slate-800 p-3 sm:p-4 gap-3 sm:gap-4 md:overflow-y-auto shrink-0 md:shrink">
             {!hasLeader && (
-              <div className="text-xs text-amber-200 bg-amber-950/80 border border-amber-400/60 px-4 py-1.5 rounded-full font-bold flex items-center gap-2">
-                <AlertCircle size={14} />
-                <span>{isJa ? '① 中央の ★ マスをクリックして配置（または自動編成）' : '① Click center ★ square — or'}</span>
+              <div className="text-xs text-amber-200 bg-amber-950/80 border border-amber-400/60 px-3 py-1 rounded-full font-bold flex items-center gap-2">
+                <AlertCircle size={13} />
+                <span>{isJa ? '★マスに配置' : 'Place on ★'}</span>
                 {autoFillTeam && (
                   <button
                     onClick={() => { triggerSound('cozy'); autoFillTeam('balanced'); }}
-                    className="px-2.5 py-0.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-black text-[11px]"
+                    className="px-2 py-0.5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-black text-[11px]"
                   >
-                    ⚡ {isJa ? '自動編成' : '1-Click Auto-Fill'}
+                    ⚡ {isJa ? '自動編成' : 'Auto-Fill'}
                   </button>
                 )}
               </div>
@@ -406,13 +407,10 @@ const RecruitmentPhase = ({
             </div>
 
             {isCampaignSetup && !isMidCampaign && conquest?.activeRivals?.length > 0 && (
-              <div className="bg-amber-950/55 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-[10px] text-amber-100 leading-snug">
-                <span className="font-black text-amber-300">
-                  {isJa ? '⚔️ 初期家臣団：' : '⚔️ Loyal Starter Retainers: '}
-                </span>
-                {isJa
-                  ? `敵対勢力（${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.ja || r).join('・')}）の武将は制圧後に登用可能！`
-                  : `Heroes of rival clans (${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.en || r).join(', ')}) are locked until you conquer their lands!`}
+              <div className="bg-amber-950/50 border border-amber-500/35 rounded-lg px-2.5 py-1 text-[10px] text-amber-200 truncate">
+                🔒 {isJa
+                  ? `敵勢力（${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.ja || r).join('・')}）は制圧後に登用可`
+                  : `Rivals (${conquest.activeRivals.map(r => AI_FACTION_INFO[r]?.en || r).join(', ')}) unlock on conquest`}
               </div>
             )}
 

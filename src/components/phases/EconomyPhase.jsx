@@ -960,7 +960,7 @@ const EconomyPhase = ({
                     >
                         {isJa ? 'ターン終了' : 'End Turn'}
                     </button>
-                    <button onClick={() => { triggerSound('click'); setPhase('conquest_map'); }} className="bg-blue-600 hover:bg-blue-500 px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold shadow">
+                    <button data-guide="world-map-btn" onClick={() => { triggerSound('click'); setPhase('conquest_map'); }} className="bg-blue-600 hover:bg-blue-500 px-3 sm:px-4 py-1.5 rounded-lg text-xs font-bold shadow">
                         {isJa ? '全国マップ →' : 'World Map →'}
                     </button>
                 </div>
@@ -1380,6 +1380,7 @@ const EconomyPhase = ({
                                                 className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
                                             >
                                             <motion.button
+                                                data-guide={idx === 0 ? 'tea-corner-0' : undefined}
                                                 onClick={() => handleCornerClick(idx)}
                                                 animate={isCheer ? { scale: [1, 1.32, 1.05], rotate: [0, -8, 8, 0] } : { scale: isSel ? 1.14 : 1 }}
                                                 transition={{ duration: 0.35 }}
@@ -1434,6 +1435,7 @@ const EconomyPhase = ({
                                         <div className="absolute inset-[23%] z-20 flex flex-col items-center justify-center text-center p-2 space-y-2">
                                             <div className="text-3xl sm:text-4xl drop-shadow-[0_0_16px_rgba(52,211,153,0.75)] animate-bounce">🍵</div>
                                             <button
+                                                data-guide="tea-festival-btn"
                                                 onClick={handleStartOctagonGame}
                                                 disabled={!canPlayMiniGame}
                                                 className={`px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl font-black text-xs sm:text-sm shadow-[0_0_25px_rgba(16,185,129,0.5)] transition-transform hover:scale-105 active:scale-95 flex flex-col items-center ${canPlayMiniGame

@@ -594,7 +594,7 @@ const BattlePhase = ({
 
       {/* Compact Top Bar + Turn Order */}
       <div className="battle-top-bar bg-slate-950/95 border-b border-slate-800 px-2 sm:px-4 py-1.5 sm:py-2 shrink-0 flex items-center justify-between gap-1.5 sm:gap-2">
-        <div className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
+        <div data-guide="battle-turn-order" className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
           <span className="hidden sm:inline text-[10px] text-slate-400 font-bold uppercase shrink-0">{isJa ? '行動順：' : 'Next Up:'}</span>
           {activeUnit && !activeUnit.isDead && (
             <span className="px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-black border whitespace-nowrap bg-amber-400 border-yellow-200 text-black shadow-md flex items-center gap-1 shrink-0">
@@ -618,6 +618,7 @@ const BattlePhase = ({
             })}
         </div>
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div data-guide="battle-auto-btn" className="flex items-center gap-1">
           {!isPlayerDemoralized && !isPvPMode && (
             <button
               onClick={() => setIsAutoBattle(!isAutoBattle)}
@@ -640,6 +641,7 @@ const BattlePhase = ({
               {battleSpeed >= 2 ? (isJa ? '2倍' : '2x') : (isJa ? '等速' : '1x')}
             </button>
           )}
+          </div>
           <button
             onClick={() => setMuted(toggleSoundMuted())}
             className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
@@ -743,7 +745,7 @@ const BattlePhase = ({
             <div>
               <div className="font-black text-base">{isJa ? 'おまかせ指揮中' : 'AUTO-GENERAL IN COMMAND'}</div>
               <div className="text-xs text-slate-300">
-                {isJa ? '連携攻撃や奥義を使って自動で戦っています。' : 'Your team is fighting automatically using your Village Friendships & Magic Element combos!'}
+                {isJa ? '自動で戦闘中…' : 'AI fighting automatically…'}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -773,7 +775,7 @@ const BattlePhase = ({
             </div>
 
             {/* Crisp Tactical Command Buttons */}
-            <div className="battle-cmd-grid flex-1 grid grid-cols-2 grid-rows-2 gap-1.5 sm:gap-2 min-w-0">
+            <div data-guide="battle-actions" className="battle-cmd-grid flex-1 grid grid-cols-2 grid-rows-2 gap-1.5 sm:gap-2 min-w-0">
               <button
                 disabled={processing || !activeUnit?.isPlayer || isAutoBattle}
                 onClick={() => handleAction('attack')}

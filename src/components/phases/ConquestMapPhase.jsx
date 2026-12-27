@@ -1663,6 +1663,7 @@ const ConquestMapPhase = ({
                             {/* Action Button */}
                             <div className="pt-3 border-t border-white/10 shrink-0">
                                 <button
+                                    data-guide="chronicle-close-btn"
                                     onClick={() => { triggerSound('click'); setTurnChronicle(null); }}
                                     className={`w-full py-3 rounded-xl font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition-transform hover:scale-[1.01] ${turnChronicle.triggeredInvasion
                                         ? 'bg-gradient-to-r from-red-600 to-orange-500 hover:from-red-500 hover:to-orange-400 text-white animate-pulse'
@@ -1747,7 +1748,7 @@ const ConquestMapPhase = ({
                                 </div>
                             )}
 
-                            <div className="space-y-2.5">
+                            <div data-guide="defense-options" className="space-y-2.5">
                                 {isGeneralPresent && hasFullSquad && startDefenseBattle && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <button
@@ -1866,17 +1867,19 @@ const ConquestMapPhase = ({
                             </span>
                         )}
                         {isExtraMap && (
-                            <span className="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300 text-cyan-100 font-black text-[10px] tracking-wider shadow">
+                            <span data-guide="extra-map-badge" className="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300 text-cyan-100 font-black text-[10px] tracking-wider shadow">
                                 {isJa ? '🛸 隠し外伝' : '🛸 TRUMP & DROIDS'}
                             </span>
                         )}
                         <span className="text-[11px] sm:text-xs text-slate-300 font-bold whitespace-nowrap">
                             {isJa ? `${(conquest.gameTime || 0) + 1}ターン目` : `Turn ${(conquest.gameTime || 0) + 1}`}
                         </span>
-                        <span className="text-yellow-400 font-bold" title={isJa ? '小判（内政・建設・鍛錬に使用）' : 'Gold'}>🪙{resources.gold}</span>
-                        <span className="text-blue-300 font-bold" title={isJa ? '兵糧（出陣に使用）' : 'Rice (Feeds armies on the march)'}>🍚{resources.koku}</span>
-                        <span className="text-green-400 font-bold" title={isJa ? '茶葉（茶室・外交・陰陽師招聘に使用）' : 'Tea Leaves'}>🍵{resources.teaLeaves}</span>
-                        <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告に使用）' : 'Sparkles (Used for Peaceful Invites!)'}>✨{resources.socialCapital || 0}</span>
+                        <div data-guide="hud-resources" className="flex items-center gap-1.5 sm:gap-2.5 bg-slate-900/80 px-2 py-0.5 rounded-lg border border-slate-700/70">
+                            <span className="text-yellow-400 font-bold" title={isJa ? '小判（内政・建設・鍛錬）' : 'Gold'}>🪙{resources.gold}</span>
+                            <span className="text-blue-300 font-bold" title={isJa ? '兵糧（出陣）' : 'Rice'}>🍚{resources.koku}</span>
+                            <span className="text-green-400 font-bold" title={isJa ? '茶葉（外交・陰陽師）' : 'Tea'}>🍵{resources.teaLeaves}</span>
+                            <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告）' : 'Sparkles'}>✨{resources.socialCapital || 0}</span>
+                        </div>
                         <span
                             className={`font-bold px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
                             title={isJa ? '民心（高く保つことで一揆や反乱を防止）' : "Town Happiness — Keep high so rivals can't cause unrest!"}
@@ -1959,6 +1962,7 @@ const ConquestMapPhase = ({
                             {isJa ? 'セーブ' : 'Save'}
                         </button>
                         <button
+                            data-guide="end-turn-btn"
                             disabled={Boolean(pendingInvasion || turnChronicle)}
                             onClick={() => triggerTurnEnd()}
                             className="bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:text-slate-400 px-2.5 sm:px-4 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-black text-white flex items-center gap-1 shadow-lg"
@@ -1986,6 +1990,7 @@ const ConquestMapPhase = ({
                                 </div>
 
                                 <button
+                                    data-guide="recruit-omyoji-btn"
                                     onClick={handleClickRecruitOmyoji}
                                     disabled={!canAffordOmyoji}
                                     className={`shrink-0 px-3 py-1 rounded-lg font-black text-xs flex items-center gap-1.5 transition-all shadow-lg ${canAffordOmyoji
@@ -2037,6 +2042,7 @@ const ConquestMapPhase = ({
                                         {/* OMYO COUNCIL UPGRADE / AUTO-PROGRESS TOGGLE (Turn-limited mandate + upkeep!) */}
                                         {hasOmyoCouncil ? (
                                             <button
+                                                data-guide="omyo-council-btn"
                                                 onClick={handleToggleOmyoCouncil}
                                                 disabled={!autoCouncilActive && councilTurnsLeft <= 0 && (councilCooldown > 0 || !canAffordCouncilMandate)}
                                                 className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${autoCouncilActive
@@ -2065,6 +2071,7 @@ const ConquestMapPhase = ({
                                             </button>
                                         ) : councilUnlocked ? (
                                             <button
+                                                data-guide="omyo-council-btn"
                                                 onClick={handleClickUnlockCouncil}
                                                 disabled={!canAffordCouncil}
                                                 className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] sm:text-[11px] flex items-center gap-1 border transition-all shadow ${canAffordCouncil
@@ -2108,7 +2115,7 @@ const ConquestMapPhase = ({
 
                         {conquest.coalitionActive && (
                             <div className="flex justify-end">
-                                <span className="px-2 py-0.5 rounded bg-red-900/80 border border-red-500 text-red-200 font-bold text-[10px]">
+                                <span data-guide="coalition-badge" className="px-2 py-0.5 rounded bg-red-900/80 border border-red-500 text-red-200 font-bold text-[10px]">
                                     {isJa ? '⚠️ 大名包囲網 発動中！' : '⚠️ Grand Coalition Active!'}
                                 </span>
                             </div>
@@ -2389,6 +2396,7 @@ const ConquestMapPhase = ({
                                     </div>
                                 )}
                                 <button
+                                    data-guide={isAdjacent ? 'map-adjacent-enemy' : undefined}
                                     onClick={() => handleNodeClick(node)}
                                     style={{ width: `${nodeDiameter}px`, height: `${nodeDiameter}px` }}
                                     title={setupRivalTag
@@ -2919,7 +2927,7 @@ const ConquestMapPhase = ({
                                                             ? (isJa ? '🛡️ 城代配置・防衛拠点' : '🛡️ Guarded Outpost')
                                                             : (isJa ? '🚩 領地拠点（未強化）' : '🚩 Frontier Outpost');
                                         return (
-                                            <div className={`rounded-xl p-2.5 border flex items-center gap-3 ${curFort >= 3 ? 'bg-gradient-to-r from-amber-950/80 via-emerald-950/80 to-purple-950/80 border-amber-400/70' : curFort >= 1 || curCap >= 4 ? 'bg-gradient-to-r from-emerald-950/80 to-indigo-950/80 border-cyan-400/50' : 'bg-slate-800/75 border-slate-700'}`}>
+                                            <div data-guide="stronghold-card" className={`rounded-xl p-2.5 border flex items-center gap-3 ${curFort >= 3 ? 'bg-gradient-to-r from-amber-950/80 via-emerald-950/80 to-purple-950/80 border-amber-400/70' : curFort >= 1 || curCap >= 4 ? 'bg-gradient-to-r from-emerald-950/80 to-indigo-950/80 border-cyan-400/50' : 'bg-slate-800/75 border-slate-700'}`}>
                                                 <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
                                                     <div className="absolute inset-0 flex items-center justify-center">
                                                         <FortressBastionSvg fortLv={curFort} captainLv={curCap} size={56} />
@@ -2973,6 +2981,7 @@ const ConquestMapPhase = ({
                                             <span className="text-yellow-300 font-mono">{dev.markets >= 3 ? (isJa ? '最大' : 'MAX') : `${35 * (dev.markets + 1)}🪙`}</span>
                                         </button>
                                         <button
+                                            data-guide="upgrade-forts-btn"
                                             onClick={() => handleDevelopProvince(liveNode.id, 'forts')}
                                             disabled={dev.forts >= 3 || resources.gold < 45 * (dev.forts + 1)}
                                             className="w-full bg-purple-900/40 hover:bg-purple-800/50 disabled:opacity-45 border border-purple-500/40 rounded px-3 py-2 text-left flex items-center justify-between text-xs"
@@ -3000,6 +3009,7 @@ const ConquestMapPhase = ({
                                             {isJa ? '大将不在城を防衛・Lv.4以上で山賊防止・勝利時Lv-1消耗' : 'Defends away castles · Lv.4+ stops revolts · -1 Lv on win'}
                                         </div>
                                         <button
+                                            data-guide="train-captain-btn"
                                             onClick={handleTrainCaptain}
                                             disabled={(conquest.captainLevel || 1) >= 10 || resources.gold < trainCost}
                                             className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors">
@@ -3043,6 +3053,7 @@ const ConquestMapPhase = ({
                                                 </div>
                                             )}
                                             <button
+                                                data-guide="tea-envoy-btn"
                                                 onClick={() => handleSendTeaEnvoy(liveStatus)}
                                                 disabled={(resources.teaLeaves || 0) < 1 || resources.gold < teaEnvoyGoldCost}
                                                 className="w-full bg-teal-700 hover:bg-teal-600 disabled:opacity-45 text-white font-bold py-1.5 rounded text-xs transition-colors"
@@ -3174,21 +3185,22 @@ const ConquestMapPhase = ({
                                             <div className="flex flex-col gap-2.5 w-full">
                                                 {/* 1. March to Battle */}
                                                 <div className="bg-slate-800/90 p-2 rounded-xl border border-slate-700 space-y-2">
-                                                    <div className="flex items-center gap-1 text-[11px]">
+                                                    <div data-guide="battle-mode-toggle" className="flex items-center gap-1 text-[11px]">
                                                         <button
                                                             onClick={() => setBattleMode('manual')}
                                                             className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'manual' ? 'bg-orange-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
                                                         >
-                                                            {isJa ? '⚔️ 手動指揮' : '⚔️ Manual Control'}
+                                                            {isJa ? '⚔️ 手動指揮' : '⚔️ Manual'}
                                                         </button>
                                                         <button
                                                             onClick={() => setBattleMode('auto')}
                                                             className={`flex-1 py-1 rounded-lg font-bold transition-colors ${battleMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white'}`}
                                                         >
-                                                            {isJa ? '🤖 おまかせ指揮' : '🤖 Auto-General'}
+                                                            {isJa ? '🤖 おまかせ' : '🤖 Auto'}
                                                         </button>
                                                     </div>
                                                     <button
+                                                        data-guide="march-battle-btn"
                                                         disabled={Boolean(marchDisabledReason)}
                                                         onClick={() => { triggerSound('click'); handleManualInvasion(liveNode, battleMode === 'auto'); }}
                                                         className={`w-full font-black py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm ${!marchDisabledReason
@@ -3225,6 +3237,7 @@ const ConquestMapPhase = ({
 
                                                 {/* 3. Peaceful Invite */}
                                                 <button
+                                                    data-guide="peaceful-invite-btn"
                                                     disabled={Boolean(peaceDisabledReason)}
                                                     onClick={() => handlePeacefulInvite(liveNode)}
                                                     className={`w-full font-bold py-2.5 px-2 rounded-xl flex flex-col items-center justify-center transition-colors text-xs border ${!peaceDisabledReason
@@ -3393,31 +3406,11 @@ const ConquestMapPhase = ({
                         </div>
                     </div>
 
-                    {/* Desktop Quick-Start Sidebar (lg+) */}
-                    <div className="hidden lg:flex w-64 shrink-0 bg-slate-900/95 border-l border-white/10 p-4 flex-col justify-between gap-4 z-10 overflow-y-auto">
-                        <div className="space-y-3">
-                            <div className="text-xs font-black uppercase tracking-wider text-amber-300">
-                                {isJa ? '🗺️ ターンの進め方' : '🗺️ Turn Guide'}
-                            </div>
-                            <div className="space-y-2 text-xs text-slate-200">
-                                <div className="bg-slate-800/80 border border-emerald-500/35 rounded-xl p-2.5">
-                                    <div className="font-bold text-emerald-300">1. {isJa ? '✨ 光る道をたどれ' : 'Follow ✨ Lit Roads'}</div>
-                                    <div className="text-[10px] text-slate-300 mt-0.5">
-                                        {isJa ? '緑に光る道は攻めやすい城。城を選んで戦力を確認しよう。' : 'Softly glowing roads point to easier castles to conquer.'}
-                                    </div>
-                                </div>
-                                <div className="bg-slate-800/80 border border-amber-500/30 rounded-xl p-2.5">
-                                    <div className="font-bold text-amber-300">2. {isJa ? '⚔️ 出陣 ／ 🕊️ 帰順勧告' : 'Battle ⚔️ or Invite 🕊️'}</div>
-                                    <div className="text-[10px] text-slate-300 mt-0.5">
-                                        {isJa ? '合戦か帰順勧告で領土を拡大。大将は制圧した城へ進駐する。' : 'Expand by battle or Peaceful Invite. Your General moves to captured castles.'}
-                                    </div>
-                                </div>
-                                <div className="bg-slate-800/80 border border-blue-500/30 rounded-xl p-2.5">
-                                    <div className="font-bold text-blue-300">3. {isJa ? 'ターン終了 → 収入＆防衛' : 'End Turn → Income'}</div>
-                                    <div className="text-[10px] text-slate-300 mt-0.5">
-                                        {isJa ? '格の高い城を長く治めるほど増収。城代鍛錬で山賊蜂起を防ごう。' : 'High-Tier castles grow richer over time. Train Captain to prevent revolts.'}
-                                    </div>
-                                </div>
+                    {/* Minimal Desktop Action Sidebar (lg+) */}
+                    <div className="hidden lg:flex w-56 shrink-0 bg-slate-900/95 border-l border-white/10 p-3.5 flex-col justify-between gap-3 z-10 overflow-y-auto">
+                        <div className="space-y-2.5">
+                            <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                                {isJa ? '🎯 次の目標' : '🎯 Next Move'}
                             </div>
 
                             {easiest ? (
@@ -3425,31 +3418,32 @@ const ConquestMapPhase = ({
                                     onClick={() => { triggerSound('click'); handleNodeClick(easiest.node); }}
                                     className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-lg flex items-center justify-between gap-1 transition-transform hover:scale-[1.02]"
                                 >
-                                    <span>👉 {getProvinceName(easiest.node, language)}</span>
+                                    <span className="truncate">👉 {getProvinceName(easiest.node, language)}</span>
                                     <span className="bg-black/30 px-1.5 py-0.5 rounded font-mono text-[10px]">
                                         {hasOmyoji ? `${Math.round(easiest.chance * 100)}%` : `~${Math.round(easiest.chance * 100)}%`}
                                     </span>
                                 </button>
-                            ) : moveStepNode && (
+                            ) : moveStepNode ? (
                                 <button
                                     onClick={() => { triggerSound('click'); handleNodeClick(moveStepNode); }}
                                     className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shadow-lg flex items-center justify-between gap-1 transition-transform hover:scale-[1.02]"
                                 >
-                                    <span>🐎 {isJa ? '1マス前進：' : 'Step Base: '}{getShortProvinceName(moveStepNode, language)}</span>
+                                    <span className="truncate">🐎 {getShortProvinceName(moveStepNode, language)}</span>
                                 </button>
-                            )}
+                            ) : null}
+
+                            <div className="space-y-1.5 text-[11px] text-slate-300 font-bold">
+                                <div className="bg-slate-800/70 rounded-lg px-2.5 py-1.5">✨ {isJa ? '緑の道 ＝ 攻めやすい' : 'Green road = Easy'}</div>
+                                <div className="bg-slate-800/70 rounded-lg px-2.5 py-1.5">👑 {isJa ? '本陣から1マス移動' : '1 hop from HQ'}</div>
+                                <div className="bg-slate-800/70 rounded-lg px-2.5 py-1.5">🛡️ {isJa ? '城代Lv.4で山賊防止' : 'Captain Lv.4 = Safe'}</div>
+                            </div>
                         </div>
 
-                        {/* Ultra-compact 4-Icon Resource Key */}
-                        <div className="bg-slate-950/80 border border-slate-700/80 rounded-xl p-2.5 space-y-1.5 text-[10px]">
-                            <div className="font-black text-slate-400 uppercase">{isJa ? '資源の用途' : 'Resource Key'}</div>
-                            <div className="grid grid-cols-2 gap-1.5 font-bold">
-                                <span className="text-blue-300">🍚 {isJa ? '出陣兵糧' : 'March Rice'}</span>
-                                <span className="text-yellow-300">🪙 {isJa ? '出陣/建設/鍛錬' : 'March/Build'}</span>
-                                <span className="text-pink-300">✨ {isJa ? '帰順勧告' : 'Peace Invite'}</span>
-                                <span className="text-green-300">🍵 {hasOmyoji || omyojiUnlocked ? (isJa ? '外交・陰陽師' : 'Tea/Omyo-ji') : (isJa ? '茶会・外交' : 'Tea/Truce')}</span>
-                                <span className="text-emerald-300 col-span-2">😊 {isJa ? '民心（60%以上で防衛↑・30%未満で一揆）' : 'Mood (≥60% +Def · <30% unrest)'}</span>
-                            </div>
+                        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-2 grid grid-cols-2 gap-1 text-[10px] font-bold">
+                            <span className="text-yellow-300">🪙 {isJa ? '内政' : 'Build'}</span>
+                            <span className="text-blue-300">🍚 {isJa ? '出陣' : 'March'}</span>
+                            <span className="text-green-300">🍵 {isJa ? '外交' : 'Truce'}</span>
+                            <span className="text-pink-300">✨ {isJa ? '帰順' : 'Invite'}</span>
                         </div>
                     </div>
                     </>

@@ -1,16 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Lightbulb, BookOpen, X, ChevronRight, RotateCcw, Sparkles, CheckCircle2, EyeOff } from 'lucide-react';
+import { Lightbulb, BookOpen, X, ChevronRight, RotateCcw, CheckCircle2, EyeOff } from 'lucide-react';
 import { BEGINNER_TOPICS, BEGINNER_TOPIC_ORDER, CATEGORY_LABELS } from '../data/beginnerGuide.js';
-import { SamuraiSprite } from './SamuraiArt.jsx';
 import { triggerSound } from '../utils/battleUtils.js';
 
 /**
- * BeginnerSenseiOverlay
- * - Shows a sleek, non-blocking floating IntelliSense coach card whenever a new player
- *   encounters a new mechanic/screen for the first time in Beginner Mode.
- * - Provides a persistent compact "💡 Guide" pill to open the contextual IntelliSense Drawer
- *   ("What's on this screen?" + searchable/categorized encyclopedia of all game mechanics).
+ * BeginnerSenseiOverlay (Interactive Spotlight + Pointer Edition)
+ * - Highlights the EXACT real UI button / stat / castle via `data-guide="..."` with a glowing animated ring.
+ * - Anchors a tiny, punchy pointer bubble right next to the highlighted element (zero walls of text!).
+ * - Click-through friendly: clicking the highlighted button itself automatically advances to the next step!
+ * - Compact bottom-left pill opens a clean scannable field guide for the current screen.
  */
 const BeginnerSenseiOverlay = ({
   beginnerMode,
@@ -25,14 +24,144 @@ const BeginnerSenseiOverlay = ({
   language = 'en'
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState('here'); // 'here' | 'all' | category key
+  const [selectedCategory, setSelectedCategory] = useState('here');
+  const [stepIdx, setStepIdx] = useState(0);
+  const [targetRect, setTargetRect] = useState(null);
 
   const isJa = language === 'ja';
   const activeTopic = activeTopicId ? BEGINNER_TOPICS[activeTopicId] : null;
-  const activeCopy = activeTopic ? (isJa ? activeTopic.ja : activeTopic.en) : null;
+  const steps = activeTopic?.steps || [];
+  const currentStep = steps[stepIdx] || null;
+  const stepCopy = currentStep ? (isJa ? currentStep.ja : currentStep.en) : null;
   const seenSet = new Set(seenTopics);
 
-  // Topics most relevant to the player's current screen
+  // Reset step index whenever topic changes
+  useEffect(() => {
+    setStepIdx(0);
+  }, [activeTopicId]);
+
+  const advanceStep = useCallback(() => {
+    if (stepIdx + 1 < steps.length) {
+      setStepIdx(s => s + 1);
+    } else {
+      onDismissTopic();
+    }
+  }, [stepIdx, steps.length, onDismissTopic]);
+
+  // Measure target DOM element & auto-advance if player clicks the highlighted element directly!
+  useEffect(() => {
+    if (!beginnerMode || !currentStep || drawerOpen) {
+      setTargetRect(null);
+      return;
+    }
+
+    const selector = currentStep.selector;
+    if (!selector) {
+      setTargetRect(null);
+      return;
+    }
+
+    let rafId = null;
+    let missingFrames = 0;
+
+    const measure = () => {
+      const el = document.querySelector(selector);
+      if (el) {
+        missingFrames = 0;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          setTargetRect(prev => {
+            if (
+              prev &&
+              Math.abs(prev.left - r.left) < 1 &&
+              Math.abs(prev.top - r.top) < 1 &&
+              Math.abs(prev.width - r.width) < 1 &&
+              Math.abs(prev.height - r.height) < 1
+            ) {
+              return prev;
+            }
+            return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+          });
+        } else {
+          setTargetRect(null);
+        }
+      } else {
+        missingFrames += 1;
+        setTargetRect(null);
+        // If selector doesn't exist on screen after ~0.4s, gracefully advance if there are more steps
+        if (missingFrames === 24 && stepIdx + 1 < steps.length) {
+          setStepIdx(s => s + 1);
+          return;
+        }
+      }
+      rafId = requestAnimationFrame(measure);
+    };
+
+    rafId = requestAnimationFrame(measure);
+
+    // Auto-advance when the user clicks the highlighted UI element itself!
+    const onDocClick = (e) => {
+      const el = document.querySelector(selector);
+      if (el && (el === e.target || el.contains(e.target))) {
+        setTimeout(() => {
+          advanceStep();
+        }, 120);
+      }
+    };
+    document.addEventListener('click', onDocClick, true);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('click', onDocClick, true);
+    };
+  }, [beginnerMode, currentStep, drawerOpen, stepIdx, steps.length, advanceStep]);
+
+  // Compute smart clamped tooltip position right next to the highlighted element
+  const computeBubbleLayout = () => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const bubbleW = Math.min(264, vw - 24);
+    const bubbleH = 116;
+
+    if (!targetRect) {
+      return {
+        style: { right: 14, bottom: 14, width: bubbleW },
+        arrowDir: null
+      };
+    }
+
+    const cx = targetRect.left + targetRect.width / 2;
+    const clampedLeft = Math.max(12, Math.min(vw - bubbleW - 12, cx - bubbleW / 2));
+    const arrowLeft = Math.max(18, Math.min(bubbleW - 18, cx - clampedLeft));
+
+    const spaceBelow = vh - targetRect.bottom;
+    const spaceAbove = targetRect.top;
+
+    if (spaceBelow >= bubbleH + 18 || spaceBelow >= spaceAbove) {
+      return {
+        style: {
+          left: clampedLeft,
+          top: Math.min(vh - bubbleH - 10, targetRect.bottom + 14),
+          width: bubbleW
+        },
+        arrowDir: 'up',
+        arrowLeft
+      };
+    }
+
+    return {
+      style: {
+        left: clampedLeft,
+        top: Math.max(10, targetRect.top - bubbleH - 14),
+        width: bubbleW
+      },
+      arrowDir: 'down',
+      arrowLeft
+    };
+  };
+
+  const bubbleLayout = computeBubbleLayout();
+
   const contextTopics = BEGINNER_TOPIC_ORDER
     .map(id => BEGINNER_TOPICS[id])
     .filter(t => Array.isArray(t.phases) && t.phases.includes(phase));
@@ -43,98 +172,115 @@ const BeginnerSenseiOverlay = ({
       ? BEGINNER_TOPIC_ORDER.map(id => BEGINNER_TOPICS[id])
       : BEGINNER_TOPIC_ORDER.map(id => BEGINNER_TOPICS[id]).filter(t => t.category === selectedCategory);
 
-  // Don't clutter Title Screen with floating pill (Title Screen has its own crisp Beginner Mode toggle)
   const hideFloatingPill = phase === 'intro';
 
   return (
     <>
-      {/* 1. AUTO-TRIGGERED FIRST-ENCOUNTER INTELLISENSE COACH CARD (Non-blocking!) */}
+      {/* 1. LIVE SPOTLIGHT HIGHLIGHT RING ON THE EXACT TARGET BUTTON / STAT */}
       <AnimatePresence>
-        {beginnerMode && activeTopic && activeCopy && !drawerOpen && (
+        {beginnerMode && activeTopic && currentStep && targetRect && !drawerOpen && (
           <motion.div
-            key={activeTopic.id}
-            initial={{ y: 28, opacity: 0, scale: 0.94 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 20, opacity: 0, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-            className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-[60] w-[calc(100vw-1.5rem)] max-w-sm pointer-events-auto"
+            key={`ring-${activeTopic.id}-${stepIdx}`}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.2 }}
+            style={{
+              left: Math.max(2, targetRect.left - 5),
+              top: Math.max(2, targetRect.top - 5),
+              width: targetRect.width + 10,
+              height: targetRect.height + 10
+            }}
+            className="fixed z-[62] pointer-events-none rounded-2xl border-[3px] border-amber-300 shadow-[0_0_0_4px_rgba(251,191,36,0.28),0_0_26px_rgba(52,211,153,0.85)] animate-pulse"
+          />
+        )}
+      </AnimatePresence>
+
+      {/* 2. COMPACT DIRECTIONAL POINTER BUBBLE ANCHORED TO THE HIGHLIGHTED UI */}
+      <AnimatePresence>
+        {beginnerMode && activeTopic && stepCopy && !drawerOpen && (
+          <motion.div
+            key={`tip-${activeTopic.id}-${stepIdx}`}
+            initial={{ opacity: 0, scale: 0.94, y: bubbleLayout.arrowDir === 'up' ? -6 : 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+            style={bubbleLayout.style}
+            className="fixed z-[65] pointer-events-auto"
           >
-            <div className="bg-gradient-to-br from-slate-900/98 via-indigo-950/96 to-slate-950/98 border-2 border-emerald-400/85 rounded-2xl p-3.5 shadow-[0_12px_40px_rgba(16,185,129,0.32)] backdrop-blur-md space-y-2.5">
-              {/* Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-950/90 border border-emerald-400/70 flex items-center justify-center shrink-0 shadow-inner">
-                    <SamuraiSprite role="Tactician" heroKey="INFP" isPlayer={true} size={34} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded-full bg-emerald-400 text-black text-[9px] font-black uppercase tracking-wider flex items-center gap-0.5">
-                        <Lightbulb size={10} /> {isJa ? 'はじめてのガイド' : 'NEW INTEL'}
-                      </span>
-                      {queueCount > 0 && (
-                        <span className="text-[10px] font-mono text-emerald-300 font-bold">
-                          +{queueCount}
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="text-sm font-black text-white leading-tight mt-0.5 truncate">
-                      {activeTopic.icon} {activeCopy.title}
-                    </h4>
-                  </div>
+            <div className="relative bg-slate-950/96 border-2 border-emerald-400 rounded-2xl px-3 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.75)] backdrop-blur-md space-y-1.5">
+              {/* Directional Pointer Arrow */}
+              {bubbleLayout.arrowDir === 'up' && (
+                <div
+                  style={{ left: bubbleLayout.arrowLeft }}
+                  className="absolute -top-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-slate-950 border-l-2 border-t-2 border-emerald-400"
+                />
+              )}
+              {bubbleLayout.arrowDir === 'down' && (
+                <div
+                  style={{ left: bubbleLayout.arrowLeft }}
+                  className="absolute -bottom-2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-slate-950 border-r-2 border-b-2 border-emerald-400"
+                />
+              )}
+
+              {/* Compact Header */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-black text-amber-300 truncate">{stepCopy.title}</span>
+                  {steps.length > 1 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-mono font-black text-emerald-200 shrink-0">
+                      {stepIdx + 1}/{steps.length}
+                    </span>
+                  )}
                 </div>
                 <button
                   onClick={() => { triggerSound('click'); onDismissTopic(); }}
-                  className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 shrink-0"
-                  title={isJa ? '閉じる' : 'Dismiss'}
+                  className="text-slate-400 hover:text-white p-0.5 rounded hover:bg-white/10 shrink-0"
+                  title={isJa ? '閉じる' : 'Close'}
                 >
-                  <X size={15} />
+                  <X size={13} />
                 </button>
               </div>
 
-              {/* Plain-language explanation */}
-              <p className="text-xs text-slate-100 leading-relaxed">
-                {activeCopy.what}
+              {/* Ultra-Short 1-Line Explanation */}
+              <p className="text-[11px] sm:text-xs text-slate-100 leading-snug font-medium">
+                {stepCopy.text}
               </p>
 
-              {/* Actionable Pro Tip */}
-              <div className="bg-emerald-950/70 border border-emerald-400/40 rounded-xl px-2.5 py-2 text-[11px] text-emerald-100 leading-snug flex items-start gap-1.5">
-                <Sparkles size={13} className="text-amber-300 shrink-0 mt-0.5" />
-                <span>
-                  <b className="text-amber-300">{isJa ? 'コツ：' : 'Tip: '}</b>
-                  {activeCopy.tip}
-                </span>
-              </div>
-
-              {/* Footer Actions */}
+              {/* Minimal Action Footer */}
               <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  onClick={() => { triggerSound('click'); setBeginnerMode(false); }}
+                  className="text-[10px] font-bold text-slate-400 hover:text-slate-200 flex items-center gap-1"
+                >
+                  <EyeOff size={10} /> {isJa ? 'ガイドOFF' : 'Off'}
+                </button>
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => { triggerSound('click'); setSelectedCategory('here'); setDrawerOpen(true); }}
-                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-200 flex items-center gap-1"
+                    className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 border border-slate-700"
                   >
-                    <BookOpen size={11} /> {isJa ? '一覧' : 'All Tips'}
+                    <BookOpen size={10} className="inline mr-0.5" />{isJa ? '一覧' : 'List'}
                   </button>
                   <button
-                    onClick={() => { triggerSound('click'); setBeginnerMode(false); }}
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-400 hover:text-slate-200 flex items-center gap-1"
-                    title={isJa ? '初心者ガイドをOFFにする' : 'Turn off auto beginner tips'}
+                    onClick={() => { triggerSound('click'); advanceStep(); }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black font-black text-[11px] flex items-center gap-0.5 shadow"
                   >
-                    <EyeOff size={10} /> {isJa ? 'OFF' : 'Hide Guide'}
+                    {stepIdx + 1 < steps.length
+                      ? (isJa ? '次へ' : 'Next')
+                      : queueCount > 0
+                        ? (isJa ? '次へ' : 'Next')
+                        : (isJa ? 'OK!' : 'Got it!')}
+                    <ChevronRight size={12} />
                   </button>
                 </div>
-                <button
-                  onClick={() => { triggerSound('click'); onDismissTopic(); }}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-black font-black text-xs shadow flex items-center gap-1"
-                >
-                  {queueCount > 0 ? (isJa ? '次へ' : 'Next Tip') : (isJa ? 'わかった！' : 'Got it!')} <ChevronRight size={13} />
-                </button>
               </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 2. FLOATING COMPACT SENSEI INTELLISENSE PILL (Bottom-Left) */}
+      {/* 3. MINIMAL FLOATING GUIDE PILL (Bottom-Left) */}
       {!hideFloatingPill && !drawerOpen && (
         <button
           onClick={() => {
@@ -142,24 +288,19 @@ const BeginnerSenseiOverlay = ({
             setSelectedCategory('here');
             setDrawerOpen(true);
           }}
-          className={`fixed bottom-3 left-3 z-[55] px-2.5 py-1.5 rounded-full border text-[11px] font-black shadow-xl backdrop-blur-md flex items-center gap-1.5 transition-all hover:scale-105 ${
+          className={`fixed ${phase === 'conquest_map' ? 'bottom-14 lg:bottom-2.5' : 'bottom-2.5'} left-2.5 z-[55] px-2.5 py-1 rounded-full border text-[10px] font-black shadow-lg backdrop-blur-md flex items-center gap-1 transition-all hover:scale-105 ${
             beginnerMode
-              ? 'bg-emerald-950/92 border-emerald-400/80 text-emerald-200 hover:bg-emerald-900'
-              : 'bg-slate-900/85 border-slate-600 text-slate-300 hover:border-amber-400 hover:text-amber-200'
+              ? 'bg-emerald-950/90 border-emerald-400/75 text-emerald-200 hover:bg-emerald-900'
+              : 'bg-slate-900/80 border-slate-700 text-slate-400 hover:border-amber-400 hover:text-amber-200'
           }`}
-          title={isJa ? '初心者ガイド（この画面の解説＆用語事典）を開く' : 'Open Beginner IntelliSense Guide (This Screen + Glossary)'}
+          title={isJa ? '初心者ガイドを開く' : 'Open Beginner Guide'}
         >
-          <Lightbulb size={13} className={beginnerMode ? 'text-amber-300' : 'text-slate-400'} />
-          <span>{isJa ? (beginnerMode ? '初心者ガイド ON' : 'ガイド') : (beginnerMode ? 'Sensei ON' : 'Guide')}</span>
-          {beginnerMode && contextTopics.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-emerald-400/20 border border-emerald-400/50 text-[9px] text-emerald-200">
-              {seenTopics.length}/{BEGINNER_TOPIC_ORDER.length}
-            </span>
-          )}
+          <Lightbulb size={12} className={beginnerMode ? 'text-amber-300' : 'text-slate-400'} />
+          <span>{isJa ? (beginnerMode ? 'ガイド ON' : 'ガイド') : (beginnerMode ? 'Guide ON' : 'Guide')}</span>
         </button>
       )}
 
-      {/* 3. CONTEXTUAL INTELLISENSE DRAWER / MODAL */}
+      {/* 4. CLEAN, SCANNABLE FIELD GUIDE MODAL (Short 1-liners + "Show Me" spotlight button!) */}
       <AnimatePresence>
         {drawerOpen && (
           <motion.div
@@ -167,90 +308,65 @@ const BeginnerSenseiOverlay = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+            className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-3"
           >
             <motion.div
-              initial={{ scale: 0.94, y: 18, opacity: 0 }}
+              initial={{ scale: 0.94, y: 14, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.94, y: 14, opacity: 0 }}
+              exit={{ scale: 0.94, y: 12, opacity: 0 }}
               onClick={e => e.stopPropagation()}
-              className="w-full max-w-2xl max-h-[86vh] flex flex-col bg-gradient-to-b from-slate-900 via-slate-950 to-indigo-950/95 border-2 border-emerald-400/75 rounded-3xl p-4 sm:p-5 shadow-2xl overflow-hidden"
+              className="w-full max-w-lg max-h-[82vh] flex flex-col bg-slate-950 border-2 border-emerald-400/70 rounded-2xl p-4 shadow-2xl overflow-hidden"
             >
-              {/* Drawer Header */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10 shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-950 border border-emerald-400/70 flex items-center justify-center">
-                    <SamuraiSprite role="Tactician" heroKey="INFP" isPlayer={true} size={34} />
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
-                      🎓 {isJa ? '初心者インテリセンスガイド' : 'BEGINNER INTELLISENSE GUIDE'}
-                    </div>
-                    <h3 className="text-base sm:text-lg font-black text-white leading-tight">
-                      {isJa ? '戦国指南書 — 初めての要素を自動で解説' : 'Samurai Field Guide — Smart Auto-Tips'}
-                    </h3>
-                  </div>
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10 shrink-0">
+                <div className="font-black text-sm text-white flex items-center gap-1.5">
+                  <Lightbulb size={15} className="text-amber-300" />
+                  {isJa ? '初心者ガイド' : 'Beginner Guide'}
                 </div>
-
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => { triggerSound('click'); setBeginnerMode(!beginnerMode); }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black border transition-colors ${
-                      beginnerMode
-                        ? 'bg-emerald-500 text-black border-white'
-                        : 'bg-slate-800 text-slate-300 border-slate-600 hover:border-emerald-400'
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black border ${
+                      beginnerMode ? 'bg-emerald-400 text-black border-white' : 'bg-slate-800 text-slate-300 border-slate-600'
                     }`}
                   >
-                    {beginnerMode
-                      ? (isJa ? '💡 自動解説: ON' : '💡 Auto-Intel: ON')
-                      : (isJa ? '自動解説: OFF' : 'Auto-Intel: OFF')}
+                    {beginnerMode ? (isJa ? '自動: ON' : 'Auto: ON') : (isJa ? '自動: OFF' : 'Auto: OFF')}
                   </button>
                   <button
-                    onClick={() => { triggerSound('click'); onResetSeen(); }}
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-amber-200 flex items-center gap-1"
-                    title={isJa ? 'すべてのガイドを未読に戻してもう一度表示する' : 'Reset seen tips so they pop up again on encounter'}
+                    onClick={() => { triggerSound('click'); onResetSeen(); setDrawerOpen(false); }}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-amber-200 flex items-center gap-1"
                   >
-                    <RotateCcw size={12} /> {isJa ? '再表示' : 'Reset Tips'}
+                    <RotateCcw size={11} /> {isJa ? '最初から' : 'Replay'}
                   </button>
-                  <button
-                    onClick={() => setDrawerOpen(false)}
-                    className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
-                  >
-                    <X size={16} />
+                  <button onClick={() => setDrawerOpen(false)} className="p-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white">
+                    <X size={14} />
                   </button>
                 </div>
               </div>
 
-              {/* Category Filter Strip */}
-              <div className="flex flex-wrap gap-1.5 py-2.5 border-b border-white/10 shrink-0">
+              {/* Compact Filter Pills */}
+              <div className="flex flex-wrap gap-1 py-2 border-b border-white/10 shrink-0">
                 <button
                   onClick={() => setSelectedCategory('here')}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-black border transition-colors ${
-                    selectedCategory === 'here'
-                      ? 'bg-emerald-400 text-black border-white'
-                      : 'bg-slate-900 text-emerald-200 border-emerald-500/40 hover:bg-slate-800'
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                    selectedCategory === 'here' ? 'bg-emerald-400 text-black border-white' : 'bg-slate-900 text-emerald-200 border-emerald-500/40'
                   }`}
                 >
-                  📍 {isJa ? 'この画面の解説' : 'This Screen'} ({contextTopics.length})
+                  📍 {isJa ? 'この画面' : 'Here'} ({contextTopics.length})
                 </button>
                 <button
                   onClick={() => setSelectedCategory('all')}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
-                    selectedCategory === 'all'
-                      ? 'bg-amber-400 text-black border-white'
-                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    selectedCategory === 'all' ? 'bg-amber-400 text-black border-white' : 'bg-slate-900 text-slate-300 border-slate-700'
                   }`}
                 >
-                  📚 {isJa ? 'すべて' : 'All'} ({BEGINNER_TOPIC_ORDER.length})
+                  {isJa ? 'すべて' : 'All'} ({BEGINNER_TOPIC_ORDER.length})
                 </button>
                 {Object.entries(CATEGORY_LABELS).map(([catKey, meta]) => (
                   <button
                     key={catKey}
                     onClick={() => setSelectedCategory(catKey)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
-                      selectedCategory === catKey
-                        ? 'bg-indigo-500 text-white border-indigo-200'
-                        : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      selectedCategory === catKey ? 'bg-indigo-500 text-white border-indigo-200' : 'bg-slate-900 text-slate-300 border-slate-700'
                     }`}
                   >
                     {meta.icon} {isJa ? meta.ja : meta.en}
@@ -258,52 +374,37 @@ const BeginnerSenseiOverlay = ({
                 ))}
               </div>
 
-              {/* Topic Cards List */}
-              <div className="flex-1 overflow-y-auto py-3 space-y-2.5 pr-1">
+              {/* Concise 1-line Topic Rows */}
+              <div className="flex-1 overflow-y-auto py-2.5 space-y-1.5 pr-1">
                 {drawerTopics.map(topic => {
                   const copy = isJa ? topic.ja : topic.en;
                   const isSeen = seenSet.has(topic.id);
                   return (
                     <div
                       key={topic.id}
-                      className={`rounded-2xl p-3 border transition-colors space-y-1.5 ${
-                        isSeen
-                          ? 'bg-slate-900/90 border-emerald-500/35'
-                          : 'bg-slate-900/70 border-slate-700/80'
-                      }`}
+                      className="rounded-xl px-3 py-2 bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="font-black text-sm text-white flex items-center gap-1.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white flex items-center gap-1.5">
                           <span>{topic.icon}</span>
-                          <span>{copy.title}</span>
+                          <span className="truncate">{copy.title}</span>
+                          {isSeen && <CheckCircle2 size={11} className="text-emerald-400 shrink-0" />}
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {isSeen ? (
-                            <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-0.5">
-                              <CheckCircle2 size={11} /> {isJa ? '確認済' : 'Seen'}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-slate-400">
-                              {isJa ? '未遭遇' : 'Upcoming'}
-                            </span>
-                          )}
-                          <button
-                            onClick={() => {
-                              triggerSound('click');
-                              setDrawerOpen(false);
-                              if (onOpenTopic) onOpenTopic(topic.id);
-                            }}
-                            className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-emerald-700 text-[10px] font-bold text-emerald-200 border border-emerald-500/40"
-                          >
-                            {isJa ? 'ピン留め' : 'Pin'}
-                          </button>
+                        <div className="text-[11px] text-slate-300 leading-snug mt-0.5">
+                          {copy.what}
                         </div>
                       </div>
-                      <p className="text-xs text-slate-200 leading-relaxed">{copy.what}</p>
-                      <div className="text-[11px] text-amber-200/95 bg-black/35 rounded-xl px-2.5 py-1.5 border border-white/5">
-                        <b className="text-amber-300">✨ {isJa ? 'コツ：' : 'Tip: '}</b>
-                        {copy.tip}
-                      </div>
+                      <button
+                        onClick={() => {
+                          triggerSound('click');
+                          setBeginnerMode(true);
+                          setDrawerOpen(false);
+                          if (onOpenTopic) onOpenTopic(topic.id);
+                        }}
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-[10px] font-black text-white"
+                      >
+                        {isJa ? '表示' : 'Show'}
+                      </button>
                     </div>
                   );
                 })}

@@ -113,23 +113,12 @@ const IntroPhase = ({
                           ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
                           : 'bg-slate-800/90 border-slate-600 text-slate-400 hover:text-white'
                       }`}
-                      title={isJa ? '初めて出会う画面・仕組みを自動で解説する初心者モードをON/OFF' : 'Toggle Beginner IntelliSense Mode (auto-explains every new mechanic on first encounter)'}
                     >
                       <Lightbulb size={12} className={beginnerMode ? 'text-amber-300' : 'text-slate-400'} />
-                      {isJa ? `初心者ガイド: ${beginnerMode ? 'ON' : 'OFF'}` : `Beginner Mode: ${beginnerMode ? 'ON' : 'OFF'}`}
+                      {isJa ? `ガイド: ${beginnerMode ? 'ON' : 'OFF'}` : `Guide: ${beginnerMode ? 'ON' : 'OFF'}`}
                     </button>
                   )}
                 </div>
-                {beginnerMode && (
-                  <div className="bg-emerald-950/65 border border-emerald-400/45 rounded-xl px-3 py-2 text-[11px] text-emerald-100 leading-snug flex items-center gap-2">
-                    <span className="text-base shrink-0">🎓</span>
-                    <span>
-                      {isJa
-                        ? '初心者インテリセンスON：初めて出会う城・合戦・陰陽・外交を自動でわかりやすく解説します！'
-                        : 'Beginner IntelliSense ON: Automatically explains every new screen, castle icon, battle skill & event the first time you see it!'}
-                    </span>
-                  </div>
-                )}
                 <div className="flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={() => {
@@ -144,9 +133,8 @@ const IntroPhase = ({
                     <button
                       onClick={() => { triggerSound('click'); onStartBeginnerCampaign(); }}
                       className="sm:w-auto px-4 py-3.5 bg-emerald-700 hover:bg-emerald-600 border border-emerald-300/60 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 whitespace-nowrap"
-                      title={isJa ? '初心者ガイドを初期化して最初から解説付きでプレイ' : 'Start with fresh Beginner IntelliSense auto-tips for every new mechanic'}
                     >
-                      <Lightbulb size={16} className="text-amber-300" /> {isJa ? '初心者モードで開始' : 'Beginner Mode'}
+                      <Lightbulb size={16} className="text-amber-300" /> {isJa ? '初心者モード' : 'Beginner Mode'}
                     </button>
                   )}
                 </div>
@@ -278,15 +266,8 @@ const IntroPhase = ({
                   </div>
                 )}
                 <h2 className="text-2xl font-black text-white">
-                  {isJa ? 'あなたの分身（総大将）を選択' : 'Choose Your Leader Portrait!'}
+                  {isJa ? '総大将を選択' : 'Choose Your Leader'}
                 </h2>
-                {conquest?.isSettingUp && (
-                  <p className="text-xs text-slate-300 mt-0.5">
-                    {isJa
-                      ? '選んだ武将のゆかりの地からスタートし、同陣営の家臣を率いて敵対大名と戦います！'
-                      : 'Start in your hero’s historical homeland with loyal retainers — rival clans adapt dynamically!'}
-                  </p>
-                )}
               </div>
               <div className="flex gap-2">
                 <button
@@ -296,10 +277,11 @@ const IntroPhase = ({
                   {isJa ? '← 戻る' : '← Back'}
                 </button>
                 <button
+                  data-guide="quiz-btn"
                   onClick={() => setPhase('quiz')}
                   className="text-xs text-amber-200 hover:text-white px-3.5 py-2 rounded-lg bg-amber-900/60 border border-amber-500/50 font-bold"
                 >
-                  {isJa ? '✨ 武将診断（全5問）' : '✨ 5-Question Quiz'}
+                  {isJa ? '✨ 武将診断（5問）' : '✨ 5-Q Quiz'}
                 </button>
               </div>
             </div>
@@ -318,7 +300,7 @@ const IntroPhase = ({
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {MBTI_TYPES.map(typeKey => {
+            {MBTI_TYPES.map((typeKey, idx) => {
               const char = CHARACTERS[typeKey];
               const badge = getPersonalityBadge(typeKey, language);
               const homeId = HERO_HOME_PROVINCE[typeKey] || 'yamashiro';
@@ -326,6 +308,7 @@ const IntroPhase = ({
               return (
                 <button
                   key={typeKey}
+                  data-guide={idx === 0 ? 'leader-card-0' : undefined}
                   onClick={() => { triggerSound('click'); handleMBTISelect(typeKey); }}
                   className="p-3 bg-slate-900/95 rounded-xl hover:bg-slate-800 border border-slate-700 hover:border-amber-400 transition-all text-left flex flex-col justify-between gap-2 group hover:scale-[1.02]"
                 >

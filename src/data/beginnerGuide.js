@@ -1,6 +1,4 @@
-// Beginner Mode IntelliSense Knowledge Base (Bilingual EN / JA)
-// Every topic auto-triggers the FIRST time a new player encounters it while Beginner Mode is ON,
-// and can also be browsed anytime via the floating Sensei IntelliSense drawer.
+// Beginner Mode Spotlight IntelliSense Guide (Ultra-concise, Step-by-Step, Pointing Directly at Real UI Elements!)
 
 export const BEGINNER_STORAGE_KEY = 'shogun_beginner_mode';
 export const BEGINNER_SEEN_KEY = 'shogun_beginner_seen_v1';
@@ -11,374 +9,405 @@ export const BEGINNER_TOPICS = {
     icon: '👑',
     category: 'setup',
     phases: ['select_mbti'],
-    en: {
-      title: 'Choose Your Leader & Homeland',
-      what: 'Your chosen samurai becomes YOUR portrait across the entire game and decides your historical starting castle on Japan’s map.',
-      tip: 'Unsure who to pick? Tap "5-Question Quiz" above to get matched with a hero who fits your play style!'
-    },
-    ja: {
-      title: '総大将と本拠地を選ぼう',
-      what: '選んだ武将があなたの分身（主人公）となり、その武将ゆかりの国から天下統一が始まります。敵対する大名も自動で変化します！',
-      tip: '迷ったら右上の「武将診断（全5問）」で、あなたにぴったりの大将を診断できます。'
-    }
+    en: { title: 'Pick Your Hero', what: 'Choose your leader & home castle, or take the 5-question quiz.' },
+    ja: { title: '総大将を選ぶ', what: '自分の分身とスタート地点を選びます（5問診断もOK）。' },
+    steps: [
+      {
+        selector: '[data-guide="quiz-btn"]',
+        en: { title: '✨ Hero Quiz', text: 'Not sure? Take 5 quick questions to match your samurai!' },
+        ja: { title: '✨ 武将診断', text: '迷ったらここから！5問で相性の良い武将を診断。' }
+      },
+      {
+        selector: '[data-guide="leader-card-0"]',
+        en: { title: '🏯 Leader & Home', text: 'Or tap any hero. 🏯 shows where you start on Japan.' },
+        ja: { title: '🏯 武将と本拠地', text: '直接選んでもOK！🏯がスタート地点です。' }
+      }
+    ]
   },
   hero_quiz: {
     id: 'hero_quiz',
     icon: '✨',
     category: 'setup',
     phases: ['quiz', 'quiz_result'],
-    en: {
-      title: '5-Question Samurai Quiz',
-      what: 'Answer 5 quick questions about how you make decisions. We match you to a Sengoku hero and calculate your 8 Omyo elemental strengths.',
-      tip: 'There are no wrong answers — every hero can unite Japan with their own strengths!'
-    },
-    ja: {
-      title: '5問の武将診断',
-      what: '5つの質問に答えるだけで、あなたの性格に合った戦国武将と、得意な「陰陽（おんみょう）属性」が決まります。',
-      tip: '正解・不正解はありません。直感で選んでOKです！'
-    }
+    en: { title: '5-Question Quiz', what: 'Pick what feels right — no wrong answers!' },
+    ja: { title: '武将診断', what: '直感で答えよう。どの武将でも天下統一できます！' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '✨ Answer 5 Questions', text: 'Pick what fits you — matches your hero & elements!' },
+        ja: { title: '✨ 直感で5問回答', text: 'あなたに合う武将と陰陽属性が決まります！' }
+      }
+    ]
   },
   war_council: {
     id: 'war_council',
     icon: '🧩',
     category: 'setup',
     phases: ['recruit'],
-    en: {
-      title: 'War Council: Build Your 5-Hero Squad',
-      what: 'Place your Leader (👑) and 4 loyal retainers onto the 5×5 grid. Enemy-clan heroes are locked at the start — conquer their lands or befriend visitors to unlock more!',
-      tip: 'Fastest start: tap "Balanced" in the top bar to auto-fill a well-rounded 5-hero squad in 1 click!'
-    },
-    ja: {
-      title: '部隊編成：5名の出陣部隊を作ろう',
-      what: '総大将（👑）と家臣4名を5×5の陣形に配置します。敵対大名の武将は最初は選べず、領土を制圧すると仲間になります！',
-      tip: '一番簡単なのは上の「バランス編成」ボタン！ワンクリックで理想の5名部隊が完成します。'
-    }
+    en: { title: 'Build 5-Hero Squad', what: 'Auto-fill a balanced team in 1 click, then march!' },
+    ja: { title: '5名の部隊編成', what: '自動編成でサクッと5名揃えて出陣しよう！' },
+    steps: [
+      {
+        selector: '[data-guide="autofill-balanced"]',
+        en: { title: '⚡ 1-Click Squad', text: 'Tap here to build a balanced 5-hero team instantly.' },
+        ja: { title: '⚡ ワンクリック編成', text: 'ここを押すだけで5名のバランス部隊が完成！' }
+      },
+      {
+        selector: '[data-guide="deploy-btn"]',
+        en: { title: '🚀 Start Campaign', text: 'Once 5/5 heroes are set, tap here to enter Japan!' },
+        ja: { title: '🚀 全国マップへ', text: '5人揃ったら、ここから天下統一へ出陣！' }
+      }
+    ]
   },
   world_map_first: {
     id: 'world_map_first',
     icon: '🗺️',
     category: 'map',
     phases: ['conquest_map'],
-    en: {
-      title: 'Welcome to the Map of Japan!',
-      what: 'Your HQ (👑) can march 1 step along connected roads each turn. Glowing green roads point to easier neighboring castles to conquer!',
-      tip: 'Tap a glowing neighbor castle to inspect your win odds, or tap "End Turn" to collect 🪙 Gold, 🍚 Rice, and ✨ Sparkles.'
-    },
-    ja: {
-      title: '全国マップへようこそ！',
-      what: '大将の本陣（👑）から道でつながる隣の城へ出陣できます。緑に光る道は、今の部隊で攻めやすい城の目印です！',
-      tip: 'まずは緑に光る隣の城をタップして戦力を確認しよう。「ターン終了」で小判🪙・兵糧🍚・威信✨が貯まります。'
-    }
+    en: { title: 'Map Basics', what: 'Check resources, tap a glowing neighbor castle, or end turn.' },
+    ja: { title: '全国マップの基本', what: '資源を見て、光る隣の城を攻めるかターン終了しよう。' },
+    steps: [
+      {
+        selector: '[data-guide="hud-resources"]',
+        en: { title: '💰 Clan Resources', text: '🪙 Build · 🍚 March · 🍵 Diplomacy · ✨ Peaceful Invite.' },
+        ja: { title: '💰 4つの資源', text: '🪙建設・🍚出陣・🍵外交・✨帰順勧告に使用！' }
+      },
+      {
+        selector: '[data-guide="map-adjacent-enemy"]',
+        en: { title: '⚔️ Next Target', text: 'Tap a glowing neighbor castle to battle or invite!' },
+        ja: { title: '⚔️ 最初の目標', text: '光る隣の城をタップして攻めてみよう！' }
+      },
+      {
+        selector: '[data-guide="end-turn-btn"]',
+        en: { title: '⏭️ End Turn', text: 'Collect 🪙/🍚 income and let rival clans move.' },
+        ja: { title: '⏭️ ターン終了', text: '収入を受け取り、次のターンへ進みます。' }
+      }
+    ]
   },
   select_enemy_castle: {
     id: 'select_enemy_castle',
     icon: '⚔️',
     category: 'map',
     phases: ['conquest_map'],
-    en: {
-      title: '3 Ways to Take a Castle',
-      what: 'You can fight in Manual Control (pick every skill), Watch Auto-Battle (let AI command while you watch), use Quick Battle (instant result), or send a Peaceful Invite (🕊️ no battle!).',
-      tip: 'Save 🍚 Rice by using Peaceful Invite on friendly castles when you have extra ✨ Sparkles!'
-    },
-    ja: {
-      title: '城を落とす3つの方法',
-      what: '自分で戦う「手動指揮」、観戦する「おまかせ指揮」、一瞬で決まる「即決合戦」、戦わず仲間にする「帰順勧告（🕊️）」から選べます。',
-      tip: '威信✨が貯まったら「帰順勧告」で兵糧を節約しながら無血開城を狙うのもおすすめです！'
-    }
+    en: { title: 'Take a Castle', what: 'Fight live, watch Auto-General, Quick Battle, or Peaceful Invite.' },
+    ja: { title: '城の攻略法', what: '手動合戦・おまかせ観戦・即決合戦・帰順勧告から選択！' },
+    steps: [
+      {
+        selector: '[data-guide="battle-mode-toggle"]',
+        en: { title: '🎮 Manual vs Auto', text: 'Fight yourself, or switch to Auto-General to watch.' },
+        ja: { title: '🎮 手動 ／ おまかせ', text: '自分で戦うか、AI観戦かを選べます。' }
+      },
+      {
+        selector: '[data-guide="march-battle-btn"]',
+        en: { title: '⚔️ March to Battle', text: 'Spend 🍚 Rice & 🪙 Gold to attack this castle!' },
+        ja: { title: '⚔️ 合戦へ出陣', text: '兵糧🍚と小判🪙を使って出陣します！' }
+      },
+      {
+        selector: '[data-guide="peaceful-invite-btn"]',
+        en: { title: '🕊️ Peaceful Invite', text: 'Spend ✨ Sparkles to win this castle with zero fighting!' },
+        ja: { title: '🕊️ 帰順勧告', text: '威信✨を使えば戦わずに仲間にできます！' }
+      }
+    ]
   },
   select_owned_castle: {
     id: 'select_owned_castle',
     icon: '🏯',
     category: 'map',
     phases: ['conquest_map'],
-    en: {
-      title: 'Developing Your Own Castles',
-      what: 'Upgrade Farms (+🍚 Rice), Markets (+🪙 Gold), or Fortress Walls (+Defense) in any owned castle, or train your Guard Captain (🛡️) to protect castles when your General marches away.',
-      tip: 'Higher-tier castles grow richer the longer you hold them! You can also relocate your HQ 1 step to reach new fronts.'
-    },
-    ja: {
-      title: '自軍の城を育てよう',
-      what: '新田（🍚兵糧↑）・楽市（🪙小判↑）・城砦（防衛↑）を強化したり、留守を守る「城代（🛡️）」を鍛錬できます。',
-      tip: '城格（★）が高い城ほど長く治めるほど大増収！前線が遠くなったら本陣を1マス前進させましょう。'
-    }
+    en: { title: 'Upgrade Your Castle', what: 'Upgrade Walls, Farms/Markets, or train your Guard Captain.' },
+    ja: { title: '城の内政・防衛', what: '城砦や城代を強化して、敵や山賊から城を守ろう！' },
+    steps: [
+      {
+        selector: '[data-guide="upgrade-forts-btn"]',
+        en: { title: '🏰 Fortress Walls', text: 'Visually upgrades this castle. Lv.2+ blocks flank raids!' },
+        ja: { title: '🏰 城砦強化', text: '見た目＆防衛UP！Lv.2以上で敵の奇襲を防止。' }
+      },
+      {
+        selector: '[data-guide="train-captain-btn"]',
+        en: { title: '🛡️ Guard Captain', text: 'Defends away castles. Lv.4+ stops Sanzoku bandits!' },
+        ja: { title: '🛡️ 城代の鍛錬', text: '留守の城を防衛！Lv.4以上で山賊発生を防止。' }
+      }
+    ]
   },
   fortress_upgrade: {
     id: 'fortress_upgrade',
     icon: '🏰',
     category: 'map',
     phases: ['conquest_map'],
-    en: {
-      title: 'Stronghold Walls & Guard Captain',
-      what: 'Upgrading Fortress Walls and your Guard Captain visually fortifies your castles with stone bastions and watchtowers on the map!',
-      tip: 'Walls Lv.2+ block late-game enemy flanking raids, and Guard Captain Lv.4+ stops Sanzoku bandit uprisings.'
-    },
-    ja: {
-      title: '城砦強化と城代の見た目アップ',
-      what: '城砦や城代を強化すると、マップ上の城に石垣・櫓（やぐら）・盾紋章が追加され、防衛力も大幅に上がります！',
-      tip: '城砦Lv.2以上で敵の奇襲奪還を防ぎ、城代Lv.4以上で山賊（一揆）の発生を防げます。'
-    }
+    en: { title: 'Stronghold Upgraded!', what: 'Upgraded castles gain stone bastions & towers right on the map!' },
+    ja: { title: '要塞ビジュアル強化！', what: '強化した城はマップ上で石垣や櫓が豪華になります！' },
+    steps: [
+      {
+        selector: '[data-guide="stronghold-card"]',
+        en: { title: '🏰 Stronghold Tier', text: 'Walls Lv.2+ = Flank-Proof · Captain Lv.4+ = Revolt-Proof!' },
+        ja: { title: '🏰 要塞レベル', text: '城砦Lv.2で奇襲防止・城代Lv.4で山賊防止！' }
+      }
+    ]
   },
   rival_diplomacy: {
     id: 'rival_diplomacy',
     icon: '🤝',
     category: 'diplomacy',
     phases: ['conquest_map'],
-    en: {
-      title: 'Rival Clan Diplomacy & Tea Envoys',
-      what: 'Colored castles belong to rival Daimyo clans (like Takeda, Uesugi, Hojo, Oda, or Tokugawa). Sending a Tea Envoy (🍵) raises Goodwill and signs a Peace Truce!',
-      tip: 'High Goodwill cuts Peaceful Invite costs by up to 45%, and an active Truce stops that clan from attacking your borders.'
-    },
-    ja: {
-      title: 'ライバル大名との外交・停戦',
-      what: '色付きの城は武田・上杉・北条・織田などの大名領です。「茶の使者（🍵）」を送ると友好度が上がり、数ターン停戦できます！',
-      tip: '強敵と挟み撃ちになりそうな時は、片方に茶の使者を送って停戦し、もう片方に集中しよう。'
-    }
+    en: { title: 'Rival Diplomacy', what: 'Send a Tea Envoy to pause border attacks & cut Invite costs.' },
+    ja: { title: '大名外交・停戦', what: '茶の使者で停戦し、帰順コストも軽減！' },
+    steps: [
+      {
+        selector: '[data-guide="tea-envoy-btn"]',
+        en: { title: '🍵 Tea Envoy', text: 'Signs a Peace Truce (no raids!) and raises Goodwill.' },
+        ja: { title: '🍵 茶の使者', text: '数ターン停戦＆友好度アップで安全を確保！' }
+      }
+    ]
   },
   first_turn_end: {
     id: 'first_turn_end',
     icon: '📜',
     category: 'map',
     phases: ['conquest_map'],
-    en: {
-      title: 'Turn Chronicle & Rival Moves',
-      what: 'At the end of every turn, your castles pay out income and rival clans make their moves across Japan. The chart compares your Omyo portfolio growth against rivals!',
-      tip: 'Watch which castles show "NEW!" — rival clans expand from their own crowned HQ just like you do.'
-    },
-    ja: {
-      title: 'ターン終了報告（諸大名の動き）',
-      what: 'ターン終了ごとに領地から収入が入り、ライバル大名たちも進軍します。下のグラフでは陰陽（ポートフォリオ）の長期成長を比較できます！',
-      tip: '敵大名も王冠マークの本陣から1マスずつ領土を広げます。動きを見て次の一手を決めよう。'
-    }
+    en: { title: 'Turn Chronicle', what: 'Review income, rival clan moves & Omyo growth each turn.' },
+    ja: { title: 'ターン終了報告', what: '収入・敵大名の動き・陰陽の成長を確認しよう。' },
+    steps: [
+      {
+        selector: '[data-guide="chronicle-close-btn"]',
+        en: { title: '📜 Turn Report', text: 'Shows turn income & rival moves. Tap to continue!' },
+        ja: { title: '📜 ターン報告', text: '収入と敵大名の動きを確認して次へ進もう！' }
+      }
+    ]
   },
   first_battle: {
     id: 'first_battle',
     icon: '⚡',
     category: 'battle',
     phases: ['battle'],
-    en: {
-      title: 'Tactical Battle Basics',
-      what: 'Follow the Turn Order bar at the top. On a hero’s turn: Attack (+15 MP), Defend (-40% DMG +15 MP), or unleash their Signature Skill! Tap a glowing red enemy (or green ally for heals) to target.',
-      tip: 'Want to relax and watch? Toggle "AUTO" in the top-right and boost speed to 2x or 3x anytime!'
-    },
-    ja: {
-      title: '合戦バトルの基本操作',
-      what: '上の「行動順」の順に動きます。攻撃（MP+15）・防御（被ダメ40%減＋MP+15）・奥義を選び、光る敵（回復は味方）をタップ！',
-      tip: '右上の「オート」をONにすれば自動観戦もOK！速度（2倍・3倍）もいつでも切り替えられます。'
-    }
+    en: { title: 'Battle Controls', what: 'Pick Attack, Defend, or Skill — or toggle AUTO to watch!' },
+    ja: { title: '合戦の基本操作', what: '攻撃・防御・奥義を選ぶだけ。オート観戦もOK！' },
+    steps: [
+      {
+        selector: '[data-guide="battle-turn-order"]',
+        en: { title: '⏱️ Turn Order', text: 'Leftmost glowing hero acts next.' },
+        ja: { title: '⏱️ 行動順', text: '左の黄色い武将が今動く番です。' }
+      },
+      {
+        selector: '[data-guide="battle-actions"]',
+        en: { title: '⚔️ Pick Action', text: 'Choose Attack (+MP), Guard, or Skill — then tap a target!' },
+        ja: { title: '⚔️ コマンド選択', text: '攻撃・防御・奥義を選び、光る相手をタップ！' }
+      },
+      {
+        selector: '[data-guide="battle-auto-btn"]',
+        en: { title: '🤖 Auto & Speed', text: 'Tap AUTO to watch, or 2x to speed up!' },
+        ja: { title: '🤖 オート＆倍速', text: '押すだけで自動観戦や2倍速にできます！' }
+      }
+    ]
   },
   battle_guard_combo: {
     id: 'battle_guard_combo',
     icon: '🛡️',
     category: 'battle',
     phases: ['battle'],
-    en: {
-      title: 'Guardians, Cover & Team Combos',
-      what: 'Guardians protect adjacent teammates while defending, and Taunt (TARGET) forces attacks onto them. Heroes with high Friendship (61+ Wa) can trigger bonus Team Combo strikes!',
-      tip: 'Use a Tactician’s Stun or Heal skill to swing tough fights, and build Friendship in Tea Town for more combos!'
-    },
-    ja: {
-      title: 'かばう・挑発・連携攻撃',
-      what: '守護タイプが防御すると隣の味方を「かばう」ことができます。また絆（和）が61以上の仲間同士は「連携攻撃」が発動！',
-      tip: '城下町の茶会で絆を上げると、合戦中にド派手な連携攻撃がどんどん出ます！'
-    }
+    en: { title: 'Cover & Combos', what: 'Defending Guardians cover allies; 61+ Friendship triggers Combos!' },
+    ja: { title: 'かばう＆連携攻撃', what: '守護の防御で味方を守り、絆61以上で連携発動！' },
+    steps: [
+      {
+        selector: '[data-guide="battle-actions"]',
+        en: { title: '🛡️ Cover & Combos', text: 'Guardians shield neighbors; high-Wa friends deal bonus combos!' },
+        ja: { title: '🛡️ かばう＆連携', text: '守護は隣の味方をかばい、絆が高い仲間と連携攻撃！' }
+      }
+    ]
   },
   first_victory: {
     id: 'first_victory',
     icon: '🏆',
     category: 'battle',
     phases: ['victory', 'defeat'],
-    en: {
-      title: 'Victory Rewards & Hero Growth',
-      what: 'Every battle grants EXP to level up your heroes! Winning captures the province, moves your HQ forward, earns 🪙 Gold / 🍚 Rice / 🍵 Tea, and can recruit new regional warriors!',
-      tip: 'Even if you lose a tough battle, your squad still gains EXP — upgrade heroes or visit Tea Town for permanent buffs!'
-    },
-    ja: {
-      title: '勝利報酬と武将の成長',
-      what: '合戦すると武将に経験値が入りレベルアップ！勝利すれば城を制圧して本陣が前進し、小判・兵糧・茶葉や新たな武将が手に入ります。',
-      tip: 'もし敗北しても経験値は入ります。城下町でバフを得たり、有利な陰陽の城から攻めよう！'
-    }
+    en: { title: 'Battle Rewards', what: 'Heroes earn EXP every fight; wins capture castles & loot!' },
+    ja: { title: '合戦の報酬', what: '戦うだけで経験値UP！勝てば城制圧＆新武将も加入！' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '🏆 EXP & Territory', text: 'Your squad levels up! Winning captures the castle & moves HQ.' },
+        ja: { title: '🏆 成長と制圧', text: '経験値でレベルUP！勝利すると城を制圧できます。' }
+      }
+    ]
   },
   tea_town_first: {
     id: 'tea_town_first',
     icon: '🍵',
     category: 'town',
     phases: ['economy', 'tea_house'],
-    en: {
-      title: 'Octagon Tea Town (Cozy Hub)',
-      what: 'Place heroes on the 8 corners around your tea bowl — their traits buff your entire squad in battle! You also get 1 FREE Tea Festival every turn to earn resources & Friendship.',
-      tip: 'Tap any corner to assign a hero, greet the Daily Visitor to recruit new warriors, and tap "Start Tea Festival"!'
-    },
-    ja: {
-      title: '八角茶室・城下町へようこそ！',
-      what: '八角形の角に武将を配置すると、合戦時のHP・攻撃・防御がアップ！毎ターン1回無料の「つむ茶会」で資源と絆も一気に増やせます。',
-      tip: '角をタップして武将を配置し、今日の来客（ゲスト）に話しかけて新しい仲間を増やそう！'
-    }
+    en: { title: 'Octagon Tea Town', what: 'Place heroes on corners for buffs & play the FREE Tea game!' },
+    ja: { title: '八角茶室・城下町', what: '角に武将を置いて強化＆毎ターン無料の茶会を楽しもう！' },
+    steps: [
+      {
+        selector: '[data-guide="tea-corner-0"]',
+        en: { title: '🏯 Corner Buffs', text: 'Tap any corner to place heroes for permanent battle buffs!' },
+        ja: { title: '🏯 八角バフ配置', text: '角をタップして武将を置くと合戦能力が永続UP！' }
+      },
+      {
+        selector: '[data-guide="tea-festival-btn"]',
+        en: { title: '🍵 Free Tea Game', text: 'Play 1 FREE mini-game per turn for resources & Friendship!' },
+        ja: { title: '🍵 無料つむ茶会', text: '毎ターン1回無料！資源と絆を一気に増やせます。' }
+      },
+      {
+        selector: '[data-guide="world-map-btn"]',
+        en: { title: '🗺️ Back to Map', text: 'Return to Japan anytime you’re ready to march.' },
+        ja: { title: '🗺️ 全国マップへ', text: '準備ができたらここからマップへ戻れます。' }
+      }
+    ]
   },
   tea_minigame: {
     id: 'tea_minigame',
     icon: '🫧',
     category: 'town',
     phases: ['economy', 'tea_house'],
-    en: {
-      title: 'Tsum-Tea Pop & Golden Pour',
-      what: 'Tap or drag across 2+ matching orbs (larger chains give massive Fever bonuses!), then stop the Golden Pour meter right in the gold center zone for a 2.0× reward multiplier!',
-      tip: 'Look for clusters of 3+ matching orbs first — big chains fill the Fever meter fast!'
-    },
-    ja: {
-      title: '八角つむ茶ミニゲーム',
-      what: '同じ色の玉を2個以上なぞって（またはタップで）消そう！たくさん繋ぐほどフィーバーで大報酬、最後の「黄金注ぎ」で中央を狙えば倍率2倍！',
-      tip: '3個以上固まっている玉から狙うと、一気にフィーバーゲージが溜まります！'
-    }
+    en: { title: 'Tsum-Tea Mini-Game', what: 'Tap/swipe 2+ matching orbs, then stop in the gold zone!' },
+    ja: { title: 'つむ茶の遊び方', what: '同じ玉を2個以上つなげて消し、最後に黄金ゾーンを狙おう！' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '🫧 Pop Linked Orbs', text: 'Tap or swipe 2+ matching orbs — bigger chains = Fever!' },
+        ja: { title: '🫧 玉をつなげて消そう', text: '同じ色の玉を2個以上なぞるかタップ！大連鎖でフィーバー！' }
+      }
+    ]
   },
   clan_rules: {
     id: 'clan_rules',
     icon: '📜',
     category: 'town',
     phases: ['economy', 'tea_house'],
-    en: {
-      title: 'Clan Rules (Edicts) & Market',
-      what: 'Switch your Clan Rule (1 free change per turn) to tailor your strategy: boost Rice/Gold income, discount Battle marches, or boost Tea/Peaceful Invite power!',
-      tip: 'Use the Market right below to trade surplus 🪙 Gold, 🍚 Rice, or 🍵 Tea whenever you need a quick top-up.'
-    },
-    ja: {
-      title: '国策（法令）と市場トレード',
-      what: '国策を1ターン1回無料で切り替えられます。出陣コスト軽減・内政増収・茶道外交など、今の状況に合わせて選ぼう！',
-      tip: '兵糧や茶葉が足りない時は、下の「市場」で小判とすぐに交換できます。'
-    }
+    en: { title: 'Clan Rules & Market', what: 'Switch 1 free Rule per turn, or trade Gold/Rice/Tea below.' },
+    ja: { title: '国策と市場', what: '1ターン1回無料で国策変更。下で資源交換もできます！' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '📜 Rules & Market', text: 'Pick 1 free Rule/turn to boost income, battles, or tea!' },
+        ja: { title: '📜 国策＆市場', text: '状況に合う国策を選び、不足資源は市場で交換しよう。' }
+      }
+    ]
   },
   omyoji_available: {
     id: 'omyoji_available',
     icon: '🔮',
     category: 'omyo',
     phases: ['conquest_map', 'economy'],
-    en: {
-      title: 'Master Omyo-ji Unlocked!',
-      what: 'Hiring the Master Omyo-ji (70🪙 + 1🍵) unlocks Omyo Vision: you’ll see live Magic Seasons, which castles give your squad a 🔥 power boost or ❄️ penalty, and rival AI surges!',
-      tip: 'Recruit the Omyo-ji as soon as you can afford it — matching your squad to 🔥 favored battlefields makes tough castles way easier!'
-    },
-    ja: {
-      title: '陰陽師の招聘が解放！',
-      what: '陰陽師を招く（70🪙＋1🍵）と「陰陽眼」が開眼！出陣前に戦場の有利（🔥）・不利（❄️）や敵大名の勢いをすべて見抜けます。',
-      tip: '軍資金が貯まったら最優先で招聘しよう。🔥マークの城を狙うだけで勝率がグッと上がります！'
-    }
+    en: { title: 'Hire Omyo-ji!', what: 'Reveals 🔥/❄️ battlefield boosts & rival surges before marching.' },
+    ja: { title: '陰陽師を招聘！', what: '戦場の有利🔥・不利❄️と敵の勢いが出陣前に見えます！' },
+    steps: [
+      {
+        selector: '[data-guide="recruit-omyoji-btn"]',
+        en: { title: '🔮 Hire Omyo-ji', text: 'Unlocks Omyo Vision — see 🔥 strong & ❄️ weak castles!' },
+        ja: { title: '🔮 陰陽師を招聘', text: '押して招聘！有利な🔥の城がひと目で分かります！' }
+      }
+    ]
   },
   omyo_vision: {
     id: 'omyo_vision',
     icon: '☯️',
     category: 'omyo',
     phases: ['omyo_reveal', 'conquest_map', 'economy'],
-    en: {
-      title: 'Omyo Magic Seasons & Compounding',
-      what: 'Every 2 turns, the Magic Season shifts which of the 8 Omyo elements surge or dip. Over many turns, a balanced or well-timed squad compounds your realm’s wealth and battle power!',
-      tip: 'In War Council, tap "Best Elements" once you have an Omyo-ji to instantly build a squad aligned with the current season.'
-    },
-    ja: {
-      title: '陰陽の巡りと複利の力',
-      what: '2ターンごとに「陰陽の季節」が移ろい、有利な属性と不利な属性が変化します。相性の良い部隊を揃えるほど長期的に国力と戦力が複利成長します！',
-      tip: '部隊編成の「陰陽重視」ボタンを使えば、今期の陰陽に最適な部隊を一発で組めます。'
-    }
+    en: { title: 'Omyo Seasons', what: 'Favored elements boost stats & compound your realm’s economy!' },
+    ja: { title: '陰陽の巡り', what: '有利属性が戦力と国力を長期的に複利アップします！' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '☯️ Magic Seasons', text: '🔥 boosts matching heroes; ❄️ weakens them. Shifts every 2 turns.' },
+        ja: { title: '☯️ 陰陽の季節', text: '🔥は強化・❄️は弱化。2ターンごとに巡りが変わります！' }
+      }
+    ]
   },
   omyo_council: {
     id: 'omyo_council',
     icon: '🏛️',
     category: 'omyo',
     phases: ['conquest_map', 'economy'],
-    en: {
-      title: 'Omyo Council Auto-Mandates',
-      what: 'Once you hold 20% of Japan and an Omyo-ji, you can establish the Omyo Council (160🪙 + 2🍵 + 50✨). Convening it runs up to 4 auto-turns (with convening fee, per-turn upkeep, and a short cooldown).',
-      tip: 'Great for delegating routine expansion — it automatically pauses for major Coalition counter-attacks so you stay in control!'
-    },
-    ja: {
-      title: '陰陽評議会（期間限定の自動進行）',
-      what: '領土20%以上＆陰陽師ありで設立可能（160🪙+2🍵+50✨）。招集すると最大4ターン自動で進軍・内政してくれます（招集費・維持費・待機ターンあり）。',
-      tip: '大反撃が起きると自動で一時停止するので安心。要所は自分の手で指揮しよう！'
-    }
+    en: { title: 'Omyo Council', what: 'Runs 3–4 auto-turns (uses fee, upkeep & cooldown).' },
+    ja: { title: '陰陽評議会', what: '3〜4ターン自動進行（招集費・維持費・待機あり）。' },
+    steps: [
+      {
+        selector: '[data-guide="omyo-council-btn"]',
+        en: { title: '🏛️ Omyo Council', text: 'Delegate 3–4 turns at a time. Pauses on big enemy raids!' },
+        ja: { title: '🏛️ 陰陽評議会', text: '数ターン自動進行！大反撃時は自動で一時停止します。' }
+      }
+    ]
   },
   defense_invasion: {
     id: 'defense_invasion',
     icon: '🚨',
     category: 'crisis',
     phases: ['conquest_map'],
-    en: {
-      title: 'Castle Under Attack!',
-      what: 'A rival clan is marching on your castle! If your HQ (👑) is stationed there, you can fight directly. Otherwise, your Guard Captain defends (losing 1 Captain Lv on victory) or you can sign a Tea Truce.',
-      tip: 'Check the Guard Captain win chance first — if it’s low, a 🍵 Tea Truce saves your castle AND gives 3 turns of peace!'
-    },
-    ja: {
-      title: '敵軍襲来！防衛戦の選び方',
-      what: '敵大名があなたの城に攻めてきました！大将（👑）がいれば直接迎撃でき、不在なら城代の自動防衛（勝利時Lv-1）か停戦交渉で守ります。',
-      tip: '城代の勝率が低い時は「🍵 停戦交渉」で城を守りつつ3ターン安全を確保するのが賢い選択！'
-    }
+    en: { title: 'Under Attack!', what: 'Fight directly, let Captain defend, or sign a 🍵 Tea Truce.' },
+    ja: { title: '敵軍襲来！', what: '直接迎撃・城代防衛・🍵停戦交渉から選ぼう！' },
+    steps: [
+      {
+        selector: '[data-guide="defense-options"]',
+        en: { title: '🚨 Defend Castle', text: 'Fight directly, use Guard Captain, or sign a 🍵 Truce!' },
+        ja: { title: '🚨 防衛方法を選択', text: '直接迎撃・城代防衛・🍵停戦から選んで守ろう！' }
+      }
+    ]
   },
   sanzoku_bandits: {
     id: 'sanzoku_bandits',
     icon: '🏴‍☠️',
     category: 'crisis',
     phases: ['conquest_map'],
-    en: {
-      title: 'Rogue Sanzoku Bandits!',
-      what: 'Unattended castles can be seized by fierce Sanzoku Bandits if your Guard Captain level is below Lv.4. Bandits refuse diplomacy — you must defeat them in battle to reclaim your castle!',
-      tip: 'Train your Guard Captain to Lv.4+ from any owned castle sidebar to keep bandits from rising up!'
-    },
-    ja: {
-      title: '山賊（一揆）の発生！',
-      what: '城代がLv.4未満のまま大将不在の城が増えると、山賊が城を占拠します。山賊には外交が通じないので合戦で討伐して奪還しよう！',
-      tip: '城代をLv.4以上まで鍛錬しておけば、山賊の発生をピタッと防げます。'
-    }
+    en: { title: 'Sanzoku Bandits', what: 'Defeat them in battle! Train Captain to Lv.4+ to prevent.' },
+    ja: { title: '山賊発生！', what: '合戦で討伐しよう！城代Lv.4以上で発生を防げます。' },
+    steps: [
+      {
+        selector: null,
+        en: { title: '🏴‍☠️ Bandits!', text: 'Beat them in battle — train Captain to Lv.4+ to stop revolts!' },
+        ja: { title: '🏴‍☠️ 山賊占拠！', text: '合戦で奪還しよう！城代Lv.4以上で防げます。' }
+      }
+    ]
   },
   grand_coalition: {
     id: 'grand_coalition',
     icon: '🔥',
     category: 'crisis',
     phases: ['conquest_map'],
-    en: {
-      title: 'Grand Coalition & Late-Game Counter-Attacks!',
-      what: 'You control half the realm — remaining clans now rally together with catch-up levels, Omyo resistance, and coordinated counter-offensives against your borders!',
-      tip: 'Upgrade frontline castles to Fortress Walls Lv.2+ to stop flanking recaptures, and keep your squad leveled up!'
-    },
-    ja: {
-      title: '大名包囲網 ＆ 終盤の大反撃！',
-      what: '天下の過半を制したことで、残る敵大名たちが連合して強化！レベル補正や陰陽耐性を得て、前線の城へ大反撃を仕掛けてきます！',
-      tip: '前線の城は「城砦Lv.2以上」にしておくと敵の奇襲奪還を防げます。最後まで気を抜かずに統一を目指そう！'
-    }
+    en: { title: 'Grand Coalition!', what: 'Rivals unite & counter-attack! Fortify borders to Walls Lv.2+.' },
+    ja: { title: '大名包囲網！', what: '敵が強化され大反撃！前線を城砦Lv.2以上で守ろう。' },
+    steps: [
+      {
+        selector: '[data-guide="coalition-badge"]',
+        en: { title: '🔥 Coalition Alert', text: 'Rivals gain catch-up buffs! Upgrade border Walls to Lv.2+.' },
+        ja: { title: '🔥 包囲網発動', text: '敵が大幅強化＆大反撃！前線は城砦Lv.2以上が安全。' }
+      }
+    ]
   },
   secret_extra_map: {
     id: 'secret_extra_map',
     icon: '🛸',
     category: 'crisis',
     phases: ['conquest_map', 'battle'],
-    en: {
-      title: 'Secret Map: Black Ship Fortress!',
-      what: 'Storm 7 cyber-fortresses defended by Guard Droids to reach 🗽 Trump Citadel! Peaceful Invites don’t work here — and in the final boss fight, Guard Protocol Droids intercept attacks aimed at Donald Trump!',
-      tip: 'Use AoE skills (hitting ALL enemies) or take out the Guard Droids first before focusing Donald Trump!'
-    },
-    ja: {
-      title: '隠し外伝：黒船ドロイド要塞！',
-      what: '7つの異国要塞を突破し、最奥の「🗽 トランプ要塞」を目指せ！帰順勧告は不可。ボス戦ではドロイドがトランプへの攻撃をかばいます！',
-      tip: '全体攻撃の奥義を使うか、先にガードドロイドを撃破してからトランプ本体を叩こう！'
-    }
+    en: { title: 'Black Ship Boss Map', what: 'Defeat Guard Droids first (they shield Trump). No Invites!' },
+    ja: { title: '黒船ドロイド要塞', what: 'ドロイドがトランプをかばう！全体攻撃か先に撃破しよう。' },
+    steps: [
+      {
+        selector: '[data-guide="extra-map-badge"]',
+        en: { title: '🛸 Secret Boss Map', text: 'Storm 7 forts to 🗽 Trump Citadel! Knock out Guard Droids first.' },
+        ja: { title: '🛸 隠し外伝マップ', text: '7要塞を突破せよ！ボス戦はドロイドを先に倒そう。' }
+      }
+    ]
   }
 };
 
 export const BEGINNER_TOPIC_ORDER = Object.keys(BEGINNER_TOPICS);
 
 export const CATEGORY_LABELS = {
-  setup: { icon: '👑', en: 'Getting Started', ja: 'はじめの一歩' },
-  map: { icon: '🗺️', en: 'World Map', ja: '全国マップ' },
-  battle: { icon: '⚔️', en: 'Battles', ja: '合戦バトル' },
-  town: { icon: '🍵', en: 'Tea Town', ja: '城下町・茶室' },
-  diplomacy: { icon: '🤝', en: 'Diplomacy', ja: '外交・同盟' },
-  omyo: { icon: '🔮', en: 'Omyo Magic', ja: '陰陽・評議会' },
-  crisis: { icon: '🚨', en: 'Alerts & Bosses', ja: '防衛・大反撃' }
+  setup: { icon: '👑', en: 'Start', ja: '準備' },
+  map: { icon: '🗺️', en: 'Map', ja: 'マップ' },
+  battle: { icon: '⚔️', en: 'Battle', ja: '合戦' },
+  town: { icon: '🍵', en: 'Town', ja: '茶室' },
+  diplomacy: { icon: '🤝', en: 'Diplomacy', ja: '外交' },
+  omyo: { icon: '🔮', en: 'Omyo', ja: '陰陽' },
+  crisis: { icon: '🚨', en: 'Alerts', ja: '危機' }
 };
 
-// Broadcast a first-encounter IntelliSense topic from ANY component without prop-drilling!
 export const notifyBeginnerIntel = (topicId) => {
   if (typeof window === 'undefined' || !topicId || !BEGINNER_TOPICS[topicId]) return;
   window.dispatchEvent(new CustomEvent('shogun-beginner-intel', { detail: { topicId } }));
 };
 
-// Open a specific IntelliSense topic immediately on demand (even if already seen)
 export const inspectBeginnerIntel = (topicId) => {
   if (typeof window === 'undefined' || !topicId || !BEGINNER_TOPICS[topicId]) return;
   window.dispatchEvent(new CustomEvent('shogun-beginner-intel', { detail: { topicId, force: true } }));
