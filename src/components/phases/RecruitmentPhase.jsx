@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2, ArrowLeft } from 'lucide-react';
+import { Info, AlertCircle, Star, Save, Sparkles, Shield, Flame, Share2, ArrowLeft, ChevronDown, BarChart3 } from 'lucide-react';
 import { SHAPES, CHARACTERS, AI_FACTION_INFO } from '../../data/gameData.js';
 import { getProvinceName } from '../../data/mapData.js';
 import { getRoleColor, getWaBonus } from '../../utils/gameUtils.js';
@@ -44,6 +44,8 @@ const RecruitmentPhase = ({
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
   const [showShareCode, setShowShareCode] = useState(false);
   const [roleFilter, setRoleFilter] = useState('All');
+  const [showStats, setShowStats] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
 
   if (phase !== 'recruit') return null;
 
@@ -132,53 +134,60 @@ const RecruitmentPhase = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 1-Click Smart Squad Presets */}
+            {/* Primary 1-Click Auto-Fill + Compact More Menu */}
             {autoFillTeam && (
-              <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-700">
+              <div className="relative flex items-center gap-1">
                 <button
                   data-guide="autofill-balanced"
                   onClick={() => { triggerSound('cozy'); autoFillTeam('balanced'); }}
-                  className="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold text-xs text-white flex items-center gap-1 shadow transition-colors"
                 >
-                  <Shield size={13} /> {isJa ? 'バランス編成' : 'Balanced'}
+                  <Shield size={13} /> {isJa ? '自動編成' : 'Balanced'}
                 </button>
-                {hasOmyoji && (
-                  <button
-                    onClick={() => { triggerSound('cozy'); autoFillTeam('omyo'); }}
-                    className="px-2.5 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors bg-indigo-700 hover:bg-indigo-600 text-white"
-                    title={isJa ? '今期の陰陽に最も適した武将を自動編成' : "Auto-pick heroes powered up by today's Magic Season"}
-                  >
-                    <Flame size={13} /> {isJa ? '陰陽重視' : 'Best Elements'}
-                  </button>
-                )}
                 <button
-                  onClick={() => { triggerSound('cozy'); autoFillTeam('wa'); }}
-                  className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded-lg font-bold text-xs text-white flex items-center gap-1 transition-colors"
-                  title={isJa ? '総大将と絆の深い武将を自動編成し連携攻撃を狙う' : "Auto-pick your leader's best friends for Team Combo Attacks!"}
+                  onClick={() => { triggerSound('click'); setShowMoreActions(v => !v); }}
+                  className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg font-bold text-xs text-slate-200 border border-slate-600 flex items-center gap-0.5"
+                  title={isJa ? 'その他の編成・セーブ' : 'More Presets & Save'}
                 >
-                  <Sparkles size={13} /> {isJa ? '絆重視' : 'Best Friends'}
+                  <span>⋯</span> <ChevronDown size={12} />
                 </button>
+                {showMoreActions && (
+                  <div className="absolute right-0 top-9 z-40 w-44 bg-slate-900 border border-slate-600 rounded-xl p-1.5 shadow-2xl space-y-1">
+                    {hasOmyoji && (
+                      <button
+                        onClick={() => { triggerSound('cozy'); autoFillTeam('omyo'); setShowMoreActions(false); }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg bg-indigo-950/70 hover:bg-indigo-800 text-xs font-bold text-indigo-200 flex items-center gap-1.5"
+                      >
+                        <Flame size={12} /> {isJa ? '陰陽重視編成' : 'Best Elements'}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => { triggerSound('cozy'); autoFillTeam('wa'); setShowMoreActions(false); }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-800 text-xs font-bold text-emerald-200 flex items-center gap-1.5"
+                    >
+                      <Sparkles size={12} /> {isJa ? '絆重視編成' : 'Best Friends'}
+                    </button>
+                    <button
+                      onClick={() => { onSaveClick(); setShowMoreActions(false); }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs font-bold text-slate-200 flex items-center gap-1.5"
+                    >
+                      <Save size={12} /> {isJa ? 'セーブ' : 'Save'}
+                    </button>
+                    <button
+                      onClick={() => { setShowRecruitExplanation(v => !v); setShowMoreActions(false); }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs font-bold text-slate-300 flex items-center gap-1.5"
+                    >
+                      <Info size={12} /> {isJa ? '編成のコツ' : 'Tips'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
-
-            <button
-              onClick={() => setShowRecruitExplanation(!showRecruitExplanation)}
-              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs text-slate-300 border border-slate-700 flex items-center gap-1"
-            >
-              <Info size={13} /> {isJa ? '指南' : 'Tips'}
-            </button>
-
-            <button
-              onClick={onSaveClick}
-              className="relative px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg font-bold text-xs flex items-center gap-1"
-            >
-              <Save size={13} /> {isJa ? 'セーブ' : 'Save'}
-              {showSavedFeedback && (
-                <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] px-2 py-0.5 rounded shadow-lg whitespace-nowrap z-50">
-                  {isJa ? 'セーブ完了！' : 'Saved!'}
-                </span>
-              )}
-            </button>
+            {showSavedFeedback && (
+              <span className="bg-green-600 text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow">
+                {isJa ? 'セーブ完了！' : 'Saved!'}
+              </span>
+            )}
 
             <button
               data-guide="deploy-btn"
@@ -390,9 +399,17 @@ const RecruitmentPhase = ({
           {/* Right: Clean Filterable Hero Roster */}
           <div className="md:w-[420px] flex flex-col gap-2 min-h-[280px] md:min-h-0 md:h-full md:overflow-hidden bg-slate-900/75 rounded-2xl border border-slate-800 p-2.5 sm:p-3 shrink-0 md:shrink">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold text-xs text-slate-300 uppercase tracking-wider">
-                {isJa ? `武将一覧 (${filteredPool.length})` : `Heroes (${filteredPool.length})`}
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-xs text-slate-300 uppercase tracking-wider">
+                  {isJa ? `武将 (${filteredPool.length})` : `Heroes (${filteredPool.length})`}
+                </h3>
+                <button
+                  onClick={() => setShowStats(v => !v)}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border flex items-center gap-0.5 ${showStats ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'}`}
+                >
+                  <BarChart3 size={10} /> {isJa ? '能力' : 'Stats'}
+                </button>
+              </div>
               <div className="flex gap-1">
                 {['All', 'Warlord', 'Guardian', 'Duelist', 'Tactician'].map(r => (
                   <button
@@ -400,7 +417,7 @@ const RecruitmentPhase = ({
                     onClick={() => setRoleFilter(r)}
                     className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${roleFilter === r ? 'bg-amber-400 text-black' : 'bg-slate-800 text-slate-400 hover:text-white'}`}
                   >
-                    {r === 'All' ? (isJa ? '全員' : 'All') : `${ROLE_EXPLAINER[r]?.icon || ''} ${getRoleName(r, language)}`}
+                    {r === 'All' ? (isJa ? '全員' : 'All') : (ROLE_EXPLAINER[r]?.icon || '')}
                   </button>
                 ))}
               </div>
@@ -457,22 +474,26 @@ const RecruitmentPhase = ({
                           {waLabel}
                         </span>
                       </div>
-                      <div className="flex gap-2 items-center mb-1">
+                      <div className="flex gap-2 items-center">
                         <SamuraiSprite role={c.role} heroKey={c.mbti} isPlayer={true} size={36} />
                         <div className="min-w-0 flex-1">
                           <div className="font-bold text-xs text-white truncate leading-tight">
                             {c.isLeader ? '👑 ' : ''}{getHeroName(c.mbti, language)}
                           </div>
-                          <div className="text-[9px] text-amber-200/80 truncate">{badge.icon} {badge.label}</div>
-                          <div className="text-[10px] text-amber-300 truncate">★ {getSkillName(c.mbti, language)} <span className="text-sky-300 font-mono">({c.skillCost}MP)</span></div>
+                          <div className="text-[10px] text-amber-300 truncate">★ {getSkillName(c.mbti, language)}</div>
+                          {showStats && (
+                            <div className="text-[9px] text-slate-400 truncate">{badge.icon} {badge.label} · {c.skillCost}MP</div>
+                          )}
                         </div>
                       </div>
-                      <div className="flex justify-between text-[9px] font-mono bg-black/30 px-1.5 py-1 rounded">
-                        <span className="text-green-400">HP {c.hp}</span>
-                        <span className="text-red-400">{isJa ? '攻' : 'ATK'} {c.atk}</span>
-                        <span className="text-blue-400">{isJa ? '防' : 'DEF'} {c.def}</span>
-                        <span className="text-amber-300">{isJa ? '速' : 'SPD'} {c.spd}</span>
-                      </div>
+                      {showStats && (
+                        <div className="flex justify-between text-[9px] font-mono bg-black/30 px-1.5 py-1 rounded mt-1">
+                          <span className="text-green-400">HP {c.hp}</span>
+                          <span className="text-red-400">{isJa ? '攻' : 'ATK'} {c.atk}</span>
+                          <span className="text-blue-400">{isJa ? '防' : 'DEF'} {c.def}</span>
+                          <span className="text-amber-300">{isJa ? '速' : 'SPD'} {c.spd}</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Sword, Sparkles, Bot, Trash2, Play, Compass, Lightbulb } from 'lucide-react';
+import React, { useState } from 'react';
+import { Sword, Sparkles, Bot, Trash2, Play, Compass, Lightbulb, ChevronDown, BarChart3 } from 'lucide-react';
 import { CHARACTERS, MBTI_TYPES, HERO_HOME_PROVINCE } from '../../data/gameData.js';
 import { getShortProvinceName } from '../../data/mapData.js';
 import { hasProfile, loadProfile } from '../../modules/profile.js';
@@ -27,6 +27,8 @@ const IntroPhase = ({
   setBeginnerMode,
   onStartBeginnerCampaign
 }) => {
+  const [showMoreModes, setShowMoreModes] = useState(false);
+  const [showHeroStats, setShowHeroStats] = useState(false);
   if (!['intro', 'select_mbti', 'test', 'result'].includes(phase)) return null;
 
   const isJa = language === 'ja';
@@ -76,20 +78,9 @@ const IntroPhase = ({
                 <SamuraiSprite role="Duelist" heroKey="ISTP" isPlayer={true} size={60} />
                 <SamuraiSprite role="Tactician" heroKey="ESFJ" isPlayer={true} size={60} />
               </div>
-              <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 tracking-tight mb-2">
+              <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 tracking-tight mb-1">
                 {t('title', language)}
               </h1>
-              <div className="flex flex-wrap justify-center gap-2 text-xs font-bold mt-2">
-                <span className="px-3 py-1 rounded-full bg-slate-800/90 border border-amber-500/30 text-amber-200">
-                  🏯 {isJa ? '全国27カ国' : '27 Castles'}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-slate-800/90 border border-sky-500/30 text-sky-200">
-                  ⚔️ {isJa ? '戦国RPG合戦' : 'Tactical RPG'}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-slate-800/90 border border-pink-500/30 text-pink-200">
-                  🍵 {isJa ? '内政・外交' : 'Town & Diplomacy'}
-                </span>
-              </div>
             </div>
 
             {/* Main Action Grid */}
@@ -228,26 +219,37 @@ const IntroPhase = ({
               </div>
             )}
 
-            {/* Secondary Modes Strip */}
-            <div className="flex flex-wrap justify-center gap-3 pt-1">
+            {/* Compact Secondary Modes Drawer */}
+            <div className="flex flex-col items-center gap-2 pt-0.5">
               <button
-                onClick={() => { triggerSound('click'); setPhase('quiz'); }}
-                className="px-4 py-2 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 text-xs font-bold text-emerald-100 flex items-center gap-1.5 transition-colors"
+                onClick={() => { triggerSound('click'); setShowMoreModes(v => !v); }}
+                className="text-xs font-bold text-slate-400 hover:text-amber-200 flex items-center gap-1 px-3 py-1 rounded-full hover:bg-slate-800/70 transition-colors"
               >
-                <Sparkles size={14} className="text-amber-300" /> {isJa ? '武将診断（全5問）' : '5-Question Hero Quiz!'}
+                <span>{isJa ? 'その他のモード（診断・フリー合戦・観戦）' : 'More Modes (Quiz · Quick Battle · PvP)'}</span>
+                <ChevronDown size={13} className={`transition-transform ${showMoreModes ? 'rotate-180' : ''}`} />
               </button>
-              <button
-                onClick={() => { triggerSound('click'); setPhase('select_mbti'); }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
-              >
-                <Compass size={14} className="text-purple-400" /> {isJa ? 'フリー合戦' : 'Quick Battle'}
-              </button>
-              <button
-                onClick={() => { triggerSound('click'); setPhase('pvp_entry'); }}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
-              >
-                <Bot size={14} className="text-pink-400" /> {isJa ? '部隊対抗戦を観戦' : 'Watch Team vs Team'}
-              </button>
+              {showMoreModes && (
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    onClick={() => { triggerSound('click'); setPhase('quiz'); }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 text-xs font-bold text-emerald-100 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles size={13} className="text-amber-300" /> {isJa ? '武将診断（5問）' : '5-Q Quiz'}
+                  </button>
+                  <button
+                    onClick={() => { triggerSound('click'); setPhase('select_mbti'); }}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Compass size={13} className="text-purple-400" /> {isJa ? 'フリー合戦' : 'Quick Battle'}
+                  </button>
+                  <button
+                    onClick={() => { triggerSound('click'); setPhase('pvp_entry'); }}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Bot size={13} className="text-pink-400" /> {isJa ? '部隊対抗観戦' : 'Team vs Team'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -277,6 +279,12 @@ const IntroPhase = ({
                   {isJa ? '← 戻る' : '← Back'}
                 </button>
                 <button
+                  onClick={() => { triggerSound('click'); setShowHeroStats(v => !v); }}
+                  className={`text-xs px-3 py-2 rounded-lg border font-bold flex items-center gap-1 ${showHeroStats ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-800 border-slate-600 text-slate-300 hover:text-white'}`}
+                >
+                  <BarChart3 size={13} /> {isJa ? '能力値' : 'Stats'}
+                </button>
+                <button
                   data-guide="quiz-btn"
                   onClick={() => setPhase('quiz')}
                   className="text-xs text-amber-200 hover:text-white px-3.5 py-2 rounded-lg bg-amber-900/60 border border-amber-500/50 font-bold"
@@ -284,18 +292,6 @@ const IntroPhase = ({
                   {isJa ? '✨ 武将診断（5問）' : '✨ 5-Q Quiz'}
                 </button>
               </div>
-            </div>
-
-            {/* Compact 1-Line Role Legend */}
-            <div className="flex flex-wrap gap-2 text-[11px]">
-              {Object.keys(ROLE_EXPLAINER).map((roleName) => {
-                const info = getRoleExplainer(roleName, language);
-                return (
-                  <span key={roleName} className="bg-slate-950/80 border border-slate-800 rounded-full px-2.5 py-1 font-bold text-slate-200" title={info.tip}>
-                    {info.icon} {getRoleName(roleName, language)} <span className="text-amber-300 font-normal">· {info.short}</span>
-                  </span>
-                );
-              })}
             </div>
           </div>
 
@@ -326,19 +322,22 @@ const IntroPhase = ({
                       <div className="font-bold text-sm text-white truncate group-hover:text-amber-300 mt-0.5">
                         {getHeroName(typeKey, language)}
                       </div>
-                      <div className="text-[10px] text-amber-200/80 truncate">{badge.icon} {badge.label}</div>
+                      <div className="text-[10px] text-amber-300/90 truncate">★ {getSkillName(typeKey, language)}</div>
                     </div>
                   </div>
-                  <div className="text-[11px] bg-black/40 rounded-lg p-2 border border-slate-800">
-                    <div className="text-amber-300 font-bold truncate">★ {getSkillName(typeKey, language)}</div>
-                    <div className="text-slate-300 text-[10px] truncate">{getSkillDesc(typeKey, language)}</div>
-                  </div>
-                  <div className="flex justify-between text-[10px] font-mono text-slate-400 px-1">
-                    <span>HP <b className="text-green-400">{char.hp}</b></span>
-                    <span>{isJa ? '攻' : 'ATK'} <b className="text-red-400">{char.atk}</b></span>
-                    <span>{isJa ? '防' : 'DEF'} <b className="text-blue-400">{char.def}</b></span>
-                    <span>{isJa ? '速' : 'SPD'} <b className="text-cyan-300">{char.spd}</b></span>
-                  </div>
+                  {showHeroStats && (
+                    <>
+                      <div className="text-[10px] bg-black/40 rounded-lg px-2 py-1.5 border border-slate-800 text-slate-300 truncate">
+                        {badge.icon} {badge.label} · {getSkillDesc(typeKey, language)}
+                      </div>
+                      <div className="flex justify-between text-[10px] font-mono text-slate-400 px-1">
+                        <span>HP <b className="text-green-400">{char.hp}</b></span>
+                        <span>{isJa ? '攻' : 'ATK'} <b className="text-red-400">{char.atk}</b></span>
+                        <span>{isJa ? '防' : 'DEF'} <b className="text-blue-400">{char.def}</b></span>
+                        <span>{isJa ? '速' : 'SPD'} <b className="text-cyan-300">{char.spd}</b></span>
+                      </div>
+                    </>
+                  )}
                 </button>
               );
             })}

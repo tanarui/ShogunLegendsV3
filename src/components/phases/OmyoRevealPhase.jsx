@@ -155,24 +155,26 @@ const OmyoRevealPhase = ({
           </div>
         </div>
 
-        {/* Tactical Difficulty & Omyo Hint Banner */}
+        {/* Compact Verdict Banner — Detailed Power/Level/Omyo numbers only shown when Details is toggled */}
         {playerUnits.length > 0 && enemyUnits.length > 0 && (
           <div className={`rounded-2xl border-2 px-4 py-2.5 space-y-1.5 ${verdictBadge.cls}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-black">{verdictBadge.tag}</span>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-bold">
-                <span className="bg-black/40 px-2 py-0.5 rounded border border-white/15">
-                  ⚔️ {isJa ? `戦力 ${myPower} vs ${foePower}` : `Power ${myPower} vs ${foePower}`}
-                </span>
-                <span className={`bg-black/40 px-2 py-0.5 rounded border ${parseFloat(myAvgLv) < parseFloat(foeAvgLv) - 0.8 ? 'border-rose-400 text-rose-200' : 'border-white/15 text-slate-100'}`}>
-                  ⭐ Lv.{myAvgLv} vs Lv.{foeAvgLv}
-                </span>
-                <span className={`bg-black/40 px-2 py-0.5 rounded border ${omyoEdge >= 8 ? 'border-emerald-400 text-emerald-200' : omyoEdge <= -8 ? 'border-rose-400 text-rose-200' : 'border-white/15 text-slate-200'}`}>
-                  ☯️ {isJa ? `陰陽差 ${omyoEdge >= 0 ? '+' : ''}${omyoEdge}` : `Omyo Edge ${omyoEdge >= 0 ? '+' : ''}${omyoEdge}`}
-                </span>
-              </div>
+              {scholarView && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-bold">
+                  <span className="bg-black/40 px-2 py-0.5 rounded border border-white/15">
+                    ⚔️ {myPower} vs {foePower}
+                  </span>
+                  <span className={`bg-black/40 px-2 py-0.5 rounded border ${parseFloat(myAvgLv) < parseFloat(foeAvgLv) - 0.8 ? 'border-rose-400 text-rose-200' : 'border-white/15 text-slate-100'}`}>
+                    ⭐ Lv.{myAvgLv} vs Lv.{foeAvgLv}
+                  </span>
+                  <span className={`bg-black/40 px-2 py-0.5 rounded border ${omyoEdge >= 8 ? 'border-emerald-400 text-emerald-200' : omyoEdge <= -8 ? 'border-rose-400 text-rose-200' : 'border-white/15 text-slate-200'}`}>
+                    ☯️ {omyoEdge >= 0 ? '+' : ''}{omyoEdge}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="text-xs font-bold text-white/95">{tacticalHint}</div>
+            {scholarView && <div className="text-xs font-bold text-white/95">{tacticalHint}</div>}
           </div>
         )}
 
@@ -195,9 +197,13 @@ const OmyoRevealPhase = ({
                       <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
                         {boost.label}
                       </span>
-                      <span className={`text-[9px] font-mono font-bold mt-0.5 whitespace-nowrap ${boost.isDebuffed ? 'text-rose-300' : 'text-emerald-300'}`}>{boost.statChip}</span>
-                      {boost.subChip && (
-                        <span className={`text-[8px] font-mono whitespace-nowrap ${boost.isDebuffed ? 'text-rose-400/90' : 'text-emerald-400/85'}`}>{boost.subChip}</span>
+                      {scholarView && (
+                        <>
+                          <span className={`text-[9px] font-mono font-bold mt-0.5 whitespace-nowrap ${boost.isDebuffed ? 'text-rose-300' : 'text-emerald-300'}`}>{boost.statChip}</span>
+                          {boost.subChip && (
+                            <span className={`text-[8px] font-mono whitespace-nowrap ${boost.isDebuffed ? 'text-rose-400/90' : 'text-emerald-400/85'}`}>{boost.subChip}</span>
+                          )}
+                        </>
                       )}
                     </div>
                   );
@@ -220,9 +226,13 @@ const OmyoRevealPhase = ({
                       <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full border mt-1 whitespace-nowrap ${boost.badgeClass}`}>
                         {boost.label}
                       </span>
-                      <span className={`text-[9px] font-mono font-bold mt-0.5 whitespace-nowrap ${boost.isDebuffed ? 'text-rose-300' : 'text-amber-200'}`}>{boost.statChip}</span>
-                      {boost.subChip && (
-                        <span className={`text-[8px] font-mono whitespace-nowrap ${boost.isDebuffed ? 'text-rose-400/90' : 'text-amber-300/80'}`}>{boost.subChip}</span>
+                      {scholarView && (
+                        <>
+                          <span className={`text-[9px] font-mono font-bold mt-0.5 whitespace-nowrap ${boost.isDebuffed ? 'text-rose-300' : 'text-amber-200'}`}>{boost.statChip}</span>
+                          {boost.subChip && (
+                            <span className={`text-[8px] font-mono whitespace-nowrap ${boost.isDebuffed ? 'text-rose-400/90' : 'text-amber-300/80'}`}>{boost.subChip}</span>
+                          )}
+                        </>
                       )}
                     </div>
                   );
@@ -232,47 +242,25 @@ const OmyoRevealPhase = ({
           </div>
         )}
 
-        {/* Elemental Forecast OR Scholar Grid */}
+        {/* Compact 1-Line Elemental Pill Strip by default; full 8-Factor Scholar Grid when Details is toggled */}
         {!scholarView ? (
-          <div className="bg-gradient-to-br from-indigo-950/60 to-emerald-950/35 rounded-2xl p-3.5 border border-indigo-500/30">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-emerald-950/45 border border-emerald-500/40 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-black text-emerald-300 uppercase">
-                  {isJa ? '🔥 有利な陰陽属性' : '🔥 Strong Elements Today'}
-                </div>
-                <div className="space-y-1.5">
-                  {(boostedElements.length > 0 ? boostedElements : sortedFactors.slice(0, 3)).map(({ factor }) => {
-                    const elem = getElementInfo(factor, language);
-                    return (
-                      <div key={factor} className="flex items-center justify-between bg-black/30 px-2.5 py-1.5 rounded-lg text-xs">
-                        <span className="font-bold text-white">{elem.icon} {elem.name}</span>
-                        <span className="text-[11px] text-emerald-300">{elem.effect}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="bg-slate-900/70 border border-red-500/30 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-black text-red-300 uppercase">
-                  {isJa ? '❄️ 不利な陰陽属性' : '❄️ Chilly Elements Today'}
-                </div>
-                <div className="space-y-1.5">
-                  {weakElements.length > 0 ? weakElements.map(({ factor }) => {
-                    const elem = getElementInfo(factor, language);
-                    return (
-                      <div key={factor} className="flex items-center justify-between bg-black/30 px-2.5 py-1.5 rounded-lg text-xs">
-                        <span className="font-bold text-slate-200">{elem.icon} {elem.name}</span>
-                        <span className="text-[11px] text-red-300">{isJa ? '能力がやや低下' : 'Slightly weaker today'}</span>
-                      </div>
-                    );
-                  }) : (
-                    <div className="text-xs text-slate-300 italic py-2">
-                      {isJa ? '快晴。不利な属性はありません。' : 'Clear skies — no weak elements today!'}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2">
+            {(boostedElements.length > 0 ? boostedElements : sortedFactors.slice(0, 2)).slice(0, 2).map(({ factor }) => {
+              const elem = getElementInfo(factor, language);
+              return (
+                <span key={factor} className="px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-500/45 text-emerald-200 font-bold">
+                  🔥 {elem.icon} {elem.short}
+                </span>
+              );
+            })}
+            {weakElements.slice(0, 2).map(({ factor }) => {
+              const elem = getElementInfo(factor, language);
+              return (
+                <span key={factor} className="px-2 py-0.5 rounded-full bg-rose-950/85 border border-rose-500/40 text-rose-200 font-bold">
+                  ❄️ {elem.icon} {elem.short}
+                </span>
+              );
+            })}
           </div>
         ) : (
           <div className="bg-gradient-to-br from-purple-900/25 to-emerald-900/20 rounded-2xl p-4 border border-purple-500/25">

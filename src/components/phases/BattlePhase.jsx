@@ -49,6 +49,7 @@ const BattlePhase = ({
 }) => {
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [confirmExit, setConfirmExit] = useState(false);
+  const [showMoreControls, setShowMoreControls] = useState(false);
   // Sequential aura animation - show each unit's aura one by one (one-time at battle start)
   const [auraSequence, setAuraSequence] = useState({});
   const battleStartTime = battleStats?.startTime || 0;
@@ -642,29 +643,40 @@ const BattlePhase = ({
             </button>
           )}
           </div>
-          <button
-            onClick={() => setMuted(toggleSoundMuted())}
-            className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
-            title={muted ? (isJa ? '効果音をオン' : 'Unmute Sound Effects') : (isJa ? '効果音をミュート' : 'Mute Sound Effects')}
-          >
-            {muted ? <VolumeX size={14} className="text-red-400" /> : <Volume2 size={14} className="text-emerald-400" />}
-          </button>
-          {factorReturns && (
+          <div className="relative">
             <button
-              onClick={() => setShowOmyoImpact(true)}
-              className="p-1 sm:px-2.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-indigo-700 text-[11px] font-bold text-slate-200 border border-slate-600 transition-colors flex items-center gap-1"
-              title={isJa ? '戦場の陰陽詳細を見る' : 'Open detailed Scholar Factor Charts'}
+              onClick={() => setShowMoreControls(v => !v)}
+              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 border border-slate-700"
+              title={isJa ? '詳細メニュー' : 'More'}
             >
-              <GraduationCap size={13} /> <span className="hidden md:inline">{isJa ? '陰陽分析' : 'Scholar Charts'}</span>
+              ⋯
             </button>
-          )}
-          <button
-            onClick={() => setShowHelp(!showHelp)}
-            className="p-1 sm:p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700"
-            title={isJa ? '合戦指南' : 'Battle Guide'}
-          >
-            <HelpCircle size={14} />
-          </button>
+            {showMoreControls && (
+              <div className="absolute right-0 top-8 z-40 w-40 bg-slate-900 border border-slate-600 rounded-xl p-1.5 shadow-2xl space-y-1">
+                <button
+                  onClick={() => { setMuted(toggleSoundMuted()); setShowMoreControls(false); }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs font-bold text-slate-200 flex items-center gap-1.5"
+                >
+                  {muted ? <VolumeX size={13} className="text-red-400" /> : <Volume2 size={13} className="text-emerald-400" />}
+                  {muted ? (isJa ? '音オン' : 'Unmute') : (isJa ? 'ミュート' : 'Mute')}
+                </button>
+                {factorReturns && (
+                  <button
+                    onClick={() => { setShowOmyoImpact(true); setShowMoreControls(false); }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs font-bold text-indigo-200 flex items-center gap-1.5"
+                  >
+                    <GraduationCap size={13} /> {isJa ? '陰陽チャート' : 'Omyo Charts'}
+                  </button>
+                )}
+                <button
+                  onClick={() => { setShowHelp(true); setShowMoreControls(false); }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-xs font-bold text-amber-200 flex items-center gap-1.5"
+                >
+                  <HelpCircle size={13} /> {isJa ? '合戦ヘルプ' : 'Battle Help'}
+                </button>
+              </div>
+            )}
+          </div>
           {onExitBattle && (
             <button
               onClick={() => {
@@ -691,9 +703,9 @@ const BattlePhase = ({
           <div className="battle-hint-pill absolute top-1 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-full bg-amber-950/90 border border-amber-400/50 text-[9px] sm:text-[10px] font-bold text-amber-200 pointer-events-none whitespace-nowrap max-w-[95vw] truncate">
             {selectedAction === 'skill'
               ? (getSkillTargetMode(activeUnit.skillName) === 'ally'
-                  ? (isJa ? '💚 回復する味方を選択してください' : '💚 Click an ALLY below to heal!')
-                  : (isJa ? '⭐ 奥義の対象となる敵を選択してください' : '⭐ Click an ENEMY to unleash Skill!'))
-              : (isJa ? '👆 敵をタップで攻撃（下で奥義・防御）' : '👆 Tap any enemy to Attack — or Skill / Defend below')}
+                  ? (isJa ? '💚 味方をタップ' : '💚 Tap an ally')
+                  : (isJa ? '⭐ 敵をタップ' : '⭐ Tap an enemy'))
+              : (isJa ? '👆 敵をタップで攻撃' : '👆 Tap an enemy to attack')}
           </div>
         )}
         {units.filter(u => !u.isPlayer).map((u) => (

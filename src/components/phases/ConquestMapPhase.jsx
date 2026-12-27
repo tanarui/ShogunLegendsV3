@@ -255,7 +255,10 @@ const ConquestMapPhase = ({
     const [selectedNode, setSelectedNode] = useState(null);
     const [battleMode, setBattleMode] = useState('manual'); // 'manual' | 'auto'
     const [showRuleMenu, setShowRuleMenu] = useState(false);
+    const [showHudMenu, setShowHudMenu] = useState(false);
     const [showOmyoDetails, setShowOmyoDetails] = useState(false);
+    const [showCastleStats, setShowCastleStats] = useState(false);
+    const [showChronicleChart, setShowChronicleChart] = useState(false);
     const [mapZoom, setMapZoom] = useState('fit'); // 'fit' | 'pan' — fit full map by default on mobile!
     const [showMobileGuide, setShowMobileGuide] = useState(false);
     const [mapWidth, setMapWidth] = useState(820);
@@ -1441,44 +1444,46 @@ const ConquestMapPhase = ({
                                     const yMax = Math.ceil((Math.max(...allYVals, 1.08) + 0.03) * 20) / 20;
 
                                     return (
-                                        <div className="bg-slate-950/90 border border-indigo-400/45 rounded-2xl p-3 sm:p-3.5 space-y-2.5 shadow-inner">
-                                            {/* Chart Header & Mode Switcher */}
+                                        <div className="bg-slate-950/90 border border-indigo-400/40 rounded-2xl p-2.5 sm:p-3 space-y-2.5 shadow-inner">
+                                            {/* Compact 1-Line Omyo Summary + Optional Chart Toggle (OFF by default to reduce clutter!) */}
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div>
-                                                    <div className="text-[10px] font-black uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
-                                                        <span>☯️</span>
-                                                        {isJa ? '陰陽インパクト（収入・戦力倍率）＆長期成長バンド' : 'Omyo Index (Income & Power Mult) · Growth Bands'}
-                                                    </div>
-                                                    <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono">
-                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 font-bold">
-                                                            {isJa ? '自軍' : 'You'}: {chartBundle.latestYou.toFixed(2)}x ({youTurnRet >= 0 ? '+' : ''}{youTurnRet.toFixed(1)}%)
-                                                        </span>
-                                                        <span className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 text-rose-300 font-bold">
-                                                            {isJa ? '敵平均' : 'Enemy'}: {chartBundle.latestEnemy.toFixed(2)}x ({enemyTurnRet >= 0 ? '+' : ''}{enemyTurnRet.toFixed(1)}%)
-                                                        </span>
-                                                        <span className={`px-1.5 py-0.5 rounded border font-black ${spreadPos ? 'bg-emerald-900/60 border-emerald-400/60 text-emerald-200' : 'bg-amber-950/80 border-amber-400/60 text-amber-200'}`}>
-                                                            {spreadPos ? '▲' : '▼'} {spreadPos ? '+' : ''}{chartBundle.spreadPct}% {isJa ? '差' : 'Edge'}
-                                                        </span>
-                                                    </div>
+                                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                                                    <span className="font-sans text-[11px] font-black text-indigo-300">☯️ {isJa ? '陰陽' : 'Omyo'}</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 font-bold">
+                                                        {isJa ? '自軍' : 'You'} {chartBundle.latestYou.toFixed(2)}x
+                                                    </span>
+                                                    <span className={`px-1.5 py-0.5 rounded border font-black ${spreadPos ? 'bg-emerald-900/60 border-emerald-400/60 text-emerald-200' : 'bg-amber-950/80 border-amber-400/60 text-amber-200'}`}>
+                                                        {spreadPos ? '▲' : '▼'} {spreadPos ? '+' : ''}{chartBundle.spreadPct}%
+                                                    </span>
                                                 </div>
 
-                                                <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-[10px] font-bold">
+                                                <div className="flex items-center gap-1">
+                                                    {showChronicleChart && (
+                                                        <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-[10px] font-bold">
+                                                            <button
+                                                                onClick={() => setChronicleChartMode('growth')}
+                                                                className={`px-2 py-0.5 rounded-md transition-colors ${chronicleChartMode === 'growth' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                                                            >
+                                                                {isJa ? '📈 成長' : '📈 Growth'}
+                                                            </button>
+                                                            <button
+                                                                onClick={() => setChronicleChartMode('exposure')}
+                                                                className={`px-2 py-0.5 rounded-md transition-colors ${chronicleChartMode === 'exposure' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                                                            >
+                                                                {isJa ? '⚖️ 露出' : '⚖️ Mix'}
+                                                            </button>
+                                                        </div>
+                                                    )}
                                                     <button
-                                                        onClick={() => setChronicleChartMode('growth')}
-                                                        className={`px-2 py-1 rounded-md transition-colors ${chronicleChartMode === 'growth' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
+                                                        onClick={() => { triggerSound('click'); setShowChronicleChart(v => !v); }}
+                                                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-indigo-400/40 text-[10px] font-bold text-indigo-200"
                                                     >
-                                                        {isJa ? '📈 成長バンド' : '📈 Growth Bands'}
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setChronicleChartMode('exposure')}
-                                                        className={`px-2 py-1 rounded-md transition-colors ${chronicleChartMode === 'exposure' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}
-                                                    >
-                                                        {isJa ? '⚖️ 編成露出' : '⚖️ Team Exposure'}
+                                                        {showChronicleChart ? (isJa ? 'グラフ隠す ▲' : 'Hide Chart ▲') : (isJa ? '📊 グラフを見る ▾' : '📊 Chart ▾')}
                                                     </button>
                                                 </div>
                                             </div>
 
-                                            {chronicleChartMode === 'growth' ? (
+                                            {showChronicleChart && (chronicleChartMode === 'growth' ? (
                                                 <>
                                                     <div className="h-44 sm:h-48 w-full">
                                                         <ResponsiveContainer width="100%" height="100%">
@@ -1590,7 +1595,7 @@ const ConquestMapPhase = ({
                                                         </span>
                                                     </div>
                                                 </>
-                                            )}
+                                            ))}
                                         </div>
                                     );
                                 })()}
@@ -1880,86 +1885,18 @@ const ConquestMapPhase = ({
                             <span className="text-green-400 font-bold" title={isJa ? '茶葉（外交・陰陽師）' : 'Tea'}>🍵{resources.teaLeaves}</span>
                             <span className="text-pink-300 font-bold" title={isJa ? '威信（帰順勧告）' : 'Sparkles'}>✨{resources.socialCapital || 0}</span>
                         </div>
-                        <span
-                            className={`font-bold px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-xs border ${happiness >= 75 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300' : happiness >= 45 ? 'bg-amber-950/80 border-amber-500/50 text-amber-300' : 'bg-red-950/80 border-red-500/50 text-red-300'}`}
-                            title={isJa ? '民心（高く保つことで一揆や反乱を防止）' : "Town Happiness — Keep high so rivals can't cause unrest!"}
-                        >
-                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'}{happiness}%
-                        </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center w-full sm:w-auto justify-between sm:justify-end">
-                        {/* Compact Clan Rule Switcher right inside Top HUD */}
-                        <div className="relative">
-                            <button
-                                onClick={() => setShowRuleMenu(!showRuleMenu)}
-                                className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-400/50 text-[11px] sm:text-xs font-bold text-amber-300 flex items-center gap-1 transition-colors"
-                                title={isJa ? '国策の切り替え（いつでも無料）' : 'Switch Clan Rule (Free)'}
-                            >
-                                {edictInfo.icon} <span className="hidden xs:inline sm:inline">{edictInfo.name}</span> ▾
-                            </button>
-                            {showRuleMenu && (
-                                <div className="absolute left-0 sm:left-auto sm:right-0 top-9 z-40 w-64 bg-slate-900 border-2 border-amber-400/60 rounded-xl p-2 shadow-2xl space-y-1">
-                                    <div className="text-[10px] font-black uppercase text-amber-300 px-2 py-0.5">
-                                        {conquest.lastEdictTurn === (conquest.gameTime || 0)
-                                            ? (isJa ? '国策（今ターン変更済・次ターン再変更可）' : 'Clan Rule (Switched this turn · Resets next turn)')
-                                            : (isJa ? '国策の切り替え（1ターン1回）' : 'Clan Rule (1 Switch / Turn)')}
-                                    </div>
-                                    {Object.keys(CLAN_EDICTS).map(eId => {
-                                        const e = getClanEdictInfo(eId, language);
-                                        const lockedThisTurn = conquest.lastEdictTurn === (conquest.gameTime || 0) && edict !== e.id;
-                                        return (
-                                            <button
-                                                key={e.id}
-                                                disabled={lockedThisTurn}
-                                                onClick={() => {
-                                                    if (lockedThisTurn) return;
-                                                    triggerSound('click');
-                                                    if (edict !== e.id) {
-                                                        setConquest(prev => ({ ...prev, edict: e.id, lastEdictTurn: prev.gameTime || 0 }));
-                                                        showToast(isJa ? `国策を「${e.icon} ${e.name}」に変更！（次の変更は次ターン）` : `Switched Rule to ${e.icon} ${e.name}! (1 switch per turn)`, 'success');
-                                                    }
-                                                    setShowRuleMenu(false);
-                                                }}
-                                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors ${edict === e.id ? 'bg-amber-500/25 border border-amber-400 text-white' : lockedThisTurn ? 'opacity-45 cursor-not-allowed text-slate-400' : 'hover:bg-slate-800 text-slate-200'}`}
-                                            >
-                                                <div className="font-bold">{e.icon} {e.name}</div>
-                                                <div className="text-[10px] text-emerald-300">{e.short}</div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                        {setLanguage && (
-                            <button
-                                onClick={() => setLanguage(isJa ? 'en' : 'ja')}
-                                className="bg-slate-800 hover:bg-slate-700 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-amber-200 border border-slate-600"
-                                title={isJa ? 'Switch to English' : '日本語に切り替え'}
-                            >
-                                {isJa ? 'EN' : '日本語'}
-                            </button>
-                        )}
                         {startRecruit && (
-                            <button className="bg-amber-700 hover:bg-amber-600 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white flex items-center gap-1" onClick={startRecruit}>
+                            <button className="bg-amber-700 hover:bg-amber-600 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white flex items-center gap-1" onClick={startRecruit}>
                                 <Users size={13} /> {isJa ? '部隊' : 'Squad'}
                             </button>
                         )}
                         <button
-                            className="bg-blue-600 hover:bg-blue-500 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
+                            className="bg-blue-600 hover:bg-blue-500 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
                             onClick={() => { triggerSound('click'); setPhase('economy'); }}
                         >
                             {isJa ? '城下・茶屋' : 'Tea Town'} 🍵
-                        </button>
-                        <button
-                            className="bg-slate-700 hover:bg-slate-600 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white"
-                            onClick={() => {
-                                if (handleSaveProfile) {
-                                    handleSaveProfile(true);
-                                    showToast(isJa ? 'セーブしました！' : 'Adventure progress saved!', 'success');
-                                }
-                            }}
-                        >
-                            {isJa ? 'セーブ' : 'Save'}
                         </button>
                         <button
                             data-guide="end-turn-btn"
@@ -1969,6 +1906,79 @@ const ConquestMapPhase = ({
                         >
                             {isJa ? 'ターン終了' : 'End Turn'} <ArrowRight size={13} />
                         </button>
+                        {/* Compact Menu grouping Clan Rule, Mood, Language & Save so Top HUD stays calm! */}
+                        <div className="relative">
+                            <button
+                                onClick={() => { setShowHudMenu(v => !v); setShowRuleMenu(false); }}
+                                className="bg-slate-800 hover:bg-slate-700 px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-slate-200 border border-slate-600 flex items-center gap-1"
+                                title={isJa ? 'メニュー（国策・民心・セーブ・言語）' : 'Menu (Rule, Mood, Save, Language)'}
+                            >
+                                <span>{edictInfo.icon}</span>
+                                <span className="hidden sm:inline">{isJa ? 'メニュー' : 'Menu'}</span> ▾
+                            </button>
+                            {showHudMenu && (
+                                <div className="absolute right-0 top-9 z-40 w-60 bg-slate-900 border-2 border-slate-600 rounded-2xl p-2.5 shadow-2xl space-y-2">
+                                    {/* Happiness Status */}
+                                    <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-slate-950/80 text-xs">
+                                        <span className="text-slate-400 font-bold">{isJa ? '民心' : 'Mood'}</span>
+                                        <span className={`font-black ${happiness >= 75 ? 'text-emerald-300' : happiness >= 45 ? 'text-amber-300' : 'text-red-300'}`}>
+                                            {happiness >= 75 ? '😊' : happiness >= 45 ? '😐' : '😟'} {happiness}%
+                                        </span>
+                                    </div>
+                                    {/* Clan Rule Switcher */}
+                                    <div className="space-y-1">
+                                        <div className="text-[10px] font-black uppercase text-amber-300 px-1">
+                                            {isJa ? '国策（1ターン1回）' : 'Clan Rule (1/turn)'}
+                                        </div>
+                                        {Object.keys(CLAN_EDICTS).map(eId => {
+                                            const e = getClanEdictInfo(eId, language);
+                                            const lockedThisTurn = conquest.lastEdictTurn === (conquest.gameTime || 0) && edict !== e.id;
+                                            return (
+                                                <button
+                                                    key={e.id}
+                                                    disabled={lockedThisTurn}
+                                                    onClick={() => {
+                                                        if (lockedThisTurn) return;
+                                                        triggerSound('click');
+                                                        if (edict !== e.id) {
+                                                            setConquest(prev => ({ ...prev, edict: e.id, lastEdictTurn: prev.gameTime || 0 }));
+                                                            showToast(isJa ? `国策を「${e.icon} ${e.name}」に変更！` : `Rule: ${e.icon} ${e.name}`, 'success');
+                                                        }
+                                                        setShowHudMenu(false);
+                                                    }}
+                                                    className={`w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors ${edict === e.id ? 'bg-amber-500/25 border border-amber-400 text-white' : lockedThisTurn ? 'opacity-45 cursor-not-allowed text-slate-400' : 'hover:bg-slate-800 text-slate-200'}`}
+                                                >
+                                                    <div className="font-bold">{e.icon} {e.name}</div>
+                                                    <div className="text-[10px] text-emerald-300">{e.short}</div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="flex gap-1.5 pt-1 border-t border-white/10">
+                                        {setLanguage && (
+                                            <button
+                                                onClick={() => { setLanguage(isJa ? 'en' : 'ja'); setShowHudMenu(false); }}
+                                                className="flex-1 bg-slate-800 hover:bg-slate-700 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600"
+                                            >
+                                                {isJa ? 'EN' : '日本語'}
+                                            </button>
+                                        )}
+                                        <button
+                                            className="flex-1 bg-slate-700 hover:bg-slate-600 py-1.5 rounded-lg text-xs font-bold text-white"
+                                            onClick={() => {
+                                                if (handleSaveProfile) {
+                                                    handleSaveProfile(true);
+                                                    showToast(isJa ? 'セーブしました！' : 'Saved!', 'success');
+                                                }
+                                                setShowHudMenu(false);
+                                            }}
+                                        >
+                                            💾 {isJa ? 'セーブ' : 'Save'}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}
@@ -3107,30 +3117,43 @@ const ConquestMapPhase = ({
 
                                         return (
                                             <div className={`p-2.5 rounded-xl border text-xs space-y-1.5 ${boxCls}`}>
-                                                <div className="flex items-center justify-between gap-1">
+                                                <div className="flex items-center justify-between gap-2">
                                                     <span className="font-black text-white">{verdictLabel}</span>
-                                                    <span className={`font-mono font-black ${isEasyOdds ? 'text-emerald-300' : isHardOdds ? 'text-rose-300' : 'text-amber-300'}`}>
-                                                        {hasOmyoji ? `${(winChance * 100).toFixed(0)}%` : `~${(winChance * 100).toFixed(0)}%`}
-                                                    </span>
-                                                </div>
-                                                <div className="flex flex-wrap gap-1 text-[10px] font-mono font-bold">
-                                                    <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${lvDiff <= -1.5 ? 'border-rose-400 text-rose-200' : lvDiff >= 0.5 ? 'border-emerald-400 text-emerald-200' : 'border-slate-600 text-slate-200'}`}>
-                                                        ⭐ {isJa ? `平均Lv.${myAvgLv.toFixed(1)} vs 敵Lv.${estEnemyLv}` : `Squad Lv.${myAvgLv.toFixed(1)} vs Enemy Lv.${estEnemyLv}`}
-                                                    </span>
-                                                    {simPrev && (
-                                                        <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${simPrev.playerPower >= simPrev.enemyPower ? 'border-emerald-400/70 text-emerald-200' : 'border-rose-400/70 text-rose-200'}`}>
-                                                            ⚔️ {isJa ? `戦力 ${simPrev.playerPower} vs ${simPrev.enemyPower}` : `PWR ${simPrev.playerPower} vs ${simPrev.enemyPower}`}
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className={`font-mono font-black ${isEasyOdds ? 'text-emerald-300' : isHardOdds ? 'text-rose-300' : 'text-amber-300'}`}>
+                                                            {hasOmyoji ? `${(winChance * 100).toFixed(0)}%` : `~${(winChance * 100).toFixed(0)}%`}
                                                         </span>
-                                                    )}
-                                                    {isCoalition && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-400 text-red-200">
-                                                            ⚠️ {isJa ? '包囲網' : 'Coalition'}
-                                                        </span>
-                                                    )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowCastleStats(v => !v)}
+                                                            className="px-1.5 py-0.5 rounded bg-black/40 hover:bg-black/60 border border-white/15 text-[10px] font-bold text-slate-200"
+                                                        >
+                                                            {showCastleStats ? '▲' : (isJa ? '詳細▾' : 'Stats▾')}
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                                <div className="text-[10px] text-slate-100/95 font-medium leading-snug">
-                                                    {hintText}
-                                                </div>
+                                                {showCastleStats && (
+                                                    <>
+                                                        <div className="flex flex-wrap gap-1 text-[10px] font-mono font-bold pt-0.5">
+                                                            <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${lvDiff <= -1.5 ? 'border-rose-400 text-rose-200' : lvDiff >= 0.5 ? 'border-emerald-400 text-emerald-200' : 'border-slate-600 text-slate-200'}`}>
+                                                                ⭐ {isJa ? `平均Lv.${myAvgLv.toFixed(1)} vs 敵Lv.${estEnemyLv}` : `Lv.${myAvgLv.toFixed(1)} vs Lv.${estEnemyLv}`}
+                                                            </span>
+                                                            {simPrev && (
+                                                                <span className={`px-1.5 py-0.5 rounded bg-black/40 border ${simPrev.playerPower >= simPrev.enemyPower ? 'border-emerald-400/70 text-emerald-200' : 'border-rose-400/70 text-rose-200'}`}>
+                                                                    ⚔️ {simPrev.playerPower} vs {simPrev.enemyPower}
+                                                                </span>
+                                                            )}
+                                                            {isCoalition && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-red-950 border border-red-400 text-red-200">
+                                                                    ⚠️ {isJa ? '包囲網' : 'Coalition'}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-100/95 font-medium leading-snug">
+                                                            {hintText}
+                                                        </div>
+                                                    </>
+                                                )}
                                             </div>
                                         );
                                     })()}

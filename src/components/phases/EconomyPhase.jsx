@@ -937,11 +937,6 @@ const EconomyPhase = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    {setLanguage && (
-                        <button onClick={() => setLanguage(isJa ? 'en' : 'ja')} className="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-200 border border-slate-600">
-                            {isJa ? 'EN' : '日本語'}
-                        </button>
-                    )}
                     {startRecruit && (
                         <button onClick={() => { triggerSound('click'); startRecruit(); }} className="bg-amber-700 hover:bg-amber-600 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1">
                             <Users size={13} /> {isJa ? '部隊' : 'Squad'}
@@ -953,8 +948,8 @@ const EconomyPhase = ({
                             triggerSound('cozy');
                             const res = onEndTurn();
                             notify(isJa
-                                ? `ターン終了！ +${res.kokuIncome}🍚・+${res.goldIncome}🪙・+${res.prestigeIncome || 0}✨（無料茶会復活！）`
-                                : `Turn Complete! +${res.kokuIncome}🍚, +${res.goldIncome}🪙, +${res.prestigeIncome || 0}✨ · Free Tea Festival ready!`);
+                                ? `ターン終了！ +${res.kokuIncome}🍚・+${res.goldIncome}🪙`
+                                : `Turn Done! +${res.kokuIncome}🍚 +${res.goldIncome}🪙`);
                         }}
                         className="bg-green-600 hover:bg-green-500 px-3 py-1.5 rounded-lg text-xs font-bold"
                     >
@@ -992,11 +987,8 @@ const EconomyPhase = ({
                     )}
                 </div>
 
-                <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-mono bg-slate-950/85 border border-emerald-500/35 px-2.5 py-1 rounded-full" title={isJa ? '八角配置による自軍武将の平均バトルバフ' : 'Average Octagon Battle Buff across placed heroes'}>
-                    <span className="font-sans font-black text-emerald-300">{isJa ? '平均バフ:' : 'Avg Buff:'}</span>
-                    <span className="text-emerald-200">+{avgBuff.hp}HP</span>
-                    <span className="text-amber-300">+{avgBuff.atk}{isJa ? '攻' : 'ATK'}</span>
-                    <span className="text-sky-300">+{avgBuff.def}{isJa ? '防' : 'DEF'}</span>
+                <div className="text-[10px] sm:text-xs font-bold text-emerald-300 bg-slate-950/80 border border-emerald-500/30 px-2.5 py-1 rounded-full" title={`+${avgBuff.hp}HP +${avgBuff.atk}ATK +${avgBuff.def}DEF`}>
+                    ✨ {isJa ? `町バフ +${avgBuff.hp + avgBuff.atk + avgBuff.def}` : `Town Buff +${avgBuff.hp + avgBuff.atk + avgBuff.def}`}
                 </div>
             </div>
 
