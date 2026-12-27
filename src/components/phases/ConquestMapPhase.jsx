@@ -13,6 +13,7 @@ import { getHeroName } from '../../modules/translations.js';
 import { getKidRegionDesc, getElementInfo, getShortHeroName } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { SamuraiSprite } from '../SamuraiArt.jsx';
+import { notifyBeginnerIntel } from '../../data/beginnerGuide.js';
 
 const CLAN_LEADER_SPRITE = {
     ai_takeda: { heroKey: 'ESTP', role: 'Guardian' },
@@ -452,6 +453,7 @@ const ConquestMapPhase = ({
             omyoSnapshot: res.omyoSnapshot || omyoState,
             triggeredInvasion: res.triggeredInvasion || null
         });
+        notifyBeginnerIntel('first_turn_end');
     };
 
     // Option 2: Let Guard Captain & Fortress Garrison Auto-Defend!
@@ -746,6 +748,18 @@ const ConquestMapPhase = ({
         const status = getNodeStatus(node.id);
         setShowOmyoDetails(false);
         setSelectedNode({ ...node, status });
+        if (!isSelectingStart) {
+            if (status === 'owned') {
+                notifyBeginnerIntel('select_owned_castle');
+            } else if (status === 'rogue') {
+                notifyBeginnerIntel('sanzoku_bandits');
+            } else if (status.startsWith('ai_')) {
+                notifyBeginnerIntel('select_enemy_castle');
+                notifyBeginnerIntel('rival_diplomacy');
+            } else {
+                notifyBeginnerIntel('select_enemy_castle');
+            }
+        }
     };
 
     const handleConfirmStart = () => {
@@ -840,6 +854,7 @@ const ConquestMapPhase = ({
             : { farms: 'Farms (+10🍚 Rice/turn)', markets: 'Markets (+10🪙 Gold/turn)', forts: 'Fortress (+Defense & +2✨/turn)' };
         triggerSound('cozy');
         showToast(isJa ? `${labels[type]}を Lv.${currentLv + 1} へ強化！` : `Upgraded ${labels[type]} to Lv.${currentLv + 1}!`, 'success');
+        if (type === 'forts') notifyBeginnerIntel('fortress_upgrade');
     };
 
     const teaEnvoyGoldCost = (isSuperHard || playerShare >= 0.65) ? 35 : 20;
@@ -1158,6 +1173,7 @@ const ConquestMapPhase = ({
         showToast(isJa
             ? `城代が Lv.${currentLevel + 1} へ成長＆疲労全回復！全軍戦力+5%＆防衛力強化！`
             : `Captain trained to Lv.${currentLevel + 1} & fatigue cleared! +5% army power & stronger rogue/invasion defense.`, 'success');
+        notifyBeginnerIntel('fortress_upgrade');
     };
 
     // OMYO COUNCIL AUTO-PROGRESS ENGINE (Turn-limited mandate + upkeep + halts on major Coalition counter-offensives!)

@@ -24,6 +24,8 @@ import { canPlace, getRotatedPoints } from './utils/gridUtils.js';
 import { CHARACTERS, SHAPES, MBTI_TYPES, GRID_SIZE, PLAYABLE_HERO_KEYS, CLAN_ROSTERS, AI_FACTION_INFO, HERO_HOME_PROVINCE, getCampaignFactionSetup } from './data/gameData.js';
 import { MAP_NODES, TRUMP_EXTRA_NODES, getActiveMapNodes, getProvinceName, generateRandomizedNodeTiers, getNodeTier, areNodesAdjacent, getShortestPathNextStep } from './data/mapData.js';
 import { SamuraiSprite } from './components/SamuraiArt.jsx';
+import BeginnerSenseiOverlay from './components/BeginnerSenseiOverlay.jsx';
+import { BEGINNER_STORAGE_KEY, BEGINNER_SEEN_KEY, BEGINNER_TOPICS, notifyBeginnerIntel } from './data/beginnerGuide.js';
 import { getKidRegimeDesc } from './data/kidFriendly.js';
 import { t, getTranslations, getQuizQuestion, getHeroName, getHeroTitle, getSkillName, getSkillDesc } from './modules/translations.js';
 
@@ -77,6 +79,102 @@ export default function ShogunLegendsV3() {
       return false;
     }
   });
+
+  // Beginner Mode (IntelliSense auto-tips on every new screen, icon, or mechanic encountered!)
+  const [beginnerMode, setBeginnerMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(BEGINNER_STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+      // Default ON for brand-new players who haven't saved or cleared conquest yet
+      return !hasProfile() && localStorage.getItem('shogun_conquest_cleared') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [seenIntelTopics, setSeenIntelTopics] = useState(() => {
+    try {
+      const raw = localStorage.getItem(BEGINNER_SEEN_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [intelQueue, setIntelQueue] = useState([]);
+  const seenIntelRef = useRef(seenIntelTopics);
+  seenIntelRef.current = seenIntelTopics;
+  const beginnerModeRef = useRef(beginnerMode);
+  beginnerModeRef.current = beginnerMode;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BEGINNER_STORAGE_KEY, beginnerMode ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+    if (!beginnerMode) setIntelQueue([]);
+  }, [beginnerMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BEGINNER_SEEN_KEY, JSON.stringify(seenIntelTopics));
+    } catch {
+      // ignore storage errors
+    }
+  }, [seenIntelTopics]);
+
+  const enqueueIntelTopic = (topicId, force = false) => {
+    if (!topicId || !BEGINNER_TOPICS[topicId]) return;
+    if (!force) {
+      if (!beginnerModeRef.current) return;
+      if (seenIntelRef.current.includes(topicId)) return;
+      setSeenIntelTopics(prev => (prev.includes(topicId) ? prev : [...prev, topicId]));
+    }
+    setIntelQueue(prev => (prev.includes(topicId) ? prev : (force ? [topicId, ...prev] : [...prev, topicId])));
+  };
+
+  useEffect(() => {
+    const onIntelEvent = (e) => {
+      const { topicId, force } = e?.detail || {};
+      enqueueIntelTopic(topicId, Boolean(force));
+    };
+    window.addEventListener('shogun-beginner-intel', onIntelEvent);
+    return () => window.removeEventListener('shogun-beginner-intel', onIntelEvent);
+  }, []);
+
+  const handleDismissIntelTopic = () => {
+    setIntelQueue(prev => prev.slice(1));
+  };
+
+  const handleResetIntelTopics = () => {
+    setSeenIntelTopics([]);
+    seenIntelRef.current = [];
+    setIntelQueue([]);
+    // Immediately re-explain the current screen if Beginner Mode is ON
+    const currentScreenTopic = {
+      select_mbti: 'select_leader',
+      quiz: 'hero_quiz',
+      recruit: 'war_council',
+      conquest_map: conquest?.mapMode === 'trump_extra' ? 'secret_extra_map' : 'world_map_first',
+      economy: 'tea_town_first',
+      tea_house: 'tea_town_first',
+      omyo_reveal: 'omyo_vision',
+      battle: 'first_battle'
+    }[phase];
+    if (currentScreenTopic && beginnerModeRef.current) {
+      setTimeout(() => enqueueIntelTopic(currentScreenTopic, false), 60);
+    }
+  };
+
+  const startBeginnerCampaign = () => {
+    setBeginnerMode(true);
+    beginnerModeRef.current = true;
+    setSeenIntelTopics([]);
+    seenIntelRef.current = [];
+    setIntelQueue([]);
+    startNewConquest('normal');
+  };
 
   const [phase, setPhase] = useState(initialPhase);
   const [userMBTI, setUserMBTI] = useState(null);
@@ -183,6 +281,48 @@ export default function ShogunLegendsV3() {
   // Sync Refs
   useEffect(() => { unitsRef.current = units; }, [units]);
   useEffect(() => { turnQueueRef.current = turnQueue; }, [turnQueue]);
+
+  // Automatic First-Encounter Beginner Mode IntelliSense triggers across phases & major campaign events!
+  useEffect(() => {
+    if (!beginnerMode) return;
+    if (phase === 'select_mbti') notifyBeginnerIntel('select_leader');
+    else if (phase === 'quiz') notifyBeginnerIntel('hero_quiz');
+    else if (phase === 'recruit') notifyBeginnerIntel('war_council');
+    else if (phase === 'conquest_map') {
+      notifyBeginnerIntel(conquest?.mapMode === 'trump_extra' ? 'secret_extra_map' : 'world_map_first');
+    } else if (phase === 'omyo_reveal') notifyBeginnerIntel('omyo_vision');
+    else if (phase === 'battle') notifyBeginnerIntel('first_battle');
+    else if (phase === 'victory' || phase === 'defeat') notifyBeginnerIntel('first_victory');
+    else if (phase === 'economy' || phase === 'tea_house') notifyBeginnerIntel('tea_town_first');
+  }, [phase, beginnerMode, conquest?.mapMode]);
+
+  useEffect(() => {
+    if (!beginnerMode) return;
+    const ownedCountNow = (conquest?.nodes || []).filter(n => n.status === 'owned').length;
+    const activeTotal = getActiveMapNodes(conquest).length;
+    if (conquest?.pendingInvasion) {
+      notifyBeginnerIntel('defense_invasion');
+    }
+    if (conquest?.coalitionActive && conquest?.mapMode !== 'trump_extra') {
+      notifyBeginnerIntel('grand_coalition');
+    }
+    if ((conquest?.nodes || []).some(n => n.status === 'rogue')) {
+      notifyBeginnerIntel('sanzoku_bandits');
+    }
+    if (!conquest?.hasOmyoji && (ownedCountNow >= 4 || (conquest?.gameTime || 0) >= 3) && (phase === 'conquest_map' || phase === 'economy')) {
+      notifyBeginnerIntel('omyoji_available');
+    }
+    if (conquest?.hasOmyoji && !conquest?.hasOmyoCouncil && ownedCountNow >= Math.ceil(activeTotal * 0.20) && (phase === 'conquest_map' || phase === 'economy')) {
+      notifyBeginnerIntel('omyo_council');
+    }
+  }, [beginnerMode, phase, conquest?.pendingInvasion, conquest?.coalitionActive, conquest?.hasOmyoji, conquest?.hasOmyoCouncil, conquest?.gameTime, conquest?.nodes, conquest?.mapMode]);
+
+  useEffect(() => {
+    if (!beginnerMode || phase !== 'battle') return;
+    if ((battleStats?.turns || 0) >= 2 && units.some(u => u.isSentinel || u.isGuarding)) {
+      notifyBeginnerIntel('battle_guard_combo');
+    }
+  }, [beginnerMode, phase, battleStats?.turns, units]);
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [battleLog]);
 
   const isCampaignMode = Boolean(!isPvPMode && conquest?.nodes?.some(n => n.status === 'owned'));
@@ -2773,6 +2913,9 @@ export default function ShogunLegendsV3() {
         startNewConquest={startNewConquest}
         startExtraTrumpMap={() => startExtraTrumpMap(false)}
         conquestCleared={conquestCleared}
+        beginnerMode={beginnerMode}
+        setBeginnerMode={setBeginnerMode}
+        onStartBeginnerCampaign={startBeginnerCampaign}
       />
 
       <PvPEntryPhase
@@ -3078,6 +3221,19 @@ export default function ShogunLegendsV3() {
         startChallengeMode={startChallengeMode}
         startHellMode={startHellMode}
         handleCampaignTurn={handleCampaignTurn}
+      />
+
+      <BeginnerSenseiOverlay
+        beginnerMode={beginnerMode}
+        setBeginnerMode={setBeginnerMode}
+        activeTopicId={intelQueue[0] || null}
+        queueCount={Math.max(0, intelQueue.length - 1)}
+        onDismissTopic={handleDismissIntelTopic}
+        onOpenTopic={(id) => enqueueIntelTopic(id, true)}
+        seenTopics={seenIntelTopics}
+        onResetSeen={handleResetIntelTopics}
+        phase={phase}
+        language={language}
       />
     </div>
   );

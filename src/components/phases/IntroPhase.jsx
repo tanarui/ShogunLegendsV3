@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sword, Sparkles, Bot, Trash2, Play, Compass } from 'lucide-react';
+import { Sword, Sparkles, Bot, Trash2, Play, Compass, Lightbulb } from 'lucide-react';
 import { CHARACTERS, MBTI_TYPES, HERO_HOME_PROVINCE } from '../../data/gameData.js';
 import { getShortProvinceName } from '../../data/mapData.js';
 import { hasProfile, loadProfile } from '../../modules/profile.js';
@@ -22,7 +22,10 @@ const IntroPhase = ({
   startRecruit,
   startNewConquest,
   startExtraTrumpMap,
-  conquestCleared = false
+  conquestCleared = false,
+  beginnerMode = true,
+  setBeginnerMode,
+  onStartBeginnerCampaign
 }) => {
   if (!['intro', 'select_mbti', 'test', 'result'].includes(phase)) return null;
 
@@ -92,24 +95,61 @@ const IntroPhase = ({
             {/* Main Action Grid */}
             <div className={`grid grid-cols-1 ${savedExists ? 'md:grid-cols-2' : ''} gap-4 items-stretch`}>
               {/* Primary New Campaign Card */}
-              <div className="bg-gradient-to-br from-amber-950/70 via-slate-900 to-red-950/50 border-2 border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between gap-4">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-0.5">
-                    {isJa ? '天下統一モード' : 'Campaign Mode'}
+              <div className="bg-gradient-to-br from-amber-950/70 via-slate-900 to-red-950/50 border-2 border-amber-500/60 rounded-2xl p-5 flex flex-col justify-between gap-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-amber-300 mb-0.5">
+                      {isJa ? '天下統一モード' : 'Campaign Mode'}
+                    </div>
+                    <h2 className="text-2xl font-black text-white">
+                      {isJa ? '天下統一を目指す' : 'UNITE JAPAN!'}
+                    </h2>
                   </div>
-                  <h2 className="text-2xl font-black text-white">
-                    {isJa ? '天下統一を目指す' : 'UNITE JAPAN!'}
-                  </h2>
+                  {setBeginnerMode && (
+                    <button
+                      onClick={() => { triggerSound('click'); setBeginnerMode(!beginnerMode); }}
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black border flex items-center gap-1 transition-all ${
+                        beginnerMode
+                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                          : 'bg-slate-800/90 border-slate-600 text-slate-400 hover:text-white'
+                      }`}
+                      title={isJa ? '初めて出会う画面・仕組みを自動で解説する初心者モードをON/OFF' : 'Toggle Beginner IntelliSense Mode (auto-explains every new mechanic on first encounter)'}
+                    >
+                      <Lightbulb size={12} className={beginnerMode ? 'text-amber-300' : 'text-slate-400'} />
+                      {isJa ? `初心者ガイド: ${beginnerMode ? 'ON' : 'OFF'}` : `Beginner Mode: ${beginnerMode ? 'ON' : 'OFF'}`}
+                    </button>
+                  )}
                 </div>
-                <button
-                  onClick={() => {
-                    triggerSound('click');
-                    (startNewConquest ? () => startNewConquest('normal') : () => setPhase('conquest_start_select'))();
-                  }}
-                  className="w-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black font-black text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
-                >
-                  <Sword size={20} /> {isJa ? '新たに始める' : 'Start Adventure'}
-                </button>
+                {beginnerMode && (
+                  <div className="bg-emerald-950/65 border border-emerald-400/45 rounded-xl px-3 py-2 text-[11px] text-emerald-100 leading-snug flex items-center gap-2">
+                    <span className="text-base shrink-0">🎓</span>
+                    <span>
+                      {isJa
+                        ? '初心者インテリセンスON：初めて出会う城・合戦・陰陽・外交を自動でわかりやすく解説します！'
+                        : 'Beginner IntelliSense ON: Automatically explains every new screen, castle icon, battle skill & event the first time you see it!'}
+                    </span>
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    onClick={() => {
+                      triggerSound('click');
+                      (startNewConquest ? () => startNewConquest('normal') : () => setPhase('conquest_start_select'))();
+                    }}
+                    className="flex-1 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-black font-black text-base sm:text-lg py-3.5 rounded-xl shadow-lg shadow-amber-900/40 transition-transform hover:scale-[1.02] flex items-center justify-center gap-2"
+                  >
+                    <Sword size={20} /> {isJa ? '新たに始める' : 'Start Adventure'}
+                  </button>
+                  {onStartBeginnerCampaign && (
+                    <button
+                      onClick={() => { triggerSound('click'); onStartBeginnerCampaign(); }}
+                      className="sm:w-auto px-4 py-3.5 bg-emerald-700 hover:bg-emerald-600 border border-emerald-300/60 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg transition-transform hover:scale-[1.02] flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      title={isJa ? '初心者ガイドを初期化して最初から解説付きでプレイ' : 'Start with fresh Beginner IntelliSense auto-tips for every new mechanic'}
+                    >
+                      <Lightbulb size={16} className="text-amber-300" /> {isJa ? '初心者モードで開始' : 'Beginner Mode'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Saved Campaign Card (if present) */}

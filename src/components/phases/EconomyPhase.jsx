@@ -10,6 +10,7 @@ import { getHeroName, getHeroQuote } from '../../modules/translations.js';
 import { getElementInfo, getKidRegimeDesc, getVisitorChatReply, getShortHeroName, getTeaBanter } from '../../data/kidFriendly.js';
 import { triggerSound } from '../../utils/battleUtils.js';
 import { SamuraiSprite, TeaRoomScene } from '../SamuraiArt.jsx';
+import { notifyBeginnerIntel } from '../../data/beginnerGuide.js';
 
 // 8 Octagon Corner positions pulled slightly inward (r=38.2%) so top buff pills & bottom labels NEVER clip on mobile or desktop!
 const OCTAGON_CORNERS = Array.from({ length: 8 }, (_, i) => {
@@ -154,7 +155,13 @@ const EconomyPhase = ({
 
     useEffect(() => {
         if (!showOmyoTab && activeTab === 'omyo') setActiveTab('tea_town');
-    }, [showOmyoTab, activeTab]);
+        if (activeTab === 'rules') notifyBeginnerIntel('clan_rules');
+        if (activeTab === 'omyo') notifyBeginnerIntel(hasOmyoji ? 'omyo_vision' : 'omyoji_available');
+    }, [showOmyoTab, activeTab, hasOmyoji]);
+
+    useEffect(() => {
+        if (miniStage === 'pop') notifyBeginnerIntel('tea_minigame');
+    }, [miniStage]);
 
     // Only show OWNED/RECRUITED clan heroes on the Octagon Corner picker so recruiting Visitors & conquering lands matters!
     const rosterHeroes = useMemo(() => {
